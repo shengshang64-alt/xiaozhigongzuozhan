@@ -28,6 +28,7 @@ import {
 } from "@/pages/BidWorkspace/parseConfirmModel"
 import { projectBudgetWan } from "@/components/bid-workspace/bidListCardModel"
 import type { BidProjectRecord } from "@/pages/BidWorkspace/bidTypes"
+import { AssemblyHardReqChecklist } from "@/components/bid-workspace/AssemblyHardReqChecklist"
 
 // ---------------------------------------------------------------------------
 // ② 解析确认（UX-v2：prototype/bid/parse.html 1:1）
@@ -282,6 +283,14 @@ export function ParseConfirmScreen({
           </Button>
         </div>
       </header>
+
+      <AssemblyHardReqChecklist
+        projectId={project.id}
+        report={project.parse_report}
+        compact
+        locked={archived}
+      />
+
 
       {/* 四类结果卡（原型 .grid.g4） */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

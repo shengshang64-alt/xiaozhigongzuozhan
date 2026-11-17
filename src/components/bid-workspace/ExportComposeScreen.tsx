@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import { BidSandboxToolsNote } from "@/components/bid-workspace/BidSandboxToolsNote"
+import { AssemblyHardReqChecklist } from "@/components/bid-workspace/AssemblyHardReqChecklist"
 import { Button } from "@/components/ui/button"
 import { buildCatalogIndex } from "@/pages/BidWorkspace/composeGates"
 import {
@@ -209,6 +210,14 @@ export function ExportComposeScreen({
       </header>
 
       <BidSandboxToolsNote />
+
+      <div className="mt-3">
+        <AssemblyHardReqChecklist
+          projectId={activeProject.id}
+          report={activeProject.parse_report}
+          locked={isArchivedLocked}
+        />
+      </div>
 
       {/* 三栏（原型 .split--3） */}
       <div className="mt-3 grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2 xl:grid-cols-3">
