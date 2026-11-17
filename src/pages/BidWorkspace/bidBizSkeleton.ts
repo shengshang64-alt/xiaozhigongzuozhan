@@ -224,6 +224,11 @@ const SKELETONS: Record<BizChapterKind, { sections: BizSkeletonSection[]; attach
 }
 
 /** 生成某商务章节的骨架正文 */
+/** 商务骨架的小节标题（只用于大纲树占位，不含实质内容） */
+export function bizSkeletonSectionTitles(chapterTitle: string): string[] {
+  return SKELETONS[classifyBizChapter(chapterTitle)].sections.map((s) => s.heading)
+}
+
 export function buildBizSkeleton(chapterTitle: string): BizSkeleton {
   const kind = classifyBizChapter(chapterTitle)
   const def = SKELETONS[kind]
