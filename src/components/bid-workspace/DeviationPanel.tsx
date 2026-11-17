@@ -1,10 +1,10 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, Plus, Table2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { SkillPickerFor } from "@/components/common/SkillPicker"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
 import {
-  CLAUSE_GRANULARITY_HINT,
   CLAUSE_GRANULARITY_LABEL,
   deviationResponseText,
   RESPONSE_LEVEL_LABEL,
@@ -14,6 +14,14 @@ import {
 } from "@/pages/BidWorkspace/bidTypes"
 import { deviationVerbatimReport } from "@/pages/BidWorkspace/deviationVerbatim"
 import { PARAM_KIND_LABEL } from "@/pages/BidWorkspace/techParamCoverage"
+import {
+  DEFAULT_DEVIATION_PREAMBLE,
+  DEVIATION_GEN_MODE_HINT,
+  DEVIATION_GEN_MODE_LABEL,
+  DEVIATION_GRANULARITY_HINT,
+  DEVIATION_VERBATIM_NODE,
+  type DeviationGenMode,
+} from "@/pages/BidWorkspace/deviationClauseTree"
 
 // ---------------------------------------------------------------------------
 // 改造 4：技术偏离表面板——拆分维度单选 + 统计 + 按来源章节分组表格 + 独立导出
@@ -50,6 +58,11 @@ type DeviationPanelProps = Pick<
   | "deviationSkills"
   | "techParamCoverage"
   | "addUncoveredTechParamsToOutline"
+  | "deviationGenMode"
+  | "setDeviationGenMode"
+  | "deviationPreamble"
+  | "applyDeviationPreamble"
+  | "updateDeviationRow"
 >
 
 const LEVEL_BADGE: Record<Exclude<ResponseLevel, "">, string> = {
@@ -96,6 +109,20 @@ export function DeviationPanel(p: DeviationPanelProps) {
     setPage(next)
     setExpandedKey(null)
   }
+  const [preambleDraft, setPreambleDraft] = useState(p.deviationPreamble || DEFAULT_DEVIATION_PREAMBLE)
+  useEffect(() => {
+    setPreambleDraft(p.deviationPreamble || DEFAULT_DEVIATION_PREAMBLE)
+  }, [p.deviationPreamble])
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const commitPreamble = () => {
+    const next = preambleDraft
+    if (next !== p.deviationPreamble) p.applyDeviationPreamble(next)
+  }
+  const isVerbatimTable = p.deviationTable?.gen_mode === "verbatim"
+  // R301：grounded（摘录正文原文）与 evidence（AI 对照正文）都需要先有正文；
+  // 只有 verbatim（完全响应、不摘正文）不需要。
+  const needBody = p.deviationGenMode !== "verbatim" && p.doneChapterCount === 0
+  const generateDisabled = p.mapLoading || p.deviationClauseCount === 0 || needBody
   const st = p.deviationSummary
   const exportBusyNow = p.exportBusy === "deviation"
   // R52：一一对应（招标条款↔响应材料）与原文响应核对结论，均取自生成时写入的结论 / 纯本地复核
@@ -110,7 +137,7 @@ export function DeviationPanel(p: DeviationPanelProps) {
             技术偏离表
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            按所选维度拆分招标技术要求，逐条摘录投标文件原文作为响应、并定位响应位置，供评标专家按图索骥
+            条款按招标技术部分原有编号抽取。默认以「前导语 + 招标要求原文」作为响应、符合情况为完全响应，无需先写正文，也不调用模型。
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -130,14 +157,14 @@ export function DeviationPanel(p: DeviationPanelProps) {
           <Button
             size="sm"
             onClick={p.generateDeviationTable}
-            disabled={p.mapLoading || p.doneChapterCount === 0 || p.deviationClauseCount === 0}
+            disabled={generateDisabled}
             title={
               p.mapLoading
                 ? "条款映射进行中，完成后可生成偏离表"
-                : p.doneChapterCount === 0
-                  ? "还没有已完成正文的章节，先生成正文再生成偏离表"
-                  : p.deviationClauseCount === 0
-                    ? "暂无偏离条款，完成条款映射后可生成偏离表"
+                : p.deviationClauseCount === 0
+                  ? "未从招标技术部分抽到带编号的条款，请先确认原文含「技术和服务要求」或同等技术章节"
+                  : needBody
+                    ? "「摘录正文原文」需要先有正文；或改用「完全响应（不摘正文）」出一张形式表"
                     : undefined
             }
             className="bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
@@ -170,10 +197,47 @@ export function DeviationPanel(p: DeviationPanelProps) {
             )
           })}
         </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">{CLAUSE_GRANULARITY_HINT[p.clauseGranularity]}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">{DEVIATION_GRANULARITY_HINT[p.clauseGranularity]}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          条款来源：{p.deviationSourceLabel || "招标文件「采购需求 / 技术规格」章节原文"}；评分办法与响应文件格式要求不进本表。
+          条款来源：{p.deviationSourceLabel || "招标文件「采购内容及要求」中的「技术和服务要求」原文"}；评分办法、商务条款与解析报告碎片不进本表。
         </p>
+        <div className="mt-3">
+          <p className="text-xs font-medium text-muted-foreground">生成方式</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {(["grounded", "evidence", "verbatim"] as DeviationGenMode[]).map((mode) => {
+              const active = p.deviationGenMode === mode
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => p.setDeviationGenMode(mode)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    active ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted text-muted-foreground hover:text-card-foreground"
+                  }`}
+                >
+                  {DEVIATION_GEN_MODE_LABEL[mode]}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">{DEVIATION_GEN_MODE_HINT[p.deviationGenMode]}</p>
+        </div>
+        <div className="mt-3">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="deviation-preamble">
+            响应前导语
+          </label>
+          <Textarea
+            id="deviation-preamble"
+            value={preambleDraft}
+            onChange={(e) => setPreambleDraft(e.target.value)}
+            onBlur={commitPreamble}
+            rows={2}
+            className="mt-1.5 text-xs"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            默认「完全响应招标文件内容，具体如下：」。生成时加到每条响应前面；生成后修改并失焦，将统一更新尚未手改的行，已手改的响应正文不会被覆盖。
+          </p>
+        </div>
       </div>
 
       {p.techParamCoverage.hasParams && (
@@ -225,7 +289,7 @@ export function DeviationPanel(p: DeviationPanelProps) {
       <div className="p-4">
         {rows.length === 0 ? (
           <p className="rounded-md border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-            还没有偏离表：章节正文成稿后选好拆分维度，点右上角「生成偏离表」
+            还没有偏离表：确认拆分维度、生成方式和前导语后，点右上角「生成偏离表」。默认按原文响应，无需先写正文。
           </p>
         ) : (
           <>
@@ -244,18 +308,20 @@ export function DeviationPanel(p: DeviationPanelProps) {
                     : " · 一一对应"}
                 </span>
               )}
-              <span
-                className={`rounded-full px-2 py-0.5 font-medium ${
-                  verbatim.not_verbatim > 0 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground"
-                }`}
-                title="响应内容一律摘录投标文件正文原文；这里逐行在正文里检索，检索不到即疑似改写或概括"
-              >
-                原文响应 {verbatim.verbatim}/{verbatim.checked}
-                {verbatim.not_verbatim > 0 ? ` · 非原文 ${verbatim.not_verbatim} 条待改` : ""}
-                {verbatim.missing_text > 0 ? ` · 缺响应内容 ${verbatim.missing_text} 条` : ""}
-              </span>
+              {!isVerbatimTable && (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-medium ${
+                    verbatim.not_verbatim > 0 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground"
+                  }`}
+                  title="响应内容一律摘录投标文件正文原文；这里逐行在正文里检索，检索不到即疑似改写或概括"
+                >
+                  原文响应 {verbatim.verbatim}/{verbatim.checked}
+                  {verbatim.not_verbatim > 0 ? ` · 非原文 ${verbatim.not_verbatim} 条待改` : ""}
+                  {verbatim.missing_text > 0 ? ` · 缺响应内容 ${verbatim.missing_text} 条` : ""}
+                </span>
+              )}
             </div>
-            {verbatim.not_verbatim > 0 && (
+            {!isVerbatimTable && verbatim.not_verbatim > 0 && (
               <p className="mb-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                 <span className="font-medium text-warning">非原文响应 {verbatim.not_verbatim} 条</span>
                 ：这些行的响应内容在投标文件正文里检索不到（疑似改写或概括）。偏离表要求原文响应——
@@ -310,8 +376,8 @@ export function DeviationPanel(p: DeviationPanelProps) {
                         <tr className="border-b border-border bg-muted/50 text-xs text-muted-foreground">
                           <th className="px-2 py-2 font-medium">条款序号</th>
                           <th className="px-2 py-2 font-medium">招标要求（原文）</th>
-                          <th className="px-2 py-2 font-medium">响应程度</th>
-                          <th className="px-2 py-2 font-medium">响应内容（投标文件原文）</th>
+                          <th className="px-2 py-2 font-medium">符合情况</th>
+                          <th className="px-2 py-2 font-medium">{isVerbatimTable ? "响应内容" : "响应内容（投标文件原文）"}</th>
                           <th className="px-2 py-2 font-medium">响应位置</th>
                         </tr>
                       </thead>
@@ -321,7 +387,8 @@ export function DeviationPanel(p: DeviationPanelProps) {
                           // 只用 clause_id 做 key 会让 React 复用到错误的行
                           const rowKey = `${g.source}-${r.clause_id || ri}-${ri}`
                           const expanded = expandedKey === rowKey
-                          const jumpable = !!r.response_node && r.response_node !== "未找到响应"
+                          const jumpable = !!r.response_node && r.response_node !== "未找到响应" && r.response_node !== DEVIATION_VERBATIM_NODE
+                          const editing = editingKey === rowKey
                           return (
                             <tr
                               key={rowKey}
@@ -353,13 +420,21 @@ export function DeviationPanel(p: DeviationPanelProps) {
                               </td>
                               <td className="px-2 py-2">
                                 <div className="flex flex-wrap items-center gap-1">
-                                  {r.response_level ? (
-                                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${LEVEL_BADGE[r.response_level]}`}>
-                                      {RESPONSE_LEVEL_LABEL[r.response_level]}
-                                    </span>
-                                  ) : (
-                                    <span className="whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">待人工判定</span>
-                                  )}
+                                  <select
+                                    aria-label={`符合情况-${r.clause_id || ri + 1}`}
+                                    value={r.response_level || ""}
+                                    onChange={(e) =>
+                                      p.updateDeviationRow(r.clause_id, { response_level: e.target.value as ResponseLevel })
+                                    }
+                                    className={`rounded-md border border-border bg-background px-1.5 py-1 text-xs ${
+                                      r.response_level ? LEVEL_BADGE[r.response_level] : "text-muted-foreground"
+                                    }`}
+                                  >
+                                    <option value="">待人工判定</option>
+                                    <option value="full">{RESPONSE_LEVEL_LABEL.full}</option>
+                                    <option value="partial">{RESPONSE_LEVEL_LABEL.partial}</option>
+                                    <option value="deviation">{RESPONSE_LEVEL_LABEL.deviation}</option>
+                                  </select>
                                   {r.needs_review && (
                                     <span
                                       title="本次分析的正文范围内没有可定位的响应证据，已按部分响应兜底；导出前请人工核对正文未覆盖部分"
@@ -373,13 +448,39 @@ export function DeviationPanel(p: DeviationPanelProps) {
                               <td className="px-2 py-2 text-xs leading-relaxed">
                                 {(() => {
                                   const text = deviationResponseText(r)
+                                  if (editing) {
+                                    return (
+                                      <Textarea
+                                        aria-label={`响应内容-${r.clause_id || ri + 1}`}
+                                        value={text}
+                                        onChange={(e) => p.updateDeviationRow(r.clause_id, { response_text: e.target.value })}
+                                        onBlur={() => setEditingKey(null)}
+                                        rows={5}
+                                        className="min-w-[16rem] text-xs"
+                                      />
+                                    )
+                                  }
                                   if (!text) {
-                                    return <span className="text-muted-foreground">—（未摘录到正文原文）</span>
+                                    return (
+                                      <button
+                                        type="button"
+                                        className="text-muted-foreground"
+                                        onClick={() => setEditingKey(rowKey)}
+                                      >
+                                        —（未摘录到正文原文）
+                                      </button>
+                                    )
                                   }
                                   return (
                                     <div className="space-y-1">
-                                      <p className="text-foreground">{text}</p>
-                                      {r.not_verbatim && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingKey(rowKey)}
+                                        className="w-full text-left text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                      >
+                                        <p className={expanded ? "whitespace-pre-wrap" : "line-clamp-3 whitespace-pre-wrap"}>{text}</p>
+                                      </button>
+                                      {!isVerbatimTable && r.not_verbatim && (
                                         <span
                                           title="响应内容在投标文件正文里检索不到，疑似改写或概括；偏离表要求原文响应，请改回正文原句"
                                           className="inline-block rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning"
@@ -402,6 +503,8 @@ export function DeviationPanel(p: DeviationPanelProps) {
                                     {r.response_node}
                                     <ExternalLink className="h-3 w-3 shrink-0" />
                                   </button>
+                                ) : r.response_node === DEVIATION_VERBATIM_NODE ? (
+                                  <span className="text-xs text-muted-foreground">{DEVIATION_VERBATIM_NODE}</span>
                                 ) : (
                                   <span className="text-xs font-medium text-destructive">{r.response_node || "未找到响应"}</span>
                                 )}

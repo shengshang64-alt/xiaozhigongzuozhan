@@ -3642,6 +3642,11 @@ export type DeviationRow = {
    * 存量数据无此字段即视为 false（仅表示旧数据没有这个标记，不代表已人工核对）。
    */
   needs_review?: boolean
+  /**
+   * 用户已手改本行响应内容或符合情况。生成后统一更新前导语时跳过这些行。
+   * 存量数据无此字段即视为未手改，改以「是否仍等于前导语+原文」判定。
+   */
+  response_edited?: boolean
 }
 
 export type DeviationTable = {
@@ -3653,6 +3658,16 @@ export type DeviationTable = {
    * 存量数据无此字段；面板只在有值时显示对应结论，缺值不猜。
    */
   alignment?: DeviationAlignment
+  /** 原文响应前导语（生成时写入；存量可缺） */
+  preamble?: string
+  /**
+   * 生成口径：
+   *  · grounded —— 响应内容 = 投标正文逐字摘录（R301 新默认）；找不到判部分响应 + needs_review
+   *  · verbatim —— 前导语 + 招标要求原文（旧默认，形式表用；响应列内容来自招标文件而非投标文件）
+   *  · evidence —— 由模型对照正文判定并摘原文（最细、最贵）
+   * 存量数据可缺（缺值按 verbatim 的历史行为理解）。
+   */
+  gen_mode?: "grounded" | "verbatim" | "evidence"
 }
 
 /** 一一对应核对结果（偏离表生成时算一次，存进 response_map 的 alignment 字段） */
@@ -3754,6 +3769,7 @@ export function normalizeDeviationTable(raw: unknown): DeviationTable | null {
         ...(asString(r.evidence_ref ?? r.evidence).trim() ? { evidence_ref: asString(r.evidence_ref ?? r.evidence).trim() } : {}),
         ...(r.not_verbatim === true ? { not_verbatim: true } : {}),
         ...(r.needs_review === true ? { needs_review: true } : {}),
+        ...(r.response_edited === true ? { response_edited: true } : {}),
       })
       continue
     }
@@ -3786,6 +3802,16 @@ export function normalizeDeviationTable(raw: unknown): DeviationTable | null {
           },
         }
       : {}),
+    ...(() => {
+      if (Array.isArray(raw)) return {}
+      const rec = raw as Record<string, unknown>
+      const preamble = asString(rec.preamble).trim()
+      const mode = asString(rec.gen_mode).trim()
+      return {
+        ...(preamble ? { preamble } : {}),
+        ...(mode === "verbatim" || mode === "evidence" ? { gen_mode: mode as "verbatim" | "evidence" } : {}),
+      }
+    })(),
   }
 }
 
@@ -4457,6 +4483,52 @@ export function normalizeFormatSettings(raw: unknown): FormatSettings | null {
     // R47（B20）：模板画像原样透传（非法/缺失→undefined，老项目零变化）
     templateProfile: normalizeTemplateProfile(rec.templateProfile) ?? undefined,
   }
+}
+
+/**
+ * 把「从模板识别出的格式补丁」合进当前项目的 format_settings（R301）。
+ *
+ * 为什么需要这个函数（实测事故）：补链路 `extractedToFields` 的每个 apply 都以
+ * `DEFAULT_FORMAT_SETTINGS` 为底拼新对象，例如
+ *   `t.body = { ...(t.body ?? def.body), font: mapped }`
+ * 而 `FormatSyncDialog` / `DraftMergePanel` 传进来的 patch 初值是 `{}`，于是
+ * 「t.body ?? def.body」永远取 def.body —— 只勾选「正文行距」一项执行后，
+ * 首行缩进、对齐、其余五项会被静默重置成系统缺省（firstIndent 根本不在可勾选项里，
+ * 必然被重置为 2）。用户此前调好的排版「同步一次就变回去」的根因就在这里。
+ *
+ * 正确语义：**以当前项目配置为底**，补丁里出现的键才覆盖；补丁里没有的键保持不动。
+ * 对嵌套的 body / heading / margins 逐字段合并，而不是整对象替换。
+ */
+export function mergeFormatPatch(
+  current: FormatSettings | null | undefined,
+  patch: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const base = normalizeFormatSettings(current) ?? DEFAULT_FORMAT_SETTINGS
+  const p = patch && typeof patch === "object" ? patch : {}
+  const merged: Record<string, unknown> = { ...base, ...p }
+
+  // body：逐字段合并（补丁只带部分字段时，其余沿用当前项目值）
+  if (p.body && typeof p.body === "object") {
+    merged.body = { ...base.body, ...(p.body as Record<string, unknown>) }
+  }
+  // margins：同上
+  if (p.margins && typeof p.margins === "object") {
+    merged.margins = { ...base.margins, ...(p.margins as Record<string, unknown>) }
+  }
+  // heading：按级合并（补丁只给 2 级时，1/3/4/5/6 级保持当前项目值）
+  if (Array.isArray(p.heading)) {
+    const incoming = p.heading as HeadingFormat[]
+    merged.heading = base.heading.map((fb, i) => {
+      const h = incoming[i]
+      if (!h || typeof h !== "object") return fb
+      return { ...fb, ...h }
+    })
+  }
+  // table：同上
+  if (p.table && typeof p.table === "object") {
+    merged.table = { ...base.table, ...(p.table as Record<string, unknown>) }
+  }
+  return merged
 }
 
 // ---------------------------------------------------------------------------
@@ -6443,16 +6515,24 @@ export function sanitizeDeviationRows(raw: unknown, clauses: RequirementClause[]
     const clause = clauseId ? byId.get(clauseId) : undefined
     if (!clause || handled.has(clause.id)) continue
     const lvlRaw = asString(r.response_level ?? r.level).trim()
+    // R301：未知等级一律降为 partial，绝不默认 deviation。
+    // 旧实现未知值 → deviation（负偏离），而模型经常返回「未响应 / 不满足 / compliant」
+    // 之类同义写法，于是这些行被直接判成负偏离，还可能经 deviation_undercommit 进硬闸。
+    // 读侧 normalizeDeviationTable 对未知值的口径是 ""（未判定），写侧却给 deviation——
+    // 同一字段两套兜底，负偏离必然虚高。这里统一到「不确定 = 部分响应 + 待核对」。
     const level: ResponseLevel =
       lvlRaw === "full" || lvlRaw === "完全响应"
         ? "full"
         : lvlRaw === "partial" || lvlRaw === "部分响应"
           ? "partial"
-          : lvlRaw === "deviation" || lvlRaw === "偏离"
+          : lvlRaw === "deviation" || lvlRaw === "负偏离" || lvlRaw === "偏离"
             ? "deviation"
-            : "deviation"
-    // 原文响应优先：response_text 为新口径（投标文件原文摘录），response_summary 为存量摘要
-    const responseText = asString(r.response_text ?? r.response_original).trim().slice(0, 400)
+            : "partial"
+    // R301：原文响应优先：response_text 为新口径（投标文件原文逐字摘录）。
+    // 旧实现在此 slice(0,400)——中长条款的尾段必然被砍，随后 deviationVerbatim 的逐字核对
+    // 报「非原文」，把真实摘录误标成待核对。上限改为 2000 字（单条技术条款的合理上限），
+    // 既容纳整段引用，又不至于把整章塞进单元格。
+    const responseText = asString(r.response_text ?? r.response_original).trim().slice(0, 2000)
     const legacySummary = asString(r.response_summary ?? r.summary).trim().slice(0, 200)
     rows.push({
       clause_id: clause.id,

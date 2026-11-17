@@ -53,15 +53,47 @@ export function checkQuoteVerbatim(quote: string, bidText: string): VerbatimChec
 /**
  * 逐行标 not_verbatim：响应内容在正文里检索不到即疑似改写/概括/编造。
  * 「待人工核对」行（本次不可见）不参与——它们本来就没有可比对的响应内容。
+ *
+ * R301 修复两处失效：
+ *  ① **标记不可逆**：旧实现只 `{...r, not_verbatim: true}` 从不置 false，用户按提示把响应
+ *     改回正文原文后，红色「非原文」角标仍挂着，导致这个提示彻底失去可信度。
+ *     现在两侧都显式赋值：核对通过写 false（或删掉该键），核对失败写 true。
+ *  ② **前导语被当成伪造**：默认前导语「完全响应招标文件内容，具体如下：」本身不在投标正文里，
+ *     旧实现把它和条款原文一并送进逐字核对，于是每一行都恒判「非原文」。
+ *     现在先剥掉前导语再核对（前导语是商务套话，不属于引用内容）。
  */
-export function markNonVerbatimRows(rows: DeviationRow[], bidText: string): DeviationRow[] {
+export function markNonVerbatimRows(rows: DeviationRow[], bidText: string, preamble?: string): DeviationRow[] {
   const text = String(bidText ?? "")
   if (!text.trim()) return rows
+  const head = String(preamble ?? "").trim()
   return rows.map((r) => {
     if (r.needs_review === true) return r
-    const res = checkQuoteVerbatim(deviationResponseText(r), text)
-    return res.checked && !res.verbatim ? { ...r, not_verbatim: true } : r
+    const raw = deviationResponseText(r)
+    const quote = stripPreamble(raw, head)
+    // 剥掉前导语后什么都不剩 → 没有可核对的引用内容，不动标记
+    if (!quote.trim()) return r
+    const res = checkQuoteVerbatim(quote, text)
+    if (!res.checked) return r
+    if (res.verbatim) {
+      if (r.not_verbatim === undefined) return r
+      const next = { ...r }
+      delete next.not_verbatim
+      return next
+    }
+    return r.not_verbatim === true ? r : { ...r, not_verbatim: true }
   })
+}
+
+/**
+ * 剥掉响应内容开头的前导语（若该行确实以前导语开头）。
+ * 前导语是「完全响应招标文件内容，具体如下：」这类商务套话，按定义不在投标正文里，
+ * 参与逐字核对会让每一行都误判为编造。
+ */
+export function stripPreamble(responseText: string, preamble: string): string {
+  const body = String(responseText ?? "").trim()
+  const head = String(preamble ?? "").trim()
+  if (!head || !body.startsWith(head)) return body
+  return body.slice(head.length).trim()
 }
 
 export type DeviationVerbatimReport = {

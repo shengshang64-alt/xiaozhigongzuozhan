@@ -117,7 +117,7 @@ export function clearOutlineDraft(projectId: string | null | undefined): void {
 export function normalizeRecord(rec: BidProjectRecord): BidProjectRecord {
   const resultRaw = (rec.bid_result ?? "") as BidResult
   const amountRaw = Number(rec.bid_amount)
-  // 第五轮改造 1：生成设置字段（老项目缺列时容错为默认值：页数 null / 级数 0 / 配图按记录 / 维度按系统 / 小节字数 null→800）
+  // 第五轮改造 1：生成设置字段（老项目缺列时容错为默认值：页数 null / 级数 0 / 配图按记录 / 偏离表维度按最细编号 l3 / 小节字数 null→800）
   const pagesRaw = Number(rec.target_pages)
   const levelRaw = Number(rec.outline_level)
   const sectionWordsRaw = Number(rec.section_words)
@@ -154,7 +154,7 @@ export function normalizeRecord(rec: BidProjectRecord): BidProjectRecord {
     target_pages: Number.isFinite(pagesRaw) && pagesRaw > 0 ? Math.min(9999, Math.round(pagesRaw)) : null,
     outline_level: levelRaw === 1 || levelRaw === 2 || levelRaw === 3 ? levelRaw : 0,
     figures_enabled: typeof rec.figures_enabled === "boolean" ? rec.figures_enabled : true,
-    clause_granularity: granRaw === "l2" || granRaw === "l3" ? (granRaw as ClauseGranularity) : "system",
+    clause_granularity: granRaw === "system" || granRaw === "l2" || granRaw === "l3" ? (granRaw as ClauseGranularity) : "l3",
     section_words:
       Number.isFinite(sectionWordsRaw) && sectionWordsRaw >= 400 && sectionWordsRaw <= 5000
         ? Math.round(sectionWordsRaw)

@@ -57,6 +57,11 @@ function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"]) {
     deviationSkills: {},
     techParamCoverage: { hasParams: false },
     addUncoveredTechParamsToOutline: () => {},
+    deviationGenMode: "verbatim",
+    setDeviationGenMode: () => {},
+    deviationPreamble: "完全响应招标文件内容，具体如下：",
+    applyDeviationPreamble: () => {},
+    updateDeviationRow: () => {},
   } as unknown as Parameters<typeof DeviationPanel>[0]
   return render(<DeviationPanel {...props} />)
 }
@@ -186,6 +191,11 @@ describe("R54 偏离表面板：条款来源如实显示", () => {
       deviationSkills: {},
       techParamCoverage: { hasParams: false },
       addUncoveredTechParamsToOutline: () => {},
+      deviationGenMode: "verbatim",
+      setDeviationGenMode: () => {},
+      deviationPreamble: "完全响应招标文件内容，具体如下：",
+      applyDeviationPreamble: () => {},
+      updateDeviationRow: () => {},
     } as unknown as Parameters<typeof DeviationPanel>[0]
     render(<DeviationPanel {...props} />)
     expect(screen.getByText(/已回退解析报告分区：交货和服务要求/)).toBeInTheDocument()
@@ -238,6 +248,11 @@ describe("技术偏离表：长列表分页（R81）", () => {
       deviationSkills: {},
       techParamCoverage: { hasParams: false },
       addUncoveredTechParamsToOutline: () => {},
+      deviationGenMode: "verbatim",
+      setDeviationGenMode: () => {},
+      deviationPreamble: "完全响应招标文件内容，具体如下：",
+      applyDeviationPreamble: () => {},
+      updateDeviationRow: () => {},
     } as unknown as Parameters<typeof DeviationPanel>[0]
     return render(<DeviationPanel {...props} />)
   }
@@ -297,5 +312,99 @@ describe("技术偏离表：长列表分页（R81）", () => {
     renderWith(manyRows(60, 1))
     expect(screen.getByText("60 条")).toBeInTheDocument()
     expect(screen.queryByText(/本页 \d+ 条 \/ 全部/)).toBeNull()
+  })
+})
+
+describe("技术偏离表：三种生成方式与前导语", () => {
+  const extra = {
+    clauseGranularity: "l3" as const,
+    setClauseGranularity: () => {},
+    deviationClauseCount: 4,
+    deviationSourceLabel: "按招标原文标题定位：第五章 采购内容及要求 → 二、技术和服务要求",
+    mapLoading: false,
+    generateDeviationTable: () => {},
+    deviationTable: null,
+    deviationSummary: { total: 0, full: 0, partial: 0, deviation: 0, needs_review: 0 },
+    doneChapterCount: 0,
+    jumpToResponseNode: () => {},
+    exportDeviationWord: () => {},
+    exportBusy: "",
+    deviationSkills: {},
+    techParamCoverage: { hasParams: false },
+    addUncoveredTechParamsToOutline: () => {},
+    deviationGenMode: "verbatim" as const,
+    setDeviationGenMode: () => {},
+    deviationPreamble: "完全响应招标文件内容，具体如下：",
+    applyDeviationPreamble: () => {},
+    updateDeviationRow: () => {},
+  }
+
+  it("提供三种生成方式：摘录正文原文 / AI 逐条深核 / 完全响应", () => {
+    render(<DeviationPanel {...(extra as unknown as Parameters<typeof DeviationPanel>[0])} />)
+    // R301：grounded 成为默认口径，「完全响应（不摘正文）」保留为形式表兜底
+    expect(screen.getByRole("button", { name: "摘录正文原文" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "AI 逐条深核" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "完全响应（不摘正文）" })).toBeInTheDocument()
+    expect(screen.getByLabelText("响应前导语")).toHaveValue("完全响应招标文件内容，具体如下：")
+  })
+
+  it("完全响应模式不要求正文，可直接生成", () => {
+    render(<DeviationPanel {...(extra as unknown as Parameters<typeof DeviationPanel>[0])} />)
+    expect(screen.getByRole("button", { name: "生成偏离表" })).toBeEnabled()
+  })
+
+  it("摘录正文原文 / AI 深核且无正文时，生成按钮不可用并说明原因", () => {
+    for (const mode of ["grounded", "evidence"] as const) {
+      const { unmount } = render(
+        <DeviationPanel
+          {...(extra as unknown as Parameters<typeof DeviationPanel>[0])}
+          deviationGenMode={mode}
+        />,
+      )
+      const btn = screen.getByRole("button", { name: "生成偏离表" })
+      expect(btn, `${mode} 模式应禁用`).toBeDisabled()
+      expect(btn).toHaveAttribute("title", expect.stringMatching(/先有正文/))
+      unmount()
+    }
+  })
+
+  it("生成后改前导语失焦会调用统一更新；单条手改走 updateDeviationRow", () => {
+    const applyDeviationPreamble = vi.fn()
+    const updateDeviationRow = vi.fn()
+    const row = rowOf({
+      clause_id: "c1",
+      clause_text: "2.1.1 应在接到缺陷报告后 24 小时内给出处理方案",
+      response_text: "完全响应招标文件内容，具体如下：\n2.1.1 应在接到缺陷报告后 24 小时内给出处理方案",
+      response_summary: "",
+      response_node: "原文响应",
+      response_level: "full",
+    })
+    const table = {
+      split_dim: "l3",
+      rows: [row],
+      generated_at: "2026-11-16T00:00:00.000Z",
+      gen_mode: "verbatim",
+      preamble: "完全响应招标文件内容，具体如下：",
+    }
+    render(
+      <DeviationPanel
+        {...(extra as unknown as Parameters<typeof DeviationPanel>[0])}
+        applyDeviationPreamble={applyDeviationPreamble}
+        updateDeviationRow={updateDeviationRow}
+        deviationTable={table as never}
+        deviationSummary={{ total: 1, full: 1, partial: 0, deviation: 0, needs_review: 0 }}
+        deviationClauseCount={1}
+      />,
+    )
+    const box = screen.getByLabelText("响应前导语")
+    fireEvent.change(box, { target: { value: "我方完全响应如下：" } })
+    fireEvent.blur(box)
+    expect(applyDeviationPreamble).toHaveBeenCalledWith("我方完全响应如下：")
+    fireEvent.click(screen.getByRole("button", { name: /完全响应招标文件内容，具体如下：/ }))
+    const area = screen.getByLabelText("响应内容-c1")
+    fireEvent.change(area, { target: { value: "我方已手改本条响应。" } })
+    expect(updateDeviationRow).toHaveBeenCalledWith("c1", { response_text: "我方已手改本条响应。" })
+    fireEvent.change(screen.getByLabelText("符合情况-c1"), { target: { value: "partial" } })
+    expect(updateDeviationRow).toHaveBeenCalledWith("c1", { response_level: "partial" })
   })
 })
