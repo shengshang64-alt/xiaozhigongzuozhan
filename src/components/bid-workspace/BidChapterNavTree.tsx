@@ -125,7 +125,7 @@ export function BidChapterNavTree({
   const hasActions = !!(generateChapter || continueChapter || refineChapter)
 
   return (
-    <aside className="flex h-full flex-col rounded-lg border border-border bg-card shadow-md">
+    <aside className="flex h-full min-h-0 max-h-full flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
       <div className="flex min-h-14 shrink-0 items-center justify-between border-b border-border px-4">
         <p className="text-sm font-semibold text-foreground">章节目录</p>
         <span className="flex items-center gap-1.5">
@@ -177,7 +177,7 @@ export function BidChapterNavTree({
           </button>
         </div>
       )}
-      <nav className="mt-2 flex-1 overflow-y-auto p-2">
+      <nav className="mt-2 min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
         {groups.length === 0 && (
           <p className="py-6 text-center text-xs text-muted-foreground">
             还没有章节大纲——回到第 1-2 步完成解析后先生成大纲
@@ -242,14 +242,10 @@ export function BidChapterNavTree({
                           data-chapter-row
                           role="button"
                           tabIndex={0}
-                          className={`group/chrow flex h-8 cursor-pointer items-center gap-2 rounded-md border-l-[3px] py-1 pl-2 pr-1.5 transition-colors hover:bg-secondary ${
+                          className={`group/chrow flex h-7 cursor-pointer items-center gap-1.5 rounded-md border-l-2 py-0.5 pl-2 pr-1.5 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 ${
                             isCurrent
-                              ? "border-blue-500 bg-blue-50"
-                              : r.state === "done"
-                                ? "border-green-500 bg-green-50"
-                                : r.state === "partial"
-                                  ? "border-blue-400 bg-blue-50/60"
-                                  : "border-border bg-background"
+                              ? "border-primary bg-primary/[0.06]"
+                              : "border-transparent"
                           }`}
                           onClick={() => onSelectChapter(r.ch.node_id)}
                           onKeyDown={(e) => {
@@ -260,22 +256,19 @@ export function BidChapterNavTree({
                           }}
                         >
                           <span
-                            className={`w-4 shrink-0 text-center text-xs ${
-                              isCurrent
-                                ? "text-primary"
-                                : r.state === "done"
-                                  ? "text-primary"
-                                  : r.state === "partial"
-                                    ? "text-blue-500"
-                                    : "text-muted-foreground/60"
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              r.state === "done"
+                                ? "bg-emerald-500/80"
+                                : r.state === "partial"
+                                  ? "bg-sky-500/70"
+                                  : "bg-muted-foreground/25"
                             }`}
                             title={r.state === "done" ? "已完成" : r.state === "partial" ? "部分成稿" : "未写"}
-                          >
-                            {r.state === "done" ? "✓" : r.state === "partial" ? "◐" : "○"}
-                          </span>
+                            aria-label={r.state === "done" ? "已完成" : r.state === "partial" ? "部分成稿" : "未写"}
+                          />
                           <span
-                            className={`min-w-0 flex-1 truncate text-sm ${
-                              isCurrent ? "font-medium text-primary" : "text-card-foreground"
+                            className={`min-w-0 flex-1 truncate text-[13px] leading-5 ${
+                              isCurrent ? "font-medium text-foreground" : "text-foreground/80"
                             }`}
                           >
                             {isBiz ? title : `第${r.idx + 1}章 ${title}`}
@@ -296,7 +289,7 @@ export function BidChapterNavTree({
                                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
                               )}
                               {r.state === "partial" && (
-                                <span className="shrink-0 text-xs text-blue-600">{fmtCharCount(charLen)}</span>
+                                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{fmtCharCount(charLen)}</span>
                               )}
                             </>
                           )}

@@ -1,5 +1,5 @@
-import { useMemo } from "react"
-import { AlertTriangle, ListChecks, PenLine, ShieldAlert } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, PenLine, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { lintProse, type LintKind } from "@/pages/BidWorkspace/bidProseLinter"
 import { detectNumberConflicts, type NumberConflict } from "@/pages/BidWorkspace/composeGates"
@@ -249,5 +249,53 @@ export function ProseCheckRail({
         </>
       )}
     </section>
+  )
+}
+
+/** 左侧章节树底部的固定占位坞：检查卡占位、不遮挡列表；可折叠，默认展开。 */
+export function ComposeCheckDock({
+  children,
+  storageKey = "bidkit.compose.checkDockOpen",
+}: {
+  children: ReactNode
+  storageKey?: string
+}) {
+  const [open, setOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true
+    try {
+      const v = window.localStorage.getItem(storageKey)
+      if (v === "0") return false
+      if (v === "1") return true
+    } catch { /* ignore */ }
+    return true
+  })
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev
+      try { window.localStorage.setItem(storageKey, next ? "1" : "0") } catch { /* ignore */ }
+      return next
+    })
+  }
+  return (
+    <div
+      data-compose-check-dock
+      className="relative z-0 shrink-0 rounded-lg border border-border bg-card shadow-sm"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+        className="flex h-8 w-full items-center gap-1.5 px-3 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
+        <span className="min-w-0 flex-1 truncate">废标风险 / 一致性检查 / 写作体检</span>
+        <span className="shrink-0 text-[11px] text-muted-foreground/80">{open ? "收起" : "展开"}</span>
+      </button>
+      {open && (
+        <div className="max-h-[min(40vh,20rem)] space-y-1.5 overflow-y-auto border-t border-border px-2 py-2 [&_section]:px-3 [&_section]:py-2 [&_section]:shadow-none">
+          {children}
+        </div>
+      )}
+    </div>
   )
 }
