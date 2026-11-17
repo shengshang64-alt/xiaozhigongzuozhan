@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Download, Eye, FileUp, FolderInput, LayoutGrid, Loader2, PenLine, Play, RefreshCw, Sparkles, Square, Wand2 } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Download, Eye, FileUp, FolderInput, LayoutGrid, Loader2, PenLine, Play, RefreshCw, Sparkles, Square, Undo2, Wand2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -9,7 +9,7 @@ import { ChapterEditor } from "@/components/solution-studio/ChapterEditor"
 import { OutlineTreeEditor } from "@/components/solution-studio/OutlineTreeEditor"
 import { ChapterBudgetBar } from "@/components/bid-workspace/ChapterBudgetBar"
 import { BidChapterNavTree } from "@/components/bid-workspace/BidChapterNavTree"
-import { ConsistencyRail, ProseCheckRail, VoidRiskRail } from "@/components/bid-workspace/ComposeRightRail"
+import { ComposeCheckDock, ConsistencyRail, ProseCheckRail, VoidRiskRail } from "@/components/bid-workspace/ComposeRightRail"
 import { ScoreCoverageRail } from "@/components/bid-workspace/ScoreCoverageRail"
 import { OutlineNodeEditor } from "@/components/bid-workspace/OutlineNodeEditor"
 import { DeviationPanel } from "@/components/bid-workspace/DeviationPanel"
@@ -18,18 +18,23 @@ import { SubjectiveScorePanel } from "@/components/bid-workspace/SubjectiveScore
 import { FigureInsertTools } from "@/components/bid-workspace/FigureInsertTools"
 import { ScoreMappingPanel } from "@/components/bid-workspace/ScoreMappingPanel"
 import { BidMaterialAmmoPanel } from "@/components/bid-workspace/BidMaterialAmmoPanel"
+import { ChapterArchitectureInsert, ComposeLinkMeta, ImportChapterDraftButton } from "@/components/bid-workspace/ComposeChapterExtras"
 import { FormatSettingsPanel } from "@/components/bid-workspace/FormatSettingsPanel"
 import { GenerationSettingsBar } from "@/components/bid-workspace/GenerationSettingsBar"
 import { GlobalFactsPanel } from "@/components/bid-workspace/GlobalFactsPanel"
 import { MaterialLibraryPanel } from "@/components/bid-workspace/MaterialLibraryPanel"
 import { OutlineCoverage } from "@/components/bid-workspace/OutlineCoverage"
+import { BizFrameworkPanel } from "@/components/bid-workspace/BizFrameworkPanel"
 import { SkillPickerFor } from "@/components/common/SkillPicker"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { PrintChapterFlow, PrintExportButton } from "@/components/common/PrintExport"
 import { useResizableSidebar } from "@/components/common/useResizableSidebar"
 import { BidWordPreview } from "./BidWordPreview"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
-import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, FIGURES_UNLIMITED, sectionText } from "@/pages/BidWorkspace/bidTypes"
+import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, FIGURES_UNLIMITED, sectionText, type BidScope } from "@/pages/BidWorkspace/bidTypes"
+import type { DraftChapter } from "@/pages/BidWorkspace/bidDraftMerge"
+import type { OutlineMergeMode } from "@/pages/BidWorkspace/bidBizOutline"
+import { outlineNeedsConfirm } from "@/pages/BidWorkspace/bidBizOutline"
 // UX-R3 S3：偏离与响应表 Tab 角标——与 TechParamResponsePanel 同一套纯本地函数（零 AI）算「待人工确认」数
 import {
   DEVIATION_MIN_SECTION_CHARS,
@@ -54,6 +59,16 @@ type ComposeStepProps = Pick<
   | "outlineDraft"
   | "outlineLoading"
   | "generateOutline"
+  | "generateBizOutlineFromCatalog"
+  | "importBizFrameworkDraft"
+  | "generateCompleteMaterialsFromCatalog"
+  | "importBizFrameworkAndCompleteTech"
+  | "applyCompleteMaterialsToEmptyChapters"
+  | "undoMaterialBodies"
+  | "canUndoMaterialBodies"
+  | "materialPreview"
+  | "undoOutlineDraft"
+  | "canUndoOutlineDraft"
   // R58（B28）：关键项缺失但已有大纲时的二次确认（默认取消，防一键覆盖）
   | "outlineCriticalConfirmOpen"
   | "outlineCriticalConfirmText"
@@ -163,6 +178,8 @@ type ComposeStepProps = Pick<
   | "cancelBulkGenerate"
   | "doneChapterCount"
   | "techChapterTotal"
+  // R303：技术条款在正文里的覆盖自检（缺口点名）
+  | "clauseCoverageStat"
   | "chapterBudgets"
   | "supplementState"
   | "sectionGenState"
@@ -194,6 +211,11 @@ type ComposeStepProps = Pick<
   | "deviationSourceLabel"
   | "mapLoading"
   | "generateDeviationTable"
+  | "deviationGenMode"
+  | "setDeviationGenMode"
+  | "deviationPreamble"
+  | "applyDeviationPreamble"
+  | "updateDeviationRow"
   | "deviationTable"
   | "deviationSummary"
   | "jumpToResponseNode"
@@ -214,6 +236,11 @@ type ComposeStepProps = Pick<
   | "setBidSourceMode"
   | "setBidExternalText"
   | "handleBidExternalFile"
+  | "linkedOpportunityName"
+  | "linkedSolution"
+  | "insertArchitectureMaterial"
+  | "undoArchitectureInsert"
+  | "canUndoArchitectureInsert"
 > & {
   /**
    * UX-v2 七步语义对齐：本组件承载 ③大纲编制 与 ④正文编写 两个步骤屏，由页面按
@@ -274,6 +301,8 @@ export function ComposeStep(p: ComposeStepProps) {
    * 这里在大纲草稿里按 id 找节点，选中项由本组件的 outlineSelId 维护。
    */
   const [outlineSelId, setOutlineSelId] = useState<string | null>(null)
+  // 大纲页生成范围必须在本页点选，不沿用设置条里的缺省值冒充「已选」
+  const [outlineScopePick, setOutlineScopePick] = useState<BidScope | null>(null)
   // 依赖直接取数组本体（不在渲染期用 ?? [] 造新数组，否则下游 useMemo 每轮失稳）
   const draftOutlineNodes = p.outlineDraft
   const projectOutlineNodes = proj?.bid_outline
@@ -477,6 +506,7 @@ export function ComposeStep(p: ComposeStepProps) {
   }
   // R212 切片0.5B：右栏双 Tab（评分映射 / 素材弹药）；素材弹药「插入正文」写向当前章 textarea 光标处
   const [asideTab, setAsideTab] = useState<"score" | "material">("score")
+  const [draftUndo, setDraftUndo] = useState<{ nodeId: string; content: string } | null>(null)
   const insertMaterial = (text: string, label: string) => {
     if (!p.activeChapterId) {
       toast.error("先在左侧选中章节")
@@ -575,6 +605,9 @@ export function ComposeStep(p: ComposeStepProps) {
                     ? "未上传底稿时按解析出的响应文件组成与评分要求自动编排；可从方案编制引入底稿"
                     : "尚未完成招标文件解析，建议先回「AI 解析报告」再编制"}
                 </span>
+                <span className="basis-full">
+                  <ComposeLinkMeta opportunityName={p.linkedOpportunityName} solution={p.linkedSolution} />
+                </span>
               </>
             )}
           </div>
@@ -616,6 +649,9 @@ export function ComposeStep(p: ComposeStepProps) {
               >
                 确认大纲，放行正文
               </Button>
+              <p className="basis-full text-[11px] leading-relaxed text-muted-foreground">
+                「确认大纲」仍会按当前大纲重建章节清单；若已有正文，会先弹出确认并在确认后清空。完整材料不会在确认时自动写入，需在确认后再点「将完整材料写入空章节」。请不要用真实在编项目点确认作验收。
+              </p>
             </div>
           )}
           {!showOutline && hasChapters && p.bidSourceMode !== "external" && (
@@ -785,6 +821,32 @@ export function ComposeStep(p: ComposeStepProps) {
             {info.status === "over" && (
               <span className="text-muted-foreground">已超出治理区间，生成完成后会自动按章精简收敛到上限内</span>
             )}
+            {/* R303：技术条款覆盖自检——字数达标 ≠ 招标要求答全。
+                实测有项目 36 条技术条款写完 4.5 万字仍有 8 条（4.x 技术响应要求）零响应，
+                而界面只显示「已写 10/15 章」，用户以为写完了。这里把缺口点名出来。 */}
+            {p.clauseCoverageStat.total > 0 && p.doneChapterCount > 0 && (
+              <span
+                className={
+                  p.clauseCoverageStat.missing > 0
+                    ? "rounded-full bg-destructive/10 px-2.5 py-0.5 font-medium text-destructive"
+                    : p.clauseCoverageStat.weak > 0
+                      ? "rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning"
+                      : "rounded-full bg-success/10 px-2.5 py-0.5 font-medium text-success"
+                }
+                title={
+                  p.clauseCoverageStat.gaps.length
+                    ? `未完全响应的条款：\n${p.clauseCoverageStat.gaps
+                        .slice(0, 8)
+                        .map((g) => `${g.no || g.id}（${g.state === "missing" ? "未响应" : "疑似覆盖"}）${g.text.slice(0, 40)}…`)
+                        .join("\n")}`
+                    : "全部技术条款均已在正文中有落点"
+                }
+              >
+                技术条款 {p.clauseCoverageStat.covered}/{p.clauseCoverageStat.total} 已响应
+                {p.clauseCoverageStat.missing ? ` · 未响应 ${p.clauseCoverageStat.missing}` : ""}
+                {p.clauseCoverageStat.weak ? ` · 待确认 ${p.clauseCoverageStat.weak}` : ""}
+              </span>
+            )}
             {/* T15：字数局部精调（易标字数调整阶段移植）——已成稿即提供手动入口，与生成链自动精调共用同一套锚点机制 */}
             {p.doneChapterCount > 0 && (
               <Button
@@ -876,17 +938,36 @@ export function ComposeStep(p: ComposeStepProps) {
         /* UX-v2：③ 大纲编制按 prototype/bid/outline.html 复刻三栏——
            左：大纲树（条款覆盖 + 树编辑器）；中：确认/重生成动作；右：评分点覆盖热力表。
            原为两栏（左树 + 右条款覆盖），缺原型右栏的评分点覆盖表，本轮补上。 */
-        <div className="mt-5 grid grid-cols-1 items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
-          <div>
+        <div className="mt-5 grid grid-cols-1 items-stretch gap-4 xl:h-[calc(100dvh-13rem)] xl:min-h-[36rem] xl:grid-cols-[380px_minmax(0,1fr)_340px]">
+          <div className="flex min-h-0 flex-col gap-3">
             {outlineReqActive && (
-              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2">
                 <Badge variant="warning">本大纲遵循招标规定目录</Badge>
                 <span className="text-xs text-muted-foreground">
                   AI 提取目录可能存在幻想，确认前请对照招标原文核对
                 </span>
               </div>
             )}
-            {/* 循环 5 A3：归档只读——条款覆盖与大纲树编辑锁交互（查看保留） */}
+            {/* 循环 5 A3：归档只读——大纲树编辑锁交互（查看保留）。条款覆盖移到中栏，避免挤掉树的可见高度。 */}
+            <div className={`flex min-h-0 flex-1 flex-col ${locked ? "pointer-events-none opacity-60" : ""}`}>
+              <OutlineTreeEditor
+                nodes={p.outlineDraft}
+                onRename={p.outlineRename}
+                onRemove={p.outlineRemove}
+                onMove={p.outlineMove}
+                onAddChild={p.outlineAddChild}
+                onAddRoot={p.outlineAddRoot}
+                onSetPart={p.outlineSetPart}
+                selectedId={outlineSelId}
+                onSelect={setOutlineSelId}
+                heading="大纲树"
+                groupByPart
+                fillHeight
+              />
+            </div>
+          </div>
+          {/* 中栏（原型 outline.html split--3col 中间）：章节编辑 + 编号与层级校验 */}
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             <div className={locked ? "pointer-events-none opacity-60" : undefined}>
               <OutlineCoverage
                 outlineClauseTotal={p.outlineClauseTotal}
@@ -898,21 +979,7 @@ export function ComposeStep(p: ComposeStepProps) {
                 syncOutlineChapters={p.syncOutlineChapters}
                 removeOutlineNode={p.outlineRemove}
               />
-              <OutlineTreeEditor
-                nodes={p.outlineDraft}
-                onRename={p.outlineRename}
-                onRemove={p.outlineRemove}
-                onMove={p.outlineMove}
-                onAddChild={p.outlineAddChild}
-                onAddRoot={p.outlineAddRoot}
-                onSetPart={p.outlineSetPart}
-                selectedId={outlineSelId}
-                onSelect={setOutlineSelId}
-              />
             </div>
-          </div>
-          {/* 中栏（原型 outline.html split--3col 中间）：章节编辑 + 编号与层级校验 */}
-          <div className="flex flex-col gap-4">
             <OutlineNodeEditor
               node={outlineSel?.node ?? null}
               depth={outlineSel?.depth ?? 0}
@@ -983,10 +1050,7 @@ export function ComposeStep(p: ComposeStepProps) {
                 </li>
               </ul>
             </section>
-            {/* 原型 outline.html 中栏第三卡「生成方式」：原型是 AI/模板/手工 三选一分段控件，
-                现网大纲只有「AI 以评分办法为纲生成 + 手工增删改」这一条真实链路（没有「从模板生成大纲」
-                的独立能力），故不做看起来能切其实无效的假分段控件，改为**如实说明当前大纲是怎么来的**：
-                来源构成（招标目录命中 / 评分项派生）与生成依据（解析出的评分点数 + 是否用了范本）。 */}
+            {/* 生成方式如实说明：AI 生成技术大纲、导入商务框架、手工增删改。不做假的「从模板」分段控件。 */}
             <section className="rounded-lg border border-border bg-card shadow-sm">
               <header className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
                 <h3 className="text-[13.5px] font-semibold text-card-foreground">生成方式</h3>
@@ -996,23 +1060,20 @@ export function ComposeStep(p: ComposeStepProps) {
               <div className="flex flex-col gap-2 px-3.5 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
-                    AI 生成
+                    AI 生成（技术）
+                  </span>
+                  <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
+                    导入商务框架
                   </span>
                   <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] text-muted-foreground">
                     手工增删改
                   </span>
-                  <span
-                    className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] text-muted-foreground/70"
-                    title="现网没有「从范本直接生成大纲」的独立通道：上传的范本只作为结构章法参考参与 AI 生成"
-                  >
-                    从模板（作为参考参与生成）
-                  </span>
                 </div>
                 <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  当前大纲由解析出的{' '}
-                  <b className="text-card-foreground">{p.scoreCheckup.rows.length}</b> 个评分点
-                  {outlineReqActive ? '、招标规定的投标文件目录' : ''}
-                  合并生成，已按章号顺序编号；来源分布见下表。
+                  技术部分由解析出的{' '}
+                  <b className="text-card-foreground">{p.scoreCheckup.rows.length}</b> 个评分点落章
+                  {outlineReqActive ? '；商务部分可按招标「投标文件格式」或上传的商务框架生成' : '；商务部分可通过右侧「导入商务框架」上传或待解析目录后生成骨架'}
+                  。来源分布见下表。
                 </p>
                 <ul className="divide-y divide-border/60">
                   <li className="flex items-center gap-2 py-1.5 text-[11.5px]">
@@ -1037,7 +1098,7 @@ export function ComposeStep(p: ComposeStepProps) {
               </div>
             </section>
           </div>
-          <aside className="flex flex-col gap-4">
+          <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             {/* UX-v2（prototype/bid/outline.html 右栏首位）：评分点覆盖热力表——真数据来自
                 buildScoreCheckup（已覆盖/总分 + 逐条 ✓ 或「缺」，未覆盖按分值降序排最前）。
                 点已覆盖项可跳章；「看缺的评分点」展开大纲体检明细。 */}
@@ -1050,13 +1111,43 @@ export function ComposeStep(p: ComposeStepProps) {
             <div className="rounded-lg border border-border bg-card p-5 shadow-md">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Sparkles className="h-4 w-4 text-primary" />
-                全新生成技术标大纲
+                生成大纲
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                AI 以评分办法为纲生成大纲，重要评分项都会落到具体章节，可再手动增删调整。
+                生成前必选范围。技术部分按评分办法落章，目录级数只作用于技术章；商务部分可用右侧「按招标格式生成完整材料」或「导入商务框架」走完整路径。已有大纲默认不覆盖，需确认才替换，可撤销。
               </p>
               <div className="mt-3">
-                <p className="text-xs font-medium text-muted-foreground">目录级数（可不选）</p>
+                <p className="text-xs font-medium text-muted-foreground">生成范围（必选）</p>
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                  {([
+                    { value: "tech" as const, label: "技术" },
+                    { value: "biz" as const, label: "商务" },
+                    { value: "both" as const, label: "商务+技术" },
+                  ]).map((opt) => {
+                    const active = outlineScopePick === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setOutlineScopePick(opt.value)
+                          p.setScope(opt.value)
+                        }}
+                        className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                          active ? "bg-primary text-primary-foreground shadow-sm" : "bg-muted text-muted-foreground hover:text-card-foreground"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {!outlineScopePick && (
+                  <p className="mt-1.5 text-xs text-warning">请先选择生成范围，再点生成。</p>
+                )}
+              </div>
+              <div className="mt-3">
+                <p className="text-xs font-medium text-muted-foreground">目录级数（仅作用于技术章，可不选）</p>
                 <div className="mt-1.5 grid grid-cols-4 gap-1.5">
                   {LEVEL_OPTIONS.map((opt) => {
                     const active = p.outlineLevel === opt.value
@@ -1080,14 +1171,21 @@ export function ComposeStep(p: ComposeStepProps) {
               <div className="mt-3 flex items-center gap-2">
                 <SkillPickerFor scope="bid-outline" source={p.bidOutlineSkills} />
                 <Button
-                  onClick={p.generateOutline}
-                  disabled={p.outlineLoading || locked}
-                  title={locked ? "已归档项目为只读" : undefined}
+                  onClick={() => {
+                    if (!outlineScopePick) {
+                      toast.error("请先选择生成范围：技术 / 商务 / 商务+技术")
+                      return
+                    }
+                    const merge: OutlineMergeMode = outlineNeedsConfirm(p.outlineDraft, outlineScopePick) ? "keep" : "replace"
+                    p.generateOutline({ scope: outlineScopePick, merge })
+                  }}
+                  disabled={p.outlineLoading || locked || !outlineScopePick}
+                  title={locked ? "已归档项目为只读" : !outlineScopePick ? "请先选择生成范围" : undefined}
                   variant="outline"
                   className="flex-1 border-primary/40 text-primary hover:bg-primary/10"
                 >
                   {p.outlineLoading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1.5 h-4 w-4" />}
-                  {p.outlineLoading ? "大纲生成中…" : "AI 生成大纲"}
+                  {p.outlineLoading ? "大纲生成中…" : "生成大纲"}
                 </Button>
               </div>
               {p.outlineLoading && (
@@ -1096,6 +1194,45 @@ export function ComposeStep(p: ComposeStepProps) {
                 </p>
               )}
             </div>
+            {outlineScopePick && outlineNeedsConfirm(p.outlineDraft, outlineScopePick) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={p.outlineLoading || locked}
+                onClick={() => p.generateOutline({ scope: outlineScopePick, merge: "replace" })}
+                className="w-full border-warning/40 text-warning hover:bg-warning/10"
+              >
+                确认替换已有{outlineScopePick === "both" ? "全部" : outlineScopePick === "biz" ? "商务" : "技术"}大纲
+              </Button>
+            )}
+            {p.canUndoOutlineDraft && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={p.undoOutlineDraft}
+                className="w-full border-border text-muted-foreground hover:text-foreground"
+              >
+                <Undo2 className="mr-1.5 h-3.5 w-3.5" />
+                撤销本次大纲变更
+              </Button>
+            )}
+            <BizFrameworkPanel
+              locked={locked}
+              catalogAvailable={outlineReqActive}
+              canUndo={p.canUndoOutlineDraft}
+              onUndo={p.undoOutlineDraft}
+              needsConfirm={outlineNeedsConfirm(p.outlineDraft, "biz") || outlineNeedsConfirm(p.outlineDraft, "both")}
+              onApplyDrafts={(drafts: DraftChapter[], _fileName, merge) => p.importBizFrameworkDraft(drafts, merge)}
+              onBuildFromCatalog={(merge) => p.generateBizOutlineFromCatalog({ merge })}
+              onBuildCompleteFromCatalog={(merge) => p.generateCompleteMaterialsFromCatalog({ merge })}
+              onApplyDraftsAndCompleteTech={(drafts, _fileName, merge) => p.importBizFrameworkAndCompleteTech(drafts, merge)}
+              onApplyMaterialsToEmptyChapters={(techMode) => p.applyCompleteMaterialsToEmptyChapters({ techMode })}
+              canUndoMaterials={p.canUndoMaterialBodies}
+              onUndoMaterials={p.undoMaterialBodies}
+              hasChapterList={(proj?.bid_chapters ?? []).length > 0}
+              materialPreview={p.materialPreview}
+              onApplyFormatPatch={p.setFormatSettingsPatch}
+            />
             <div className="rounded-lg border border-border bg-card p-5 shadow-md">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <FolderInput className="h-4 w-4 text-primary" />
@@ -1497,12 +1634,12 @@ export function ComposeStep(p: ComposeStepProps) {
             </button>
           </div>
           <div
-            className={`mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-[2fr_3fr] ${
+            className={`mt-4 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[2fr_3fr] ${
               asideCollapsed ? "xl:grid-cols-[var(--ow)_minmax(0,1fr)]" : "xl:grid-cols-[var(--ow)_minmax(0,1fr)_300px]"
             }`}
             style={{ "--ow": `${outlineW}px` } as CSSProperties}
           >
-            <div className="relative lg:sticky lg:top-20">
+            <div className="relative flex h-[min(36rem,calc(100vh-6rem))] min-h-0 flex-col lg:sticky lg:top-20 lg:h-[calc(100vh-5.5rem)]">
               <div
                 role="separator"
                 aria-orientation="vertical"
@@ -1513,6 +1650,8 @@ export function ComposeStep(p: ComposeStepProps) {
               >
                 <span className="h-full w-0.5 rounded-full bg-border transition-colors group-hover:bg-primary/60" />
               </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <BidChapterNavTree
                 chapters={proj.bid_chapters}
                 chapterBudgets={p.chapterBudgets}
@@ -1535,9 +1674,16 @@ export function ComposeStep(p: ComposeStepProps) {
                 refineChapter={p.refineChapter}
                 addBizAssemblyItems={p.addBizAssemblyItems}
               />
+                </div>
+                <ComposeCheckDock>
+                  <VoidRiskRail items={proj.void_check?.items ?? []} onGoVoidCheck={() => p.requestStep(5)} />
+                  <ConsistencyRail chapters={proj.bid_chapters} onSelectChapter={p.selectChapter} />
+                  <ProseCheckRail chapter={p.activeChapter} onGoChapter={() => {}} />
+                </ComposeCheckDock>
+              </div>
             </div>
             {/* 中栏写作卡（原型 draft.html：单卡片 = card-h 章名+字数 / card-b tight 工具栏 / card-b 正文） */}
-            <div className="rounded-lg border border-border bg-card shadow-sm">
+            <div className="flex h-[min(36rem,calc(100vh-6rem))] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm lg:sticky lg:top-20 lg:h-[calc(100vh-5.5rem)]">
               {p.activeChapter?.part !== "biz" && (
                 <div className="border-b border-border/60 px-3 py-2">
                   <ChapterBudgetBar
@@ -1554,6 +1700,30 @@ export function ComposeStep(p: ComposeStepProps) {
                       </span>
                     </div>
                   )}
+                </div>
+              )}
+              {p.activeChapter && p.activeChapter.part !== "biz" && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5">
+                  <ImportChapterDraftButton
+                    solution={p.linkedSolution}
+                    chapterTitle={p.activeChapter.title ?? ""}
+                    currentContent={p.editingContent ?? ""}
+                    locked={locked}
+                    canUndo={draftUndo?.nodeId === p.activeChapterId}
+                    onApply={(content) => {
+                      if (!p.activeChapterId) return
+                      setDraftUndo({ nodeId: p.activeChapterId, content: p.editingContent ?? "" })
+                      p.setEditingContent(content)
+                      setViewMode("edit")
+                    }}
+                    onUndo={() => {
+                      if (!draftUndo || draftUndo.nodeId !== p.activeChapterId) return
+                      p.setEditingContent(draftUndo.content)
+                      setDraftUndo(null)
+                      setViewMode("edit")
+                      toast.success("已撤销本次底稿引入")
+                    }}
+                  />
                 </div>
               )}
               {/* 预览 / 编辑切换（原型工具栏右端的位置） */}
@@ -1586,7 +1756,7 @@ export function ComposeStep(p: ComposeStepProps) {
               )}
               {/* Word 样式连续预览：与整本「Word 预览」同一渲染管线（A4 版式 / 字体字号 / 首行缩进 / 小节编号），导航点小节可定位 */}
               {viewMode === "preview" && p.activeChapter && (p.editingContent ?? "").trim().length > 0 && p.activeChapter?.part !== "biz" ? (
-                <div ref={previewScrollRef} className="max-h-[72vh] overflow-auto p-2">
+                <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-auto p-2">
                   <BidWordPreview
                     docTitle={p.activeProject?.project_name || "投标文件"}
                     format={p.effectiveFormatSettings}
@@ -1601,7 +1771,7 @@ export function ComposeStep(p: ComposeStepProps) {
                   />
                 </div>
               ) : (
-              <div className={`p-1 transition-colors ${focusFlash ? "bg-primary/15" : ""}`}>
+              <div className={`flex min-h-0 flex-1 flex-col p-1 transition-colors ${focusFlash ? "bg-primary/15" : ""}`}>
                 <ChapterEditor
                   activeChapter={p.activeChapter}
                   activeChapterId={p.activeChapterId}
@@ -1632,10 +1802,9 @@ export function ComposeStep(p: ComposeStepProps) {
                 />
               </div>
               )}
-            </div>
             {/* UX-v2：④ 写作卡底部（原型 draft.html card-f：字数 · 页数 · 自动保存时刻） */}
             {p.activeChapter && p.activeChapter.part !== "biz" && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-3 py-2 text-[11.5px] text-muted-foreground">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-3 py-2 text-[11.5px] text-muted-foreground">
                 <span className="tabular-nums">
                   本章 <b className="font-mono text-card-foreground">{activeCharCount.toLocaleString("zh-CN")}</b> 字
                   {activeBudget > 0 && (
@@ -1658,17 +1827,12 @@ export function ComposeStep(p: ComposeStepProps) {
                 <span>{p.autoSaveState === "saving" ? "自动保存中…" : p.autoSaveState === "saved" ? "已自动保存" : "自动保存已开启"}</span>
               </div>
             )}
-            {/* R204 切片 0 可折叠 · R212 切片0.5B 右栏双 Tab：评分映射 / 素材弹药（引用即复制，零 AI 零新 collection） */}
+            </div>
+            {/* R204 切片 0 可折叠 · R212 切片0.5B 右栏：评分映射 / 素材弹药（引用即复制，零 AI 零新 collection）。
+                废标风险 / 一致性检查 / 写作体检已改到左侧底部占位坞，避免再以浮层挡住章节列表。 */}
             {!asideCollapsed && (
-            <div id="score-mapping-aside" className="hidden space-y-4 xl:sticky xl:top-20 xl:block">
-              {/* UX-v2（prototype/bid/draft.html 右栏 1:1）：三块真数据体检卡常驻——
-                  ① 废标风险（void_check 逐条判定）② 一致性检查（跨章数字比对）③ 写作体检（本章文风扫描）。
-                  原来的「评分映射 / 素材弹药」双 Tab 仍在，但收进下方折叠块，不再与体检卡抢右栏主位。 */}
-              <VoidRiskRail items={proj.void_check?.items ?? []} onGoVoidCheck={() => p.requestStep(5)} />
-              <ConsistencyRail chapters={proj.bid_chapters} onSelectChapter={p.selectChapter} />
-              <ProseCheckRail chapter={p.activeChapter} onGoChapter={() => {}} />
-
-              <details className="rounded-lg border border-border bg-card px-3 py-2 shadow-sm">
+            <div id="score-mapping-aside" className="hidden min-h-0 space-y-4 overflow-y-auto xl:sticky xl:top-20 xl:block xl:h-[calc(100vh-5.5rem)]">
+              <details className="rounded-lg border border-border bg-card px-3 py-2 shadow-sm" open>
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
                   <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                   评分映射 / 素材弹药
@@ -1697,6 +1861,17 @@ export function ComposeStep(p: ComposeStepProps) {
                 </button>
                   </div>
               {asideTab === "material" ? (
+                <>
+                <ChapterArchitectureInsert
+                  chapterTitle={p.activeChapter?.title ?? ""}
+                  keywords={(p.activeChapter?.sections ?? []).join(" ")}
+                  canInsert={!!p.activeChapterId && !locked && p.activeChapter?.part !== "biz"}
+                  locked={locked}
+                  busy={p.figureUploadBusy}
+                  onInsert={(id) => void p.insertArchitectureMaterial(id)}
+                  onUndo={p.undoArchitectureInsert}
+                  canUndo={p.canUndoArchitectureInsert}
+                />
                 <BidMaterialAmmoPanel
                   siblings={proj.bid_chapters
                     .filter((c) => c.part !== "biz" && (c.content ?? "").trim().length > 0 && c.node_id !== p.activeChapterId)
@@ -1706,6 +1881,7 @@ export function ComposeStep(p: ComposeStepProps) {
                   canInsert={!!p.activeChapterId && !locked && p.activeChapter?.part !== "biz"}
                   onInsert={insertMaterial}
                 />
+                </>
               ) : (
                 <ScoreMappingPanel
                   report={proj.parse_report ?? null}
@@ -1728,11 +1904,8 @@ export function ComposeStep(p: ComposeStepProps) {
             )}
           </div>
 
-          {/* 窄于 xl 时：三块体检卡 + 评分点面板降级到编辑器下方（保持功能可见） */}
+          {/* 窄于 xl 时：评分点面板降级到编辑器下方。三块体检卡已在左侧占位坞，不重复渲染。 */}
           <div className="mt-4 space-y-4 xl:hidden">
-            <VoidRiskRail items={proj.void_check?.items ?? []} onGoVoidCheck={() => p.requestStep(5)} />
-            <ConsistencyRail chapters={proj.bid_chapters} onSelectChapter={p.selectChapter} />
-            <ProseCheckRail chapter={p.activeChapter} onGoChapter={() => {}} />
             <ScoreMappingPanel
               report={proj.parse_report ?? null}
               chapters={proj.bid_chapters}
@@ -1760,6 +1933,11 @@ export function ComposeStep(p: ComposeStepProps) {
             deviationSourceLabel={p.deviationSourceLabel}
             mapLoading={p.mapLoading}
             generateDeviationTable={p.generateDeviationTable}
+            deviationGenMode={p.deviationGenMode}
+            setDeviationGenMode={p.setDeviationGenMode}
+            deviationPreamble={p.deviationPreamble}
+            applyDeviationPreamble={p.applyDeviationPreamble}
+            updateDeviationRow={p.updateDeviationRow}
             deviationTable={p.deviationTable}
             deviationSummary={p.deviationSummary}
             doneChapterCount={p.doneChapterCount}
@@ -1860,7 +2038,10 @@ export function ComposeStep(p: ComposeStepProps) {
             <Button
               onClick={() => {
                 setRegenConfirmOpen(false)
-                p.generateOutline()
+                p.generateOutline({
+                  ...(outlineScopePick ? { scope: outlineScopePick } : {}),
+                  merge: "replace",
+                })
               }}
               className="bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
             >
@@ -1912,6 +2093,7 @@ export function ComposeStep(p: ComposeStepProps) {
             <DialogDescription>
               「确认大纲」会按当前大纲重建章节清单，已成稿的 {confirmOutlineGuard?.chapters ?? 0} 章正文（
               约 {formatCount(confirmOutlineGuard?.words ?? 0)} 字）将被清空且需重新付费生成。
+              完整材料也不会在这次确认里自动写入，确认后需再点「将完整材料写入空章节」。
               若只是调整了大纲想补几章，请关闭本弹窗，改用覆盖面板里的「一键补入 / 同步章节清单」——它们只增不删、保留既有正文。
             </DialogDescription>
           </DialogHeader>

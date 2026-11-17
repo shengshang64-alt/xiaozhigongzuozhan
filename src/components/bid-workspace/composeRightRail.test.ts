@@ -45,26 +45,32 @@ describe("② 无检测器的能力如实标注未接入（不冒充通过）", 
   })
 })
 
-describe("③ 接线：宽屏常驻右栏 + 窄屏降级到编辑器下方", () => {
-  it("宽屏右栏按 废标风险 → 一致性检查 → 写作体检 顺序渲染", () => {
+describe("③ 接线：三卡在左侧底部占位坞（不再浮层遮挡章节列表）", () => {
+  it("三卡按 废标风险 → 一致性检查 → 写作体检 顺序渲染在 ComposeCheckDock 内", () => {
+    const iDock = COMPOSE.indexOf("<ComposeCheckDock")
     const iVoid = COMPOSE.indexOf("<VoidRiskRail")
     const iCons = COMPOSE.indexOf("<ConsistencyRail")
     const iProse = COMPOSE.indexOf("<ProseCheckRail")
-    expect(iVoid).toBeGreaterThan(-1)
+    expect(iDock).toBeGreaterThan(-1)
+    expect(iVoid).toBeGreaterThan(iDock)
     expect(iCons).toBeGreaterThan(iVoid)
     expect(iProse).toBeGreaterThan(iCons)
+    expect(COMPOSE.indexOf("</ComposeCheckDock>")).toBeGreaterThan(iProse)
   })
 
-  it("原「评分映射/素材弹药」双 Tab 收进折叠块，能力不丢", () => {
+  it("原「评分映射/素材弹药」双 Tab 仍在右栏，能力不丢", () => {
     expect(COMPOSE).toContain("评分映射 / 素材弹药")
     expect(COMPOSE).toContain("ScoreMappingPanel")
     expect(COMPOSE).toContain("BidMaterialAmmoPanel")
   })
 
-  it("窄屏三卡同样可见（不因断点丢功能）", () => {
-    const narrow = COMPOSE.slice(COMPOSE.indexOf("xl:hidden"))
-    expect(narrow).toContain("<VoidRiskRail")
-    expect(narrow).toContain("<ConsistencyRail")
-    expect(narrow).toContain("<ProseCheckRail")
+  it("坞在所有断点可见，且不用 fixed/absolute 遮罩叠在列表上", () => {
+    expect(RAIL).toContain("data-compose-check-dock")
+    expect(RAIL).toContain("废标风险 / 一致性检查 / 写作体检")
+    const dockFn = RAIL.slice(RAIL.indexOf("export function ComposeCheckDock"))
+    expect(dockFn).not.toMatch(/className="[^"]*\bfixed\b/)
+    expect(dockFn).not.toMatch(/className="[^"]*\babsolute\b/)
+    expect(COMPOSE).toContain("items-stretch")
+    expect(COMPOSE).toContain("lg:h-[calc(100vh-5.5rem)]")
   })
 })

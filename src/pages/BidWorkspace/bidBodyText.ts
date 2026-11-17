@@ -49,6 +49,48 @@ export function bidChaptersFor(cur: BidProjectRecord): Chapter[] {
   return cur.bid_chapters
 }
 
+export type BidSentence = { text: string; chapter: string; chapterId?: string }
+
+/** 句子切分的最小长度：太短的碎片（「（1）」「如下」）没有引用价值，徒增噪音 */
+const BID_SENTENCE_MIN = 12
+
+/**
+ * 投标正文 → 带章节归属的句子清单（R301，偏离表「正文摘录」响应的取数层）。
+ *
+ * 偏离表的新默认口径要求「响应内容 = 投标正文逐字摘录」，就必须能按条款在正文里
+ * 定位到具体句子，并知道它属于哪一章（面板的「响应位置」列要能跳过去）。
+ * 纯函数、零 AI：按中英文句末标点切句，句内保留原文标点，只做首尾空白裁剪。
+ *
+ * 注意：这里**不按字数截断**。句级粒度天然比整章小，且下游按 bigram 打分后只取前 N 句，
+ * 截断会直接造成「明明写了却找不到」的误判（旧实现每章前 300 字的教训，见 R50）。
+ */
+export function splitBidSentences(cur: BidProjectRecord, opts?: { minChars?: number }): BidSentence[] {
+  const minChars = opts?.minChars ?? BID_SENTENCE_MIN
+  const chapters = bidChaptersFor(cur)
+  const out: BidSentence[] = []
+  for (const ch of chapters) {
+    const title = (ch.title ?? "").trim() || "未命名章节"
+    const content = (ch.content ?? "").trim()
+    if (!content) continue
+    for (const para of content.split(/\r?\n/)) {
+      const line = para.trim()
+      if (!line) continue
+      // 表格行是逐行数据，按行整体引用（按句号切会把一行拆成多个无意义碎片）
+      if (line.startsWith("|") || (line.match(/\|/g) ?? []).length >= 3) {
+        if (line.length >= minChars) out.push({ text: line, chapter: title, chapterId: ch.node_id })
+        continue
+      }
+      // 以句末标点切句，保留标点
+      for (const piece of line.split(/(?<=[。！？；!?;])/)) {
+        const s = piece.trim()
+        if (s.length < minChars) continue
+        out.push({ text: s, chapter: title, chapterId: ch.node_id })
+      }
+    }
+  }
+  return out
+}
+
 /**
  * 循环 5 A2：审计用节正文摘录（本地拼装零 AI）——优先按 section_stats 确定性切片取该节片段，
  * 统计缺失时回退标题行定位（截到下一个编号标题行）；统一截断到 max 字控 token。

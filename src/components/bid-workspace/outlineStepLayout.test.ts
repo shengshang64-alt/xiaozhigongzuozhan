@@ -15,8 +15,10 @@ const EDITOR = readSrc("./OutlineNodeEditor.tsx")
 const TREE = readSrc("../solution-studio/OutlineTreeEditor.tsx")
 
 describe("① 三栏齐全（原型 split--3col）", () => {
-  it("网格是三栏：300px 左树 / 中主区 / 340px 右栏", () => {
-    expect(COMPOSE).toContain("xl:grid-cols-[300px_minmax(0,1fr)_340px]")
+  it("网格是三栏：加宽左树与中、右栏齐高", () => {
+    expect(COMPOSE).toContain("xl:grid-cols-[380px_minmax(0,1fr)_340px]")
+    expect(COMPOSE).toContain("items-stretch")
+    expect(COMPOSE).toContain("xl:h-[calc(100dvh-13rem)]")
   })
 
   it("中栏挂章节编辑 + 编号与层级，右栏挂评分点覆盖", () => {
@@ -63,5 +65,42 @@ describe("③ 接真数据，不写演示值", () => {
   it("左树支持点选（未传 onSelect 时保持原行为）", () => {
     expect(TREE).toContain("selectedId")
     expect(TREE).toContain("onSelect")
+  })
+})
+
+
+describe("④ 大纲树展示与生成/导入入口", () => {
+  it("左树标题为「大纲树」，按商务/技术分组并撑满剩余高度", () => {
+    expect(COMPOSE).toContain('heading="大纲树"')
+    expect(COMPOSE).toContain("groupByPart")
+    expect(COMPOSE).toContain("fillHeight")
+  })
+
+  it("方案编制页默认仍保留「方案大纲」与限高，以免误改另一屏", () => {
+    expect(TREE).toContain('heading = "方案大纲"')
+    expect(TREE).toContain("max-h-96")
+  })
+
+  it("生成入口改为「生成大纲」，生成前必选技术/商务/商务+技术", () => {
+    expect(COMPOSE).toContain("生成大纲")
+    expect(COMPOSE).toContain("商务+技术")
+    expect(COMPOSE).toContain("生成范围（必选）")
+    expect(COMPOSE).not.toContain("全新生成技术标大纲")
+  })
+
+  it("大纲页有真正可上传的「导入商务框架」入口，不做假的从模板分段控件", () => {
+    expect(COMPOSE).toContain("<BizFrameworkPanel")
+    expect(COMPOSE).toContain("导入商务框架")
+    expect(COMPOSE).not.toContain("从模板（作为参考参与生成）")
+  })
+
+  it("条款覆盖不放在左树上方挤占高度", () => {
+    const leftTree = COMPOSE.indexOf('heading="大纲树"')
+    const coverageInOutline = COMPOSE.indexOf("<OutlineCoverage")
+    const midEditor = COMPOSE.indexOf("<OutlineNodeEditor")
+    expect(leftTree).toBeGreaterThan(0)
+    // 大纲屏的覆盖块在中栏编辑器之前（移出左树）
+    expect(coverageInOutline).toBeLessThan(midEditor)
+    expect(coverageInOutline).toBeGreaterThan(COMPOSE.indexOf("条款覆盖移到中栏"))
   })
 })

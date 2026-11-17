@@ -15,6 +15,8 @@ import type { BidProjectRecord, FormatSettings } from "@/pages/BidWorkspace/bidT
 import { BidSandboxToolsNote } from "@/components/bid-workspace/BidSandboxToolsNote"
 import { buildIncompleteWorkSummary } from "@/pages/BidWorkspace/incompleteWork"
 import type { ScoreCheckup } from "@/pages/BidWorkspace/scoreCoverageCheckup"
+import { materialLedgerSummary, materialLedgerText, type MaterialItem } from "@/pages/BidWorkspace/materialLedger"
+import type { CoverageSummary } from "@/pages/BidWorkspace/clauseCoverageAudit"
 
 // ---------------------------------------------------------------------------
 // ⑥ 交卷自查 · 闸门总览（UX-v2：prototype/bid/check.html 的 .grid.g2 四闸门 + 问题清单）
@@ -96,6 +98,8 @@ export function CheckGateOverview({
   scoreCheckup,
   deviationUncovered,
   deviationTotal,
+  materialLedger,
+  clauseCoverageStat,
   onGo,
   onRunSubmissionCheck,
   submissionLoading,
@@ -106,6 +110,10 @@ export function CheckGateOverview({
   scoreCheckup: ScoreCheckup
   deviationUncovered: number
   deviationTotal: number
+  /** R304：材料清单台账（要什么 / 我有没有 / 在哪）——主观分与材料型评分项的执行面 */
+  materialLedger?: MaterialItem[]
+  /** R303：技术条款在正文里的覆盖自检 */
+  clauseCoverageStat?: CoverageSummary
   onGo: (step: number) => void
   /** 跑交卷体检（格式闸门的唯一数据来源；未跑过则闸门显示「未运行」） */
   onRunSubmissionCheck: () => void
@@ -129,8 +137,108 @@ export function CheckGateOverview({
   )
   const incompletePending = incomplete.filter((i) => !i.done)
 
+  // R304：材料清单台账（要什么 / 我有没有 / 在哪）
+  const materialStat = useMemo(() => materialLedgerSummary(materialLedger ?? []), [materialLedger])
+  const materialRows = useMemo(
+    () => (materialLedger ?? []).filter((r) => r.state !== "have").sort((a, b) => b.score - a.score),
+    [materialLedger],
+  )
+  const STATE_LABEL: Record<MaterialItem["state"], string> = {
+    have: "已备齐",
+    expiring: "即将到期",
+    expired: "已过期",
+    missing: "缺失",
+    manual: "人工确认",
+  }
+  const STATE_CLASS: Record<MaterialItem["state"], string> = {
+    have: "bg-primary/10 text-primary",
+    expiring: "bg-warning/15 text-warning",
+    expired: "bg-destructive/10 text-destructive",
+    missing: "bg-destructive/10 text-destructive",
+    manual: "bg-muted text-muted-foreground",
+  }
+
   return (
     <div className="flex flex-col gap-3">
+      {/* R304：材料清单台账——主观分与「靠材料得分」的评分项，此前系统只有「缺失：正文未覆盖」，
+          但这类分本来就不靠正文拿，用户不知道该补什么材料。这里给出三列：要什么 / 我有没有 / 在哪。 */}
+      {materialStat.total > 0 && (
+        <section className="rounded-lg border border-border bg-card shadow-sm">
+          <header className="flex flex-wrap items-center gap-2 border-b border-border px-3.5 py-2.5">
+            <h3 className="text-[13.5px] font-semibold text-card-foreground">材料清单台账</h3>
+            <span className="text-[11.5px] text-muted-foreground">
+              哪些分靠材料拿、我有没有、放在哪（已与资质台账比对有效期）
+            </span>
+            <div className="flex-1" />
+            {materialStat.risky > 0 ? (
+              <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10.5px] font-medium text-destructive">
+                {materialStat.risky} 项有风险
+              </span>
+            ) : (
+              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
+                无缺失
+              </span>
+            )}
+          </header>
+          <p className="px-3.5 pt-2 text-[11.5px] text-muted-foreground">{materialLedgerText(materialStat)}</p>
+          <ul className="divide-y divide-border/60">
+            {materialRows.slice(0, 10).map((r) => (
+              <li key={r.itemId} className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-[12px]">
+                <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${STATE_CLASS[r.state]}`}>
+                  {STATE_LABEL[r.state]}
+                </span>
+                <span className="shrink-0 text-muted-foreground">
+                  {r.itemId} · {r.score} 分
+                </span>
+                <span className="min-w-0 flex-1 leading-relaxed text-card-foreground">
+                  {r.itemName} → {r.material}
+                  {r.note ? <span className="text-muted-foreground">（{r.note}）</span> : null}
+                </span>
+                {r.fileRef ? (
+                  <span className="shrink-0 text-[11px] text-muted-foreground">存放：{r.fileRef}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {materialRows.length > 10 && (
+            <p className="px-3.5 pb-2 text-[11px] text-muted-foreground">另有 {materialRows.length - 10} 项，见导出的《评分点与证明材料索引表》</p>
+          )}
+        </section>
+      )}
+
+      {/* R303：技术条款覆盖自检——字数达标 ≠ 招标要求答全 */}
+      {clauseCoverageStat && clauseCoverageStat.total > 0 && (clauseCoverageStat.missing > 0 || clauseCoverageStat.weak > 0) && (
+        <section className="rounded-lg border border-warning/30 bg-warning/5 shadow-sm">
+          <header className="flex flex-wrap items-center gap-2 px-3.5 py-2.5">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+            <h3 className="text-[13.5px] font-semibold text-card-foreground">技术条款未全部响应</h3>
+            <span className="text-[11.5px] text-muted-foreground">
+              正文已写满，但下列条款在正文里找不到对应内容
+            </span>
+            <div className="flex-1" />
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">
+              {clauseCoverageStat.covered}/{clauseCoverageStat.total} 已响应
+            </span>
+          </header>
+          <ul className="space-y-1 px-3.5 pb-2.5">
+            {clauseCoverageStat.gaps.slice(0, 8).map((g) => (
+              <li key={g.id} className="flex items-start gap-2 text-[11.5px] leading-relaxed">
+                <span className="mt-0.5 shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                  {g.state === "missing" ? "未响应" : "待确认"}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{g.no || g.id}</span>
+                <span className="min-w-0 flex-1 text-card-foreground">{g.text.slice(0, 90)}</span>
+              </li>
+            ))}
+          </ul>
+          {clauseCoverageStat.gaps.length > 8 && (
+            <p className="px-3.5 pb-2.5 text-[11px] text-muted-foreground">
+              另有 {clauseCoverageStat.gaps.length - 8} 条未完全响应
+            </p>
+          )}
+        </section>
+      )}
+
       {/* 交卷前还没写完：待填写 / 评分点 / 偏离表，不替代下面的质量闸门 */}
       <section className="rounded-lg border border-border bg-card shadow-sm">
         <header className="flex flex-wrap items-center gap-2 border-b border-border px-3.5 py-2.5">

@@ -72,6 +72,17 @@ export type BidChapterPromptOpts = {
   complianceMode?: ComplianceMode
   /** R47（B20）：商务模板里明写的要求行（空数组/缺省=未上传模板，prompt 与现状逐字一致） */
   templateRequirements?: string[]
+  /**
+   * R301：主观分应对策略块（subjectiveScores.subjectiveStrategyPromptBlock 产出）。
+   * 空串/缺省 = 未确认任何主观分策略，prompt 与现状逐字一致。
+   */
+  subjectiveStrategy?: string
+  /**
+   * R303：招标通用约束条款块（clauseCoverageAudit.globalClauseBlock 产出）。
+   * 4.x「技术响应要求」这类对不上具体章节、但全篇都要遵守的条款，
+   * 每章都注入一次，避免它们从头到尾无人响应。空串/缺省 = 现状不变。
+   */
+  globalClauses?: string
 }
 
 export function buildBidChapterMessages(
@@ -373,6 +384,12 @@ export function buildBidChapterMessages(
     opts.compilationBasis?.listText
       ? `【编制依据与规范清单（本章列示编制依据时以此为准，禁止编造编号）】\n${opts.compilationBasis.listText}`
       : "",
+    // R301：主观分应对策略（人工逐条拍板）。此前 strategy 全仓无人读取，
+    // 用户填完对成稿零影响；现按章注入，要求落成可核验的实质响应段落。
+    (opts.subjectiveStrategy ?? "").trim(),
+    // R303：招标通用约束条款（4.x 技术响应要求这类无法归章、但全篇必须遵守的要求）。
+    // 不注入的话它们会对不上任何章、也进不了任何章的 prompt，从头到尾没人响应。
+    (opts.globalClauses ?? "").trim(),
     prevSummaries.length
       ? `【相邻章上下文（仅供语气衔接与避免重复，禁止照抄其内容）】\n${prevSummaries.map((s) => `${s.title}\n${s.summary}`).join("\n\n")}`
       : "",

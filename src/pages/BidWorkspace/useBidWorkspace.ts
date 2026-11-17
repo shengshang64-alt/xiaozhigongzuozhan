@@ -389,9 +389,15 @@ import { scanPdfForSeal, type SealScanSummary } from "./sealDetect"
 import {
   splitStarClauses,
   buildCommitmentLetter,
+  buildStarResponseRows,
+  extractStarClausesFromTender,
+  renderStarResponseTable,
+  starClausesFromSection,
+  STAR_RESPONSE_TABLE_TITLE,
   upsertCommitment,
   upsertCommitmentOutline,
   COMMITMENT_CHAPTER_TITLE,
+  type StarClause,
 } from "./commitmentLetter"
 // r277 切片1（评审报告驱动）：★引文保真 / 占位台账 / 形式质量三查（本地零 AI）
 import { clauseResponsePromptBlock, upgradeClausesWithTender, starQuoteFidelityHits } from "./starClauseFidelity"
@@ -414,14 +420,29 @@ import { decideOutlineDraft } from "./outlineDraft"
 // 这一行既服务内部调用点，也与文件下方 re-export 配合保持「从 useBidWorkspace 取」的导出 API 不变。
 import { clearOutlineDraft, normalizeRecord, readOutlineDraft, sortOppsByHospital, writeOutlineDraft } from "./bidRecord"
 // R1（整仓重构）：正文取数层搬到 ./bidBodyText，内部调用点从这里取；对外仍经下方 re-export 兼容。
-import { auditLeafExcerpt, bidChaptersFor, chaptersToTextStub, isExternalBid, mapClausesToChapters, resolveBidText } from "./bidBodyText"
+import { auditLeafExcerpt, bidChaptersFor, chaptersToTextStub, isExternalBid, mapClausesToChapters, resolveBidText, splitBidSentences } from "./bidBodyText"
 import { buildScoreCheckup } from "./scoreCoverageCheckup"
+// R303：技术条款在正文里的覆盖自检 + 通用约束条款块（纯本地零 AI）
+import { classifyClauseCoverage, coverageSummary, globalClauseBlock } from "./clauseCoverageAudit"
+// R304：主观分/材料型评分项的材料清单台账（要什么 / 我有没有 / 在哪）
+import { buildMaterialLedger, materialLedgerSummary } from "./materialLedger"
 import { applyMustWrite, judgeMustWrite } from "./bidMustWrite"
 import { readRequiredTechKeywords } from "./mustWriteConfig"
 import { classifyOrigins, type CatalogDiff } from "./bidOutlineOrigin"
 import { buildTechParamCoverage } from "./techParamCoverage"
-import { resolveDeviationClauses } from "./techParamResponse"
 import { checkDeviationAlignment, deviationVerbatimReport, markNonVerbatimRows } from "./deviationVerbatim"
+import {
+  DEFAULT_DEVIATION_PREAMBLE,
+  DEVIATION_GROUND_MIN_SCORE,
+  applyPreambleToDeviationRows,
+  bigramScore,
+  buildGroundedDeviationRows,
+  buildVerbatimDeviationRows,
+  normalizeDeviationGenMode,
+  patchDeviationRow,
+  resolveDeviationClauseTree,
+  type DeviationGenMode,
+} from "./deviationClauseTree"
 import { deptRulesHits, flattenOutlineTitles } from "./bidDeptRulesHits"
 import { checkCaptionNumbering, convertMarkdownTables, normalizeTableSeparators, writingVoiceRules } from "./bidWritingRules"
 import { findDemoScoreNodes, isDemoScoreTitle, stripDemoNodes, summarizeDemoNodes } from "./demoSection"
@@ -727,6 +748,9 @@ import {
   type FigureTemplate,
   type FigureTemplateKind,
 } from "./figureAssets"
+import { isActiveArchitectureMaterial } from "@/pages/MaterialLibrary/architectureMatch"
+import type { MaterialItem } from "@/pages/MaterialLibrary/materialTypes"
+import { linkedSolutionFromOpportunity, type LinkedSolutionRef } from "./chapterSolutionDraft"
 import {
   buildVerifiedExcerpt,
   lineAt,
@@ -749,7 +773,7 @@ import {
 } from "./prompts/consistencyGuard"
 import { createSubmissionTracker } from "./submissionTracker"
 import { hasPendingSections, isIncompleteSectionChapter, isTrulyDoneChapter, planSectionResume, reflowStatsAfterAppend, sectionGenStatus, withTransientRetry } from "./chapterCompletion"
-import { withConfirmation as withSubjectiveConfirmation } from "./subjectiveScores"
+import { subjectiveStrategyPromptBlock, withConfirmation as withSubjectiveConfirmation } from "./subjectiveScores"
 import { buildOutlineGateReviewMessages, gateIssuesForFix, gateIssuesForUser, sanitizeOutlineGateReview, type OutlineGateIssue } from "./prompts/outlineGate"
 import {
   adjustGranularity,
@@ -781,7 +805,25 @@ import { buildVoidScopeMessages, buildVoidInitialCheckMessages, buildVoidFinaliz
 import { describeBidVisibility, selectBidEvidence, type BidEvidencePack } from "./bidVisibility"
 import { voidClauseFloorWarning } from "./voidClauseFloor"
 import { extractVoidClauses, voidClauseSectionFrom, validateScoringSections, verifyVoidItemCitations, dedupeVoidItemLines, rejoinVoidItemLines } from "./bidTypes"
-import { buildSkeletonsForEmptyBizChapters } from "./bidBizSkeleton"
+import { buildSkeletonsForEmptyBizChapters, bizSkeletonSectionTitles } from "./bidBizSkeleton"
+import {
+  buildBizOutlineFromReport,
+  draftsToOutline,
+  mergeOutlineByScope,
+  outlineNeedsConfirm,
+  readOutlineReqText,
+  type OutlineMergeMode,
+} from "./bidBizOutline"
+import type { DraftChapter } from "./bidDraftMerge"
+import {
+  applyMaterialsToChapters,
+  buildCompleteMaterialsFromTender,
+  completeTechInFramework,
+  packPreview,
+  type MaterialPack,
+  type MaterialPackPreview,
+  type ApplyBodyMode,
+} from "./bidFormatMaterials"
 // 2026-10-27 P0：当前步骤按项目持久化，刷新/切回项目不再回落（章程「不丢状态」）
 import { readBidStep, resolveOpenStep, writeBidStep, MAX_BID_STEP } from "./bidStepPersistence"
 // 2026-10-27 第 2 轮 P0：当前选中章也持久化（刷新后不再回到第一章）
@@ -1493,9 +1535,15 @@ function compilationBasisOptFor(cur: BidProjectRecord, chapterIdx: number): Comp
 // 第十七轮 17D：范本/资料文本字数上限（超过自动截断后落盘）
 const REF_TEXT_LIMIT = 200_000
 
-// 第十七轮 17D：写作资料注入上限（对 ref_materials_text 复用招标原文同款本地检索：≤3 段 ≤1200 字）
-const REF_MATERIALS_MAX_CHARS = 1200
-const REF_MATERIALS_MAX_PARAS = 3
+// 第十七轮 17D：写作资料注入上限（对 ref_materials_text 复用招标原文同款本地检索）
+//
+// R301：从「≤3 段 ≤1200 字」放宽到「≤6 段 ≤3000 字」。
+// 事故背景：用户上传 20 万字写作资料（人员/案例/资质/制度），但每章只可能进 1200 字——
+// 相当于 99.4% 的资料被丢弃，「导入的材料不能有效应用」的直接原因之一。
+// 长章正文动辄 6000-8000 字，1200 字素材连一个像样的案例都放不进去。
+// 3000 字在常见模型上下文里占比很小，同时保持「按章精准检索」不变（不改成全量灌入）。
+const REF_MATERIALS_MAX_CHARS = 3000
+const REF_MATERIALS_MAX_PARAS = 6
 
 /**
  * 第十七轮 17D：团队写作资料本地检索（零 AI）——query 与招标原文检索同口径（章/节标题+条款文本）；
@@ -2332,9 +2380,11 @@ export function useBidWorkspace() {
   const figuresEnabled = activeProject?.figures_enabled ?? false
   // 偏离表拆分维度：按系统 / 按二级标题 / 按三级标题（持久化）
   const clauseGranularity: ClauseGranularity =
-    activeProject?.clause_granularity === "l2" || activeProject?.clause_granularity === "l3"
+    activeProject?.clause_granularity === "system" ||
+    activeProject?.clause_granularity === "l2" ||
+    activeProject?.clause_granularity === "l3"
       ? activeProject.clause_granularity
-      : "system"
+      : "l3"
   // T20：每叶子字数——上限放宽到 5000（大标书每节需要 2000+ 字才有实质深度，800 字/叶只能写泛泛概述）；
   // 大标书自适应：目标 ≥50 页且用户未手动调过字数时，每叶至少 2000 字
   //（100 页 → 50000 字 ÷ 2000 = 25 个叶子，叶子少而深；避免 63 个 800 字碎片叶子导致内容浅、评分映射稀释）
@@ -4568,6 +4618,36 @@ export function useBidWorkspace() {
 
   // ------------------------------ ③ 投标文件编制 ------------------------------
   const [outlineDraft, setOutlineDraft] = useState<OutlineNode[]>([])
+  const outlineDraftRef = useRef<OutlineNode[]>([])
+  outlineDraftRef.current = outlineDraft
+  const outlineDraftBackupRef = useRef<OutlineNode[] | null>(null)
+  const [canUndoOutlineDraft, setCanUndoOutlineDraft] = useState(false)
+  const materialPackRef = useRef<MaterialPack | null>(null)
+  const chaptersBackupRef = useRef<{ node_id: string; title: string; content?: string; part?: string; gen_status?: string; sections?: string[] }[] | null>(null)
+  const [canUndoMaterialBodies, setCanUndoMaterialBodies] = useState(false)
+  const [materialPreview, setMaterialPreview] = useState<MaterialPackPreview | null>(null)
+  const stashMaterialPack = useCallback((pack: MaterialPack) => {
+    materialPackRef.current = pack
+    setMaterialPreview(packPreview(pack))
+  }, [])
+  const commitOutlineDraft = useCallback((next: OutlineNode[]) => {
+    const cur = activeProjectRef.current
+    const base = outlineDraftRef.current.length ? outlineDraftRef.current : (cur?.bid_outline ?? [])
+    outlineDraftBackupRef.current = base
+    setCanUndoOutlineDraft(true)
+    setOutlineDraft(next)
+  }, [])
+  const undoOutlineDraft = useCallback(() => {
+    const bak = outlineDraftBackupRef.current
+    if (!bak) {
+      toast.info("没有可撤销的大纲变更")
+      return
+    }
+    setOutlineDraft(bak)
+    outlineDraftBackupRef.current = null
+    setCanUndoOutlineDraft(false)
+    toast.success("已撤销本次大纲变更，未改已有正文")
+  }, [])
   // 2026-11-03：草稿落盘——非空且与已确认大纲（bid_outline）不一致时写 localStorage；
   // 为空、或与 bid_outline 完全一致（已确认入库 / 项目重置）时清键，
   // 于是「确认大纲」「重置项目」无需额外代码即自动清草稿。
@@ -4635,6 +4715,65 @@ export function useBidWorkspace() {
     () => buildScoreCheckup(coverageNodes, activeProject?.parse_report ?? null),
     [coverageNodes, activeProject?.parse_report],
   )
+
+  /**
+   * R303：技术条款在**正文**里的覆盖自检（与上面的 outline 覆盖不同，这里看的是真正写出来的字）。
+   *
+   * 实测背景：36 条技术条款中「4.x 技术响应要求」8 条对不上任何章节，
+   * 旧实现每章最多承接 15 条、超出静默丢弃，于是这 8 条从大纲到正文全程无人响应，
+   * 而界面只显示「已写 10/15 章」，用户以为写完了。
+   */
+  const clauseCoverage = useMemo(
+    () =>
+      classifyClauseCoverage(
+        resolveDeviationClauseTree(activeProject?.tender_text, { limit: 200, granularity: "l3" }).clauses,
+        activeProject?.bid_chapters ?? [],
+      ),
+    [activeProject?.tender_text, activeProject?.bid_chapters],
+  )
+  const clauseCoverageStat = useMemo(() => coverageSummary(clauseCoverage), [clauseCoverage])
+  /** 通用约束条款块：每章注入一次，避免 4.x 这类条款全程无人响应 */
+  const globalClausesForPrompt = useCallback(() => globalClauseBlock(clauseCoverage), [clauseCoverage])
+
+  /**
+   * R304：主观分/材料型评分项的「材料清单台账」。
+   *
+   * 此前系统对这类评分项只有两件事：解析出分值、在右栏显示「缺失：正文未覆盖」。
+   * 但「类似业绩」「体系认证」这类分本来就不靠正文拿，靠的是备齐材料——
+   * 用户看到「缺失」也不知道该补什么。资质台账里有证书名与有效期，却从不与评分项比对。
+   *
+   * 现在把「要什么材料 / 我有没有 / 在哪」三列串起来，并在交卷自查里露出缺口。
+   */
+  const [qualCertsLite, setQualCertsLite] = useState<Array<{ cert_name: string; valid_to?: string; file_ref?: string }>>([])
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const data = await apiFetch<{ items?: Array<{ cert_name?: string; valid_to?: string; file_ref?: string }> }>(
+          "/api/qual_certs?perPage=500",
+        )
+        if (!alive) return
+        setQualCertsLite(
+          (data.items ?? []).map((c) => ({
+            cert_name: String(c.cert_name ?? ""),
+            valid_to: String(c.valid_to ?? ""),
+            file_ref: String(c.file_ref ?? ""),
+          })),
+        )
+      } catch {
+        // 台账未建/网络异常时留空数组：台账仍能算，只是全部判「缺失/人工确认」
+        if (alive) setQualCertsLite([])
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [userId])
+  const materialLedger = useMemo(
+    () => buildMaterialLedger(numberScoringItems(activeProject?.parse_report ?? null), qualCertsLite),
+    [activeProject?.parse_report, qualCertsLite],
+  )
+  const materialLedgerStat = useMemo(() => materialLedgerSummary(materialLedger), [materialLedger])
 
   /**
    * R292 四处「一键补入」与存量同步的统一收口：写 bid_outline 的同一次 PATCH 里把章节清单（bid_chapters）
@@ -4856,9 +4995,35 @@ export function useBidWorkspace() {
     [outlineDraft.length, outlineLevel, writeStageSnapshot],
   )
 
-  const runGenerateOutline = useCallback(async (opts?: { skipCriticalGate?: boolean }) => {
+  const runGenerateOutline = useCallback(async (opts?: { skipCriticalGate?: boolean; scope?: BidScope; merge?: OutlineMergeMode }) => {
     const cur = activeProjectRef.current
     if (!cur) return
+    const outlineScope = opts?.scope ?? normalizeBidScope(cur.gen_options)
+    const mergeMode = opts?.merge
+    if (outlineScope === "biz") {
+      if (!cur.parse_report) {
+        toast.error("请先完成招标文件解析，再按「投标文件格式」生成商务骨架；也可在大纲页上传商务框架")
+        return
+      }
+      const incoming = buildBizOutlineFromReport(cur.parse_report, bizSkeletonSectionTitles, makeUid)
+      if (!incoming.length) {
+        toast.error("未解析到招标「投标文件格式 / 目录要求」，无法生成商务骨架。请上传商务同事搭好的框架，或回到解析环节补勾该项")
+        return
+      }
+      const existing = outlineDraftRef.current.length ? outlineDraftRef.current : (cur.bid_outline ?? [])
+      const mode = mergeMode ?? (outlineNeedsConfirm(existing, "biz") ? "keep" : "replace")
+      const next = mergeOutlineByScope(existing, incoming, "biz", mode)
+      const originResult = classifyOrigins(next, cur.parse_report)
+      setCatalogDiff(originResult.diff)
+      commitOutlineDraft(originResult.nodes)
+      writeStageSnapshot("outline", "商务骨架已生成", { outline: originResult.nodes })
+      toast.success(
+        mode === "replace"
+          ? `已按招标「投标文件格式」生成商务骨架 ${originResult.nodes.filter((n) => n.part === "biz").length} 章（仅标题与【待填】，未编造承诺或价格）`
+          : `已补入缺失的商务骨架章（已有商务/技术章未覆盖，正文未改）`,
+      )
+      return
+    }
     const startedAt = Date.now()
     if (!cur.parse_report) {
       recordOutlineDiag("blocked_no_report", { startedAt })
@@ -4942,8 +5107,7 @@ export function useBidWorkspace() {
       const globalFacts = effectiveGlobalFacts(cur)
       const implicit = extractImplicitConstraints(cur.tender_text)
       // R206 切片 1（R-002）：内容范围三模式；用户反馈轮项 3 的 includeBiz 由 scope 派生（缺省存量零变化）
-      const outlineScope = normalizeBidScope(cur.gen_options)
-      const includeBiz = outlineScope !== "tech"
+      const includeBiz = false // 商务骨架改走本地 bidBizOutline，避免模型编造承诺、价格或联系人
       // 第十六轮 B2 改造 2.3：长标书（目标叶子数 >40）自动分步——call1 只出顶层章，
       // 逐技术章 call2 展开节/条（注入其余章标题防重复 + 叶子配额=leafGoal/技术章数 ±2），
       // 程序拼装后走既有 trim/validate/fix 流程；≤40 走现状单次生成，行为不变。
@@ -5243,7 +5407,18 @@ export function useBidWorkspace() {
           )
         }
       }
-      setOutlineDraft(nodes)
+      let incoming = nodes.filter((n) => !isBizPart(n) || outlineScope === "tech")
+      if (outlineScope === "both") {
+        const bizNodes = buildBizOutlineFromReport(cur.parse_report, bizSkeletonSectionTitles, makeUid)
+        if (!bizNodes.length) {
+          toast.info("未解析到招标「投标文件格式」，本次只生成了技术大纲；可在「导入商务框架」补商务骨架")
+        }
+        incoming = [...bizNodes, ...incoming]
+      }
+      const existing = outlineDraftRef.current.length ? outlineDraftRef.current : (cur.bid_outline ?? [])
+      const mode = mergeMode ?? (outlineNeedsConfirm(existing, outlineScope) ? "keep" : "replace")
+      const merged = mergeOutlineByScope(existing, incoming, outlineScope, mode)
+      commitOutlineDraft(merged)
       // 2026-10-22（用户口径：一级评分项一一对应成章）：覆盖 ≠ 对应。
       // 一个章把两个评分项「都覆盖」在 findUncoveredScoringIds 里算绿，但用户明确禁止合并
       // （安中医 2026BFAFZ50845：13 个一级项被合成 12 章）。这里单独判并明说，留给用户决定是否拆章。
@@ -5341,17 +5516,149 @@ export function useBidWorkspace() {
     } finally {
       setOutlineLoading(false)
     }
-  }, [handleLlmError, outlineDraft.length, outlineLevel, recordOutlineDiag, sectionWords, writeStageSnapshot])
+  }, [commitOutlineDraft, handleLlmError, outlineDraft.length, outlineLevel, recordOutlineDiag, sectionWords, writeStageSnapshot])
 
-  const generateOutline = useCallback(() => {
+  const generateOutline = useCallback((opts?: { scope?: BidScope; merge?: OutlineMergeMode }) => {
     if (!requireLogin()) return
     if (blockIfArchived()) return // 循环 5 A3：归档只读
-    const scopeForConfirm = normalizeBidScope(activeProjectRef.current?.gen_options)
+    const scopeForConfirm = opts?.scope ?? normalizeBidScope(activeProjectRef.current?.gen_options)
+    if (scopeForConfirm === "biz") {
+      void runGenerateOutline({ scope: "biz", merge: opts?.merge })
+      return
+    }
     const includeBizForConfirm = scopeForConfirm !== "tech"
     costConfirm.runWithCostConfirm(() => {
-      void runGenerateOutline()
-    }, `将根据评分办法与响应要求生成投标文件大纲——${scopeForConfirm === "biz" ? "仅商务部分详细大纲（本次不含技术章节）" : includeBizForConfirm ? "商务部分骨架章（线下填写，不生成正文）+ 技术部分详细大纲" : "仅技术部分详细大纲（本次不含商务章节）"}，招标要求条款逐条覆盖到技术章，并按设置的页数与级数约束技术部分规模；目标叶子数超过 ${STAGED_OUTLINE_LEAF_GOAL} 的长标书自动改为分步生成（顶层章一次调用 + 技术章逐章展开，费用按实际用量累加、含在本次确认内）；结构不符时会自动做一次结构修复、格式异常时自动修复一次（费用均含在本次确认内），${costText()}${skillCostSuffix("bid-outline")}`)
+      void runGenerateOutline({ scope: scopeForConfirm, merge: opts?.merge })
+    }, `将生成投标文件大纲——${scopeForConfirm === "both" || includeBizForConfirm ? "商务部分按招标「投标文件格式」出填写框架（仅标题与【待填】，不编造承诺、价格或联系人）+ " : ""}技术部分按评分办法落章，目录级数只约束技术章；已有大纲默认不覆盖、需确认才替换且可撤销。招标要求条款逐条覆盖到技术章，并按设置的页数与级数约束技术部分规模；目标叶子数超过 ${STAGED_OUTLINE_LEAF_GOAL} 的长标书自动改为分步生成（顶层章一次调用 + 技术章逐章展开，费用按实际用量累加、含在本次确认内）；结构不符时会自动做一次结构修复、格式异常时自动修复一次（费用均含在本次确认内），${costText()}${skillCostSuffix("bid-outline")}`)
   }, [blockIfArchived, costConfirm, requireLogin, runGenerateOutline])
+
+  const generateBizOutlineFromCatalog = useCallback((opts?: { merge?: OutlineMergeMode }) => {
+    if (!requireLogin()) return
+    if (blockIfArchived()) return
+    void runGenerateOutline({ scope: "biz", merge: opts?.merge })
+  }, [blockIfArchived, requireLogin, runGenerateOutline])
+
+  const importBizFrameworkDraft = useCallback((drafts: DraftChapter[], merge: OutlineMergeMode = "keep") => {
+    if (!requireLogin()) return
+    if (blockIfArchived()) return
+    const cur = activeProjectRef.current
+    if (!cur) return
+    const incoming = draftsToOutline(drafts, makeUid)
+    if (!incoming.length) {
+      toast.error("没有从文件中解出可用目录，请确认文档使用了标题样式")
+      return
+    }
+    const existing = outlineDraftRef.current.length ? outlineDraftRef.current : (cur.bid_outline ?? [])
+    const next = mergeOutlineByScope(existing, incoming, "both", merge)
+    const originResult = classifyOrigins(next, cur.parse_report ?? null)
+    setCatalogDiff(originResult.diff)
+    commitOutlineDraft(originResult.nodes)
+    writeStageSnapshot("outline", "已导入商务框架目录", { outline: originResult.nodes })
+    const bizCount = originResult.nodes.filter((n) => n.part === "biz").length
+    toast.success(
+      merge === "replace"
+        ? `已用导入目录替换大纲（商务 ${bizCount} 章，技术章仅保留标题）。已有正文未覆盖，可撤销`
+        : `已把导入目录中尚未存在的章补入大纲（商务章保留框架/原文，技术章只留标题，已有正文未覆盖）`,
+    )
+  }, [blockIfArchived, commitOutlineDraft, requireLogin, writeStageSnapshot])
+
+  const generateCompleteMaterialsFromCatalog = useCallback((opts?: { merge?: OutlineMergeMode }) => {
+    if (!requireLogin()) return
+    if (blockIfArchived()) return
+    const cur = activeProjectRef.current
+    if (!cur) return
+    const pack = buildCompleteMaterialsFromTender({
+      catalogText: readOutlineReqText(cur.parse_report),
+      tenderText: cur.tender_text,
+      makeId: makeUid,
+    })
+    if (!pack.outline.length) {
+      toast.error("未解析到招标「投标文件格式 / 目录要求」或技术部分，无法生成完整材料。请上传商务框架，或回到解析环节补勾该项")
+      return
+    }
+    const existing = outlineDraftRef.current.length ? outlineDraftRef.current : (cur.bid_outline ?? [])
+    const mode = opts?.merge ?? (outlineNeedsConfirm(existing, "both") ? "keep" : "replace")
+    const next = mergeOutlineByScope(existing, pack.outline, "both", mode)
+    const originResult = classifyOrigins(next, cur.parse_report ?? null)
+    setCatalogDiff(originResult.diff)
+    commitOutlineDraft(originResult.nodes)
+    stashMaterialPack(pack)
+    writeStageSnapshot("outline", "已按招标格式生成完整材料", { outline: originResult.nodes })
+    const fmt = pack.formatDocs.length
+    const tech = pack.chapters.filter((c) => c.part === "tech").length
+    toast.success(
+      pack.formatSectionFound
+        ? `已按招标「投标文件格式」生成完整材料：格式件 ${fmt} 份（原文套用、空位待填），技术章 ${tech} 个已写入技术要求原文。未调用模型，未编造承诺或联系人。已有大纲默认未覆盖。确认大纲后请把材料写入空章节。`
+        : `已生成材料目录；未在招标原文找到格式模板，格式类文件退回【待填】骨架，没有编造承诺。确认大纲后请把材料写入空章节。`,
+    )
+  }, [blockIfArchived, commitOutlineDraft, requireLogin, stashMaterialPack, writeStageSnapshot])
+
+  const importBizFrameworkAndCompleteTech = useCallback((drafts: DraftChapter[], merge: OutlineMergeMode = "keep") => {
+    if (!requireLogin()) return
+    if (blockIfArchived()) return
+    const cur = activeProjectRef.current
+    if (!cur) return
+    const pack = completeTechInFramework({
+      drafts,
+      tenderText: cur.tender_text,
+      makeId: makeUid,
+    })
+    if (!pack.outline.length) {
+      toast.error("没有从文件中解出可用目录，请确认文档使用了标题样式")
+      return
+    }
+    const existing = outlineDraftRef.current.length ? outlineDraftRef.current : (cur.bid_outline ?? [])
+    const next = mergeOutlineByScope(existing, pack.outline, "both", merge)
+    const originResult = classifyOrigins(next, cur.parse_report ?? null)
+    setCatalogDiff(originResult.diff)
+    commitOutlineDraft(originResult.nodes)
+    stashMaterialPack(pack)
+    writeStageSnapshot("outline", "已导入商务框架并准备补全技术", { outline: originResult.nodes })
+    const kept = pack.chapters.filter((c) => c.source === "framework-kept").length
+    toast.success(
+      merge === "replace"
+        ? `已用导入目录替换大纲，商务原文保留 ${kept} 章，技术空章已按技术要求准备补全。已有正文默认未覆盖，可撤销`
+        : `已把导入目录中尚未存在的章补入大纲，商务原文保留，技术空章已按技术要求准备补全。已有正文未覆盖`,
+    )
+  }, [blockIfArchived, commitOutlineDraft, requireLogin, stashMaterialPack, writeStageSnapshot])
+
+  const applyCompleteMaterialsToEmptyChapters = useCallback((opts?: { techMode?: ApplyBodyMode }) => {
+    if (!requireLogin()) return
+    if (blockIfArchived()) return
+    const cur = activeProjectRef.current
+    const pack = materialPackRef.current
+    if (!cur) return
+    if (!pack) {
+      toast.error("请先按招标格式生成完整材料，或导入商务框架并补全技术部分")
+      return
+    }
+    if (!(cur.bid_chapters ?? []).length) {
+      toast.error("还没有章节清单。请先确认大纲后再写入。「确认大纲」仍会按当前大纲重建章节清单，已有正文会被清空。请不要用真实在编项目点确认作验收。")
+      return
+    }
+    chaptersBackupRef.current = (cur.bid_chapters ?? []).map((c) => ({ ...c }))
+    const result = applyMaterialsToChapters(cur.bid_chapters ?? [], pack.chapters, { techMode: opts?.techMode ?? "keep" })
+    updateProject({ bid_chapters: result.chapters }, { quiet: true })
+    setCanUndoMaterialBodies(true)
+    const mode = opts?.techMode ?? "keep"
+    toast.success(
+      mode === "replace"
+        ? `已写入完整材料并替换 ${result.applied.length} 个技术/空章节；商务已有正文 ${result.keptBiz.length} 章未覆盖，可撤销`
+        : `已把完整材料写入 ${result.applied.length} 个空章节；已有商务 ${result.keptBiz.length} 章、已有技术 ${result.keptTech.length} 章未覆盖，可撤销`,
+    )
+  }, [blockIfArchived, requireLogin, updateProject])
+
+  const undoMaterialBodies = useCallback(() => {
+    const bak = chaptersBackupRef.current
+    if (!bak) {
+      toast.info("没有可撤销的完整材料写入")
+      return
+    }
+    updateProject({ bid_chapters: bak }, { quiet: true })
+    chaptersBackupRef.current = null
+    setCanUndoMaterialBodies(false)
+    toast.success("已撤销本次完整材料写入，未改大纲")
+  }, [updateProject])
 
   // 循环 5 A3：归档只读——大纲树编辑六件套统一 silent 拦截（View 层已禁用控件，此处兜底）
   const outlineRename = useCallback((id: string, title: string) => {
@@ -5493,12 +5800,25 @@ export function useBidWorkspace() {
       toast.error("请先确认大纲并生成章节清单，再生成承诺函")
       return
     }
-    // r277 切片1 · A1 根修：条款库入库截断（600 字/4 行上限）会让承诺函照抄删节原文——
-    // 生成前先用招标原文找回逐字全文（原文缺失时幂等退回条款库文本，零新依赖）
-    const starClauses = upgradeClausesWithTender(
+    /**
+     * R302：★ 条款提取改为「先走招标原文编号树，失败再回退解析分区」。
+     *
+     * 实测事故（厦门妇幼 HIS 维保）：旧路径只吃解析报告的 star_clauses 分区，
+     * 而该分区 4312 字里混着「附表1 汇总表」「3.3 澄清说明」「6.x 报价要求」「业绩汇总表模板」，
+     * 真正的 ★ 条款只有 3.1.1 一条；且旧正则不认「3.1.1 ★」这种多级编号+空格写法，
+     * 提取结果为 **0 条**，承诺函退化成只有头尾套话的空壳。
+     *
+     * 原文编号树能给出精确的条款边界（下一条同/上级编号即本条结束），
+     * 因此优先走它；原文缺失或未抽到 ★ 时才回退旧分区切分（保持老项目行为）。
+     */
+    const fromTender = extractStarClausesFromTender(cur.tender_text)
+    const sectionClauses = upgradeClausesWithTender(
       splitStarClauses(sectionText(cur.parse_report, STAR_CLAUSE_SECTION.key)),
       (cur.tender_text ?? "").trim() || sectionText(cur.parse_report, STAR_CLAUSE_SECTION.key),
     )
+    const starClauses: StarClause[] = fromTender.length
+      ? fromTender
+      : starClausesFromSection(sectionClauses)
     // 2026-10-23（用户要求：所有承诺函按原文先响应）：除 ★/▲ 条款外，技术参数里
     // 「方案型 + 含承诺」的条款（如「须提供《第三方接口费用承诺函》」）同样逐字引用进承诺函，
     // 人工再调整措辞——这类条款只做 ★ 扫描会漏，因为原文里它常常不带 ★。
@@ -5508,9 +5828,9 @@ export function useBidWorkspace() {
     const proposalCommit = buildParamResponseRows(paramSrc.text ?? "", { cap: 400 })
       .filter((r) => r.clauseKind === "proposal" && /(承诺函|书面承诺|作出承诺|承诺不|承诺提供|承诺其|出具承诺)/.test(r.original))
       .map((r) => r.original)
-    const seen = new Set(starClauses.map((c) => c.replace(/\s+/g, "").slice(0, 60)))
+    const seen = new Set(starClauses.map((c) => c.text.replace(/\s+/g, "").slice(0, 60)))
     const clauses = [
-      ...starClauses,
+      ...starClauses.map((c) => c.text),
       ...proposalCommit.filter((c) => {
         const k = c.replace(/\s+/g, "").slice(0, 60)
         if (seen.has(k)) return false
@@ -5519,19 +5839,41 @@ export function useBidWorkspace() {
       }),
     ]
     if (!clauses.length) {
-      toast.error("未解析到 ★/▲ 实质性条款，请回到「AI 解析报告」核对重点条款分区")
+      toast.error("未解析到 ★/▲ 实质性条款，请确认招标原文含「★」标注，或回「AI 解析报告」核对重点条款分区")
       return
     }
-    const content = buildCommitmentLetter(clauses)
+    /**
+     * 「带★号条款逐条响应情况表」：招标文件明确要求的四列表格。
+     * 响应内容取自投标正文里对应的应答句（本地 bigram 定位，与偏离表同一套摘录口径），
+     * 找不到就写「完全响应」+【待填写】——不编造页码，页码必须人工按最终分页核对。
+     */
+    const bidSentences = splitBidSentences(cur)
+    const responseRows = buildStarResponseRows(starClauses, {
+      responseFor: (c) => {
+        const scored = bidSentences
+          .map((s) => ({ s, score: bigramScore(c.text, s.text) }))
+          .filter((x) => x.score >= DEVIATION_GROUND_MIN_SCORE)
+          .sort((a, b) => b.score - a.score)
+        if (!scored.length) return null
+        return { text: scored[0].s.text, chapter: scored[0].s.chapter }
+      },
+    })
+    const tableMd = renderStarResponseTable(responseRows)
+    const letterBody = buildCommitmentLetter(clauses)
+    const content = tableMd ? `${letterBody}\n\n${tableMd}` : letterBody
     const nextChapters = upsertCommitment(cur.bid_chapters, content)
     const baseOutline = outlineDraft.length ? outlineDraft : cur.bid_outline ?? []
     const { outline: nextOutline, added } = upsertCommitmentOutline(baseOutline)
     if (added) setOutlineDraft(nextOutline)
     updateProject({ bid_chapters: nextChapters, bid_outline: nextOutline })
+    const grounded = responseRows.filter((r) => !r.response.includes("【待填写")).length
     toast.success(
-      added
+      (added
         ? `已逐条引用 ${clauses.length} 项实质性条款生成承诺函，并新增「${COMMITMENT_CHAPTER_TITLE}」商务章节`
-        : `已更新承诺函（逐条引用 ${clauses.length} 项实质性条款）`,
+        : `已更新承诺函（逐条引用 ${clauses.length} 项实质性条款）`) +
+        (starClauses.length
+          ? `；附「${STAR_RESPONSE_TABLE_TITLE}」${responseRows.length} 行（${grounded} 行已从正文摘录应答，其余待补页码）`
+          : ""),
     )
   }, [blockIfArchived, outlineDraft, updateProject])
 
@@ -5671,6 +6013,64 @@ export function useBidWorkspace() {
   const removeFigureTemplateById = useCallback((id: string) => {
     setFigureTemplates(removeFigureTemplateRecord(id))
   }, [])
+
+  /** 插入/引入的撤销快照：只记当前章 figures 或正文，不写其它项目 */
+  const figuresUndoRef = useRef<{ nodeId: string; figures: NonNullable<Chapter["figures"]> } | null>(null)
+  const [canUndoArchitectureInsert, setCanUndoArchitectureInsert] = useState(false)
+
+  const insertArchitectureMaterial = useCallback(
+    async (materialId: string): Promise<boolean> => {
+      const cur = activeProjectRef.current
+      const nodeId = activeChapterId
+      if (!cur || !nodeId) {
+        toast.error("请先选中要插图的技术章")
+        return false
+      }
+      const ch = cur.bid_chapters.find((c) => c.node_id === nodeId)
+      if (!ch) {
+        toast.error("未找到当前章节，请刷新后重试")
+        return false
+      }
+      try {
+        const full = await apiFetch<MaterialItem>(`/api/materials/${encodeURIComponent(materialId)}`)
+        if (!isActiveArchitectureMaterial({ ...full, trashed: Boolean(full.trashed) })) {
+          toast.error("只能插入素材库在用的 01_架构图（不含截图、资质、氛围图或网图）")
+          return false
+        }
+        const data = (full.image_data || "").trim()
+        if (!data) {
+          toast.error("该架构图原图缺失，未插入")
+          return false
+        }
+        figuresUndoRef.current = { nodeId, figures: [...(ch.figures ?? [])] }
+        setCanUndoArchitectureInsert(true)
+        const okFlag = await insertImageFigure(data, full.name, "architecture")
+        if (okFlag) toast.success(`已插入本地架构图「${full.name}」，可撤销`)
+        else {
+          figuresUndoRef.current = null
+          setCanUndoArchitectureInsert(false)
+          toast.error("架构图插入失败，请重试")
+        }
+        return okFlag
+      } catch {
+        toast.error("读取素材库失败，未插入")
+        return false
+      }
+    },
+    [activeChapterId, insertImageFigure],
+  )
+
+  const undoArchitectureInsert = useCallback(() => {
+    const snap = figuresUndoRef.current
+    if (!snap) {
+      toast.info("没有可撤销的架构图插入")
+      return
+    }
+    updateChapter(snap.nodeId, { figures: snap.figures })
+    figuresUndoRef.current = null
+    setCanUndoArchitectureInsert(false)
+    toast.success("已撤销本次架构图插入")
+  }, [updateChapter])
 
   const [editingContent, setEditingContentState] = useState("")
   const editingContentRef = useRef("")
@@ -7176,6 +7576,10 @@ const kbEmptyHintShown = new Set<string>()
             figures: chapterFiguresOn,
             tenderFragments: fragments,
             kbMaterial: chapterKbMaterial,
+            // R301：已确认的主观分应对策略按章注入（此前该字段全仓无人读取）
+            subjectiveStrategy: subjectiveStrategyPromptBlock(cur, ch.title),
+            // R303：招标通用约束条款（4.x 技术响应要求这类无法归章、但全篇必须遵守的要求）
+            globalClauses: globalClausesForPrompt(),
           },
         ),
         MAX_TOKENS_LONGFORM,
@@ -8170,17 +8574,28 @@ const kbEmptyHintShown = new Set<string>()
 
   const deviationTable: DeviationTable | null = activeProject?.response_map ?? null
   const deviationSummary = useMemo(() => deviationStats(deviationTable), [deviationTable])
-  // R54：条款来源改为「招标原文采购需求/技术规格章节」——先用 resolveTechParamSource 定位原文，命中则从原文抽条款，
-  // 未命中/原文抽不到合格条款才回退解析报告 delivery_req（回退口径与改动前逐字一致）。
-  // 条数预告与生成必须同调 resolveDeviationClauses，否则按钮上说 137 条、生成出来 90 条。
+  // 条款来源改为招标原文技术部分编号树（采购内容及要求 → 技术和服务要求），不回退解析报告碎片。
+  // 条数预告与生成必须同调 resolveDeviationClauseTree。
   const deviationSource = useMemo(
     () =>
-      resolveDeviationClauses(activeProject?.tender_text, activeProject?.parse_report ?? null, {
+      resolveDeviationClauseTree(activeProject?.tender_text, {
         limit: 200,
         granularity: clauseGranularity,
       }),
-    [activeProject?.tender_text, activeProject?.parse_report, clauseGranularity],
+    [activeProject?.tender_text, clauseGranularity],
   )
+  // R301：默认改为 grounded（摘录投标正文原文）。旧默认 verbatim 把招标要求抄进响应列，
+  // 34 行全判「完全响应」，既不构成应答也与 R52 定的「必须逐字摘录正文」冲突。
+  const [deviationGenMode, setDeviationGenMode] = useState<DeviationGenMode>("grounded")
+  const [deviationPreamble, setDeviationPreamble] = useState(DEFAULT_DEVIATION_PREAMBLE)
+  const deviationHydrateId = activeProject?.id ?? ""
+  const deviationHydrateKey = `${deviationHydrateId}::${activeProject?.response_map?.generated_at ?? ""}`
+  useEffect(() => {
+    const table = activeProject?.response_map
+    setDeviationPreamble(table?.preamble?.trim() || DEFAULT_DEVIATION_PREAMBLE)
+    // 存量表没有 gen_mode 时按 grounded 处理（新默认）；已有明确模式的照旧回填
+    setDeviationGenMode(normalizeDeviationGenMode(table?.gen_mode))
+  }, [deviationHydrateKey])
   const deviationClauseCount = deviationSource.clauses.length
   /** 面板「条款来源」一行展示的实际来源（招标原文标题 / 回退解析报告分区） */
   const deviationSourceLabel = deviationSource.label
@@ -8188,7 +8603,7 @@ const kbEmptyHintShown = new Set<string>()
   // R-022 技术参数落点：第五章全部技术和服务要求参数逐条核对（进偏离表/建节点=已覆盖，零 AI）
   // R54：与偏离表同一次来源解析口径（l3 全量、上限 240），避免「已覆盖 N/M」的分母与偏离表行数打架
   const techParamCoverage = useMemo(() => {
-    const src = resolveDeviationClauses(activeProject?.tender_text, activeProject?.parse_report ?? null, {
+    const src = resolveDeviationClauseTree(activeProject?.tender_text, {
       limit: 240,
       granularity: "l3",
     })
@@ -8221,20 +8636,79 @@ const kbEmptyHintShown = new Set<string>()
     flushEditingContent()
     const cur = activeProjectRef.current
     if (!cur) return
-    // R54：条款取自招标原文「采购需求 / 技术规格」章节；定位不到才回退解析报告 delivery_req 分区。
-    // 与面板条数预告（deviationSource）同调 resolveDeviationClauses，保证预告条数 = 实际生成条数。
-    const clauses = resolveDeviationClauses(cur.tender_text, cur.parse_report, {
+    // 与面板条数预告（deviationSource）同调 resolveDeviationClauseTree。
+    const clauses = resolveDeviationClauseTree(cur.tender_text, {
       limit: 200,
       granularity: clauseGranularity,
     }).clauses
     if (!clauses.length) {
       toast.error(
-        "没有从招标原文或解析报告抽到招标技术要求，请先粘贴招标文件原文，或回到解析环节完成「采购需求 / 交货和服务要求」解析",
+        "没有从招标文件技术部分抽到带编号的条款，请确认原文含「采购内容及要求」中的「技术和服务要求」或同等技术章节",
+      )
+      return
+    }
+    if (deviationGenMode === "grounded") {
+      // R301：新默认口径——响应内容必须是投标正文的逐字摘录。
+      // 纯本地、零 AI、零费用：拆句 → 按条款 bigram 定位 → 摘原文 / 判部分响应+待核对。
+      const hasBody = cur.bid_chapters.some((c) => (c.content ?? "").trim())
+      if (!hasBody) {
+        toast.error(
+          "「摘录正文原文」需要先有正文：请先在 ④ 正文编写里生成或写入章节，或临时改用「完全响应（不摘正文）」出一张形式表",
+        )
+        return
+      }
+      const sentences = splitBidSentences(cur)
+      if (!sentences.length) {
+        toast.error("未能从正文里切出可用句子，请检查章节内容是否为空")
+        return
+      }
+      const { rows, stats } = buildGroundedDeviationRows(clauses, sentences, { preamble: deviationPreamble })
+      if (!rows.length) {
+        toast.error("偏离表生成失败，请重试")
+        return
+      }
+      const alignment = checkDeviationAlignment(rows, clauses)
+      const table: DeviationTable = {
+        split_dim: clauseGranularity,
+        rows,
+        generated_at: new Date().toISOString(),
+        alignment,
+        preamble: deviationPreamble,
+        gen_mode: "grounded",
+      }
+      updateProject({ response_map: table })
+      const st = deviationStats(table)
+      toast.success(
+        `技术偏离表已按正文原文摘录生成：招标要求 ${alignment.clause_count} 条 ↔ 响应 ${alignment.row_count} 行` +
+          `；完全响应 ${st.full} 条、部分响应 ${st.partial} 条` +
+          (stats.missing ? `；其中 ${stats.missing} 条正文里没找到对应应答，已标「待人工核对」` : "（全部有正文落点）"),
+      )
+      return
+    }
+    if (deviationGenMode === "verbatim") {
+      const rows = buildVerbatimDeviationRows(clauses, deviationPreamble)
+      if (!rows.length) {
+        toast.error("偏离表生成失败，请重试")
+        return
+      }
+      const alignment = checkDeviationAlignment(rows, clauses)
+      const table: DeviationTable = {
+        split_dim: clauseGranularity,
+        rows,
+        generated_at: new Date().toISOString(),
+        alignment,
+        preamble: deviationPreamble,
+        gen_mode: "verbatim",
+      }
+      updateProject({ response_map: table })
+      const st = deviationStats(table)
+      toast.success(
+        `技术偏离表已按原文响应生成：招标要求 ${alignment.clause_count} 条，完全响应 ${st.full} 条（前导语 + 招标要求原文，未调用模型）`,
       )
       return
     }
     if (!cur.bid_chapters.some((c) => c.content.trim())) {
-      toast.error("投标文件还没有正文，请先生成或编写章节内容再做偏离表")
+      toast.error("按已写正文对照响应需要先有正文，请先生成或编写章节内容，或改用「原文响应」")
       return
     }
     // R50（P0-3）：偏离表素材从「每章前 300 字摘要」改为按条款定向检索的证据包
@@ -8256,12 +8730,20 @@ const kbEmptyHintShown = new Set<string>()
           deviationEvidence.clauses.filter((c) => !c.hit).map((c) => c.ref),
         ),
         resolveBidText(cur),
+        deviationPreamble,
       )
       if (!rows.length) throw new Error("偏离表解析失败，请重试")
       // R52：一一对应核对（招标条款 ↔ 响应材料），结论随表存库，面板与体检直接读
       const alignment = checkDeviationAlignment(rows, clauses)
       const verbatim = deviationVerbatimReport(rows)
-      const table: DeviationTable = { split_dim: clauseGranularity, rows, generated_at: new Date().toISOString(), alignment }
+      const table: DeviationTable = {
+        split_dim: clauseGranularity,
+        rows,
+        generated_at: new Date().toISOString(),
+        alignment,
+        preamble: deviationPreamble,
+        gen_mode: "evidence",
+      }
       updateProject({ response_map: table })
       const st = deviationStats(table)
       toast.success(
@@ -8278,15 +8760,46 @@ const kbEmptyHintShown = new Set<string>()
     } finally {
       setMapLoading(false)
     }
-  }, [clauseGranularity, flushEditingContent, handleLlmError, updateProject])
+  }, [clauseGranularity, deviationGenMode, deviationPreamble, flushEditingContent, handleLlmError, updateProject])
 
   const generateDeviationTable = useCallback(() => {
     if (!requireLogin()) return
     if (blockIfArchived()) return // 循环 5 A3：归档只读
-    costConfirm.runWithCostConfirm(() => {
-      void runDeviationTable()
-    }, `将按所选维度（${CLAUSE_GRANULARITY_LABEL[clauseGranularity]}）拆分招标技术条款并生成技术偏离表（约 ${deviationClauseCount} 条），${costText()}${skillCostSuffix("bid-deviation")}`)
-  }, [blockIfArchived, clauseGranularity, costConfirm, deviationClauseCount, requireLogin, runDeviationTable])
+    if (deviationGenMode === "evidence") {
+      costConfirm.runWithCostConfirm(() => {
+        void runDeviationTable()
+      }, `将按已写正文对照响应生成技术偏离表（约 ${deviationClauseCount} 条，维度：${CLAUSE_GRANULARITY_LABEL[clauseGranularity]}），${costText()}${skillCostSuffix("bid-deviation")}`)
+      return
+    }
+    void runDeviationTable()
+  }, [blockIfArchived, clauseGranularity, costConfirm, deviationClauseCount, deviationGenMode, requireLogin, runDeviationTable])
+
+  const applyDeviationPreamble = useCallback(
+    (nextRaw: string) => {
+      if (blockIfArchived()) return
+      const next = String(nextRaw ?? "")
+      const prev = deviationPreamble
+      setDeviationPreamble(next)
+      const cur = activeProjectRef.current
+      const table = cur?.response_map
+      if (!table?.rows.length || table.gen_mode === "evidence") return
+      if ((table.preamble ?? prev) === next) return
+      const rows = applyPreambleToDeviationRows(table.rows, table.preamble ?? prev, next)
+      updateProject({ response_map: { ...table, rows, preamble: next } })
+    },
+    [blockIfArchived, deviationPreamble, updateProject],
+  )
+
+  const updateDeviationRow = useCallback(
+    (clauseId: string, patch: { response_text?: string; response_level?: "full" | "partial" | "deviation" | "" }) => {
+      if (blockIfArchived()) return
+      const cur = activeProjectRef.current
+      const table = cur?.response_map
+      if (!table?.rows.length) return
+      updateProject({ response_map: { ...table, rows: patchDeviationRow(table.rows, clauseId, patch) } })
+    },
+    [blockIfArchived, updateProject],
+  )
 
   // ------------------------------ 循环 5 A2：覆盖审计与补写 ------------------------------
   /**
@@ -9917,6 +10430,13 @@ const kbEmptyHintShown = new Set<string>()
     return oppOptions.find((o) => o.id === oid)?.opp_name ?? "已关联商机"
   }, [oppOptions, activeProject])
 
+  const linkedSolution = useMemo<LinkedSolutionRef | null>(() => {
+    const oid = activeProject?.opportunity_id
+    if (!oid) return null
+    const opp = oppOptions.find((o) => o.id === oid)
+    return linkedSolutionFromOpportunity(opp ?? null)
+  }, [oppOptions, activeProject])
+
   /** 流水线头部选择/清除关联商机：选择即 PATCH bid_projects.opportunity_id */
   const linkOpportunity = useCallback(
     (oppId: string) => {
@@ -10386,6 +10906,16 @@ const kbEmptyHintShown = new Set<string>()
     catalogDiff,
     addMissingCatalogToOutline,
     generateOutline,
+    generateBizOutlineFromCatalog,
+    importBizFrameworkDraft,
+    generateCompleteMaterialsFromCatalog,
+    importBizFrameworkAndCompleteTech,
+    applyCompleteMaterialsToEmptyChapters,
+    undoMaterialBodies,
+    canUndoMaterialBodies,
+    materialPreview,
+    undoOutlineDraft,
+    canUndoOutlineDraft,
     // R58（B28）：关键项缺失但已有大纲时的二次确认（默认取消）
     outlineCriticalConfirmOpen,
     outlineCriticalConfirmText,
@@ -10509,6 +11039,9 @@ const kbEmptyHintShown = new Set<string>()
     uploadChapterFigure,
     insertFigureTemplate,
     removeFigureTemplateById,
+    insertArchitectureMaterial,
+    undoArchitectureInsert,
+    canUndoArchitectureInsert,
     // 第十五轮改造 4：小节级重写（大纲树小节行入口）
     regenerateSection,
     // 循环 5 A1：小节级局部扩写 / 缩写（条级重写按钮旁入口）
@@ -10562,9 +11095,19 @@ const kbEmptyHintShown = new Set<string>()
     // R-025 评分覆盖体检（按分值）
     scoreCheckup,
     addUncoveredScoringToOutline,
+    // R303 技术条款覆盖自检（正文里的真实落点，缺口点名）
+    clauseCoverageStat,
+    // R304 材料清单台账（要什么 / 我有没有 / 在哪）
+    materialLedger,
+    materialLedgerStat,
     // ③ 技术偏离表（改造 4）
     mapLoading,
     generateDeviationTable,
+    deviationGenMode,
+    setDeviationGenMode,
+    deviationPreamble,
+    applyDeviationPreamble,
+    updateDeviationRow,
     deviationTable,
     deviationSummary,
     // R-022 技术参数落点
@@ -10681,6 +11224,7 @@ const kbEmptyHintShown = new Set<string>()
     setFormOpportunityId,
     linkOpportunity,
     linkedOpportunityName,
+    linkedSolution,
     resultFormOpen,
     openResultForm,
     closeResultForm,

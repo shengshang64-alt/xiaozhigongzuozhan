@@ -646,6 +646,16 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               outlineDraft={p.outlineDraft}
               outlineLoading={p.outlineLoading}
               generateOutline={p.generateOutline}
+              generateBizOutlineFromCatalog={p.generateBizOutlineFromCatalog}
+              importBizFrameworkDraft={p.importBizFrameworkDraft}
+              generateCompleteMaterialsFromCatalog={p.generateCompleteMaterialsFromCatalog}
+              importBizFrameworkAndCompleteTech={p.importBizFrameworkAndCompleteTech}
+              applyCompleteMaterialsToEmptyChapters={p.applyCompleteMaterialsToEmptyChapters}
+              undoMaterialBodies={p.undoMaterialBodies}
+              canUndoMaterialBodies={p.canUndoMaterialBodies}
+              materialPreview={p.materialPreview}
+              undoOutlineDraft={p.undoOutlineDraft}
+              canUndoOutlineDraft={p.canUndoOutlineDraft}
               outlineCriticalConfirmOpen={p.outlineCriticalConfirmOpen}
               outlineCriticalConfirmText={p.outlineCriticalConfirmText}
               confirmGenerateOutlineCritical={p.confirmGenerateOutlineCritical}
@@ -664,6 +674,11 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               uploadChapterFigure={p.uploadChapterFigure}
               insertFigureTemplate={p.insertFigureTemplate}
               removeFigureTemplateById={p.removeFigureTemplateById}
+              insertArchitectureMaterial={p.insertArchitectureMaterial}
+              undoArchitectureInsert={p.undoArchitectureInsert}
+              canUndoArchitectureInsert={p.canUndoArchitectureInsert}
+              linkedOpportunityName={p.linkedOpportunityName}
+              linkedSolution={p.linkedSolution}
               orchestrationSummary={p.orchestrationSummary}
               orchestrationBusy={p.orchestrationBusy}
               orchestrationProgress={p.orchestrationProgress}
@@ -691,6 +706,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               addBizAssemblyItems={p.addBizAssemblyItems}
               // UX-v2：③ 大纲编制右栏评分点覆盖热力表（buildScoreCheckup 真值）
               scoreCheckup={p.scoreCheckup}
+              clauseCoverageStat={p.clauseCoverageStat}
               // UX-v2 七步语义对齐：本步只渲染「大纲屏」；正文屏在 ④
               view="outline"
               formatSettings={p.formatSettings}
@@ -784,6 +800,11 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               deviationSourceLabel={p.deviationSourceLabel}
               mapLoading={p.mapLoading}
               generateDeviationTable={p.generateDeviationTable}
+              deviationGenMode={p.deviationGenMode}
+              setDeviationGenMode={p.setDeviationGenMode}
+              deviationPreamble={p.deviationPreamble}
+              applyDeviationPreamble={p.applyDeviationPreamble}
+              updateDeviationRow={p.updateDeviationRow}
               deviationTable={p.deviationTable}
               deviationSummary={p.deviationSummary}
               jumpToResponseNode={p.jumpToResponseNode}
@@ -816,6 +837,16 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               outlineDraft={p.outlineDraft}
               outlineLoading={p.outlineLoading}
               generateOutline={p.generateOutline}
+              generateBizOutlineFromCatalog={p.generateBizOutlineFromCatalog}
+              importBizFrameworkDraft={p.importBizFrameworkDraft}
+              generateCompleteMaterialsFromCatalog={p.generateCompleteMaterialsFromCatalog}
+              importBizFrameworkAndCompleteTech={p.importBizFrameworkAndCompleteTech}
+              applyCompleteMaterialsToEmptyChapters={p.applyCompleteMaterialsToEmptyChapters}
+              undoMaterialBodies={p.undoMaterialBodies}
+              canUndoMaterialBodies={p.canUndoMaterialBodies}
+              materialPreview={p.materialPreview}
+              undoOutlineDraft={p.undoOutlineDraft}
+              canUndoOutlineDraft={p.canUndoOutlineDraft}
               outlineCriticalConfirmOpen={p.outlineCriticalConfirmOpen}
               outlineCriticalConfirmText={p.outlineCriticalConfirmText}
               confirmGenerateOutlineCritical={p.confirmGenerateOutlineCritical}
@@ -834,6 +865,11 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               uploadChapterFigure={p.uploadChapterFigure}
               insertFigureTemplate={p.insertFigureTemplate}
               removeFigureTemplateById={p.removeFigureTemplateById}
+              insertArchitectureMaterial={p.insertArchitectureMaterial}
+              undoArchitectureInsert={p.undoArchitectureInsert}
+              canUndoArchitectureInsert={p.canUndoArchitectureInsert}
+              linkedOpportunityName={p.linkedOpportunityName}
+              linkedSolution={p.linkedSolution}
               orchestrationSummary={p.orchestrationSummary}
               orchestrationBusy={p.orchestrationBusy}
               orchestrationProgress={p.orchestrationProgress}
@@ -858,6 +894,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               emptyBizChapters={p.emptyBizChapters}
               addBizAssemblyItems={p.addBizAssemblyItems}
               scoreCheckup={p.scoreCheckup}
+              clauseCoverageStat={p.clauseCoverageStat}
               formatSettings={p.formatSettings}
               effectiveFormatSettings={p.effectiveFormatSettings}
               formatCheckItems={p.formatCheckItems}
@@ -950,6 +987,11 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               deviationSourceLabel={p.deviationSourceLabel}
               mapLoading={p.mapLoading}
               generateDeviationTable={p.generateDeviationTable}
+              deviationGenMode={p.deviationGenMode}
+              setDeviationGenMode={p.setDeviationGenMode}
+              deviationPreamble={p.deviationPreamble}
+              applyDeviationPreamble={p.applyDeviationPreamble}
+              updateDeviationRow={p.updateDeviationRow}
               deviationTable={p.deviationTable}
               deviationSummary={p.deviationSummary}
               exportDeviationWord={p.exportDeviationWord}
@@ -1056,6 +1098,11 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
                 deviationSourceLabel={p.deviationSourceLabel}
                 mapLoading={p.mapLoading}
                 generateDeviationTable={p.generateDeviationTable}
+                deviationGenMode={p.deviationGenMode}
+                setDeviationGenMode={p.setDeviationGenMode}
+                deviationPreamble={p.deviationPreamble}
+                applyDeviationPreamble={p.applyDeviationPreamble}
+                updateDeviationRow={p.updateDeviationRow}
                 deviationTable={p.deviationTable}
                 deviationSummary={p.deviationSummary}
                 doneChapterCount={p.doneChapterCount}
@@ -1134,6 +1181,8 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
                       project={p.activeProject}
                       format={p.effectiveFormatSettings}
                       scoreCheckup={p.scoreCheckup}
+                      materialLedger={p.materialLedger}
+                      clauseCoverageStat={p.clauseCoverageStat}
                       deviationUncovered={p.techParamCoverage.uncovered}
                       deviationTotal={p.techParamCoverage.total}
                       onGo={(step) => p.requestStep(step)}
