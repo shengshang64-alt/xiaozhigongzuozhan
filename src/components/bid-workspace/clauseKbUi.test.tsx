@@ -154,3 +154,48 @@ describe("ParseClauseTreePane：编号条款按层级可见，抽不到如实说
     expect(screen.getByText("2.1.1")).toBeInTheDocument()
   })
 })
+
+describe("P0-3 收口：检索失败可只重试（不改正文）", () => {
+  it("检索失败时给出「重新检索本章」，点它调用回调、按钮变检索中", () => {
+    const ledger = buildKbGroundingLedger({ query: "x", librarySize: 30, error: "网关 502" })
+    const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+    const onRetry = vi.fn()
+    const { rerender } = render(<KbGroundingCard chapter={ch} onRetry={onRetry} />)
+    expect(screen.getByText(/上次检索失败，可只重试检索/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "重新检索本章" }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    rerender(<KbGroundingCard chapter={ch} onRetry={onRetry} retryBusy />)
+    expect(screen.getByRole("button", { name: "检索中…" })).toBeDisabled()
+  })
+
+  it("未覆盖 / 空库 / 未检索也提供重试入口（补素材后可能命中）", () => {
+    for (const ledger of [
+      buildKbGroundingLedger({ query: "x", librarySize: 10 }),
+      buildKbGroundingLedger({ query: "x", librarySize: 0 }),
+      buildKbGroundingLedger({ query: "x", librarySize: null }),
+    ]) {
+      const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+      const { unmount } = render(<KbGroundingCard chapter={ch} onRetry={() => {}} />)
+      expect(screen.getByRole("button", { name: "重新检索本章" })).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it("命中时不显示重试（没有可重试的问题）", () => {
+    const ledger = buildKbGroundingLedger({
+      query: "x",
+      librarySize: 10,
+      docHits: [{ title: "合成-甲", snippet: "内容" }],
+    })
+    const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+    render(<KbGroundingCard chapter={ch} onRetry={() => {}} />)
+    expect(screen.queryByRole("button", { name: "重新检索本章" })).not.toBeInTheDocument()
+  })
+
+  it("不传 onRetry 时不渲染重试行（调用方未接线则不出现死按钮）", () => {
+    const ledger = buildKbGroundingLedger({ query: "x", librarySize: 10, error: "boom" })
+    const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+    render(<KbGroundingCard chapter={ch} />)
+    expect(screen.queryByRole("button", { name: "重新检索本章" })).not.toBeInTheDocument()
+  })
+})

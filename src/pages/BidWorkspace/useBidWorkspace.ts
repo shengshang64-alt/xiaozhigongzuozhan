@@ -6197,6 +6197,88 @@ export function useBidWorkspace() {
   )
 
   /**
+   * P0-3 收口：只重跑知识库检索并刷新台账——不改正文、不调模型、不花钱。
+   *
+   * 为什么需要：检索失败（网关 5xx / 索引未就绪 / 库临时不可用）时台账会记 error，
+   * 但此前没有任何重试入口——用户只能「重新生成整章」，等于为了刷新一个来源清单
+   * 去重写正文（既费钱又可能冲掉手改）。这里只重做检索那一步。
+   *
+   * 边界（故意保守）：
+   *   · 只更新知识库台账这一个字段，正文、配图、小节统计一概不动；
+   *   · 检索失败如实记 error，不把失败写成「未覆盖」（两者含义不同）；
+   *   · 素材注入关闭时如实记 skipped，不假装检索过。
+   */
+  const [kbRetryBusy, setKbRetryBusy] = useState<string | null>(null)
+  const retryChapterKbGrounding = useCallback(
+    async (nodeId: string) => {
+      const cur = activeProjectRef.current
+      const ch = (cur?.bid_chapters ?? []).find((c) => c.node_id === nodeId)
+      if (!cur || !ch) return
+      if (blockIfArchived()) return
+      setKbRetryBusy(nodeId)
+      try {
+        if (cur.gen_options?.material_boost !== true) {
+          updateChapter(nodeId, {
+            kb_grounding: chapterKbGrounding(
+              buildKbGroundingLedger({ query: ch.title, librarySize: null, clauses: [] }),
+            ) ?? undefined,
+          })
+          toast.info("素材注入当前是关闭的，未检索知识库；需要引用本地资料请在生成设置里打开「素材优先注入」")
+          return
+        }
+        let docs: KbDocRow[] = []
+        let error: string | null = null
+        try {
+          docs = await getDocsForQuery(userId, "", {})
+        } catch (e) {
+          docs = []
+          error = e instanceof Error ? e.message : String(e)
+        }
+        // 单章重检不引条款池（条款归章依赖生成时的映射），只核「这一章有没有可引用资料」
+        const clauses = Array.isArray(ch.sections) ? [] : []
+        const query = [ch.title, ...(ch.sections ?? [])].filter(Boolean).join(" ").slice(0, 600)
+        let docHits: { title: string; headingPath?: string; snippet: string }[] = []
+        if (docs.length && !error) {
+          try {
+            const track = deriveTrack([cur.project_name, cur.hospital].filter(Boolean).join(" "))
+            const { hits } = assembleKbContext(docs, {
+              query,
+              track,
+              buckets: ["标书弹药", "产品资料", "方案素材"],
+              topN: 5,
+            })
+            docHits = hits.map((h) => ({
+              title: h.doc.title,
+              ...(h.headingPath ? { headingPath: h.headingPath } : {}),
+              snippet: h.snippet,
+            }))
+          } catch (e) {
+            error = e instanceof Error ? e.message : String(e)
+          }
+        }
+        const ledger = buildKbGroundingLedger({
+          query,
+          librarySize: docs.length,
+          docHits,
+          clauses,
+          ...(error ? { error } : {}),
+        })
+        updateChapter(nodeId, { kb_grounding: chapterKbGrounding(ledger) ?? undefined })
+        if (ledger.status === "hit") {
+          toast.success(`已重新检索：命中 ${ledger.sources.length} 条来源（正文未改动）`)
+        } else if (ledger.status === "error") {
+          toast.error(`重新检索仍然失败（${error ?? "未知原因"}），正文未改动；可稍后再试或先手写`)
+        } else {
+          toast.info(`${ledger.note}（正文未改动）`)
+        }
+      } finally {
+        setKbRetryBusy(null)
+      }
+    },
+    [blockIfArchived, updateChapter, userId],
+  )
+
+  /**
    * 章节生成后的自动补足循环：content.length 不足预算 90% 时自动续写（复用续写 prompt + stripOverlap 合并），
    * 每章最多 6 轮；单轮新增 <200 字视为模型写不动，合并小额增量后提前熔断防死循环。
    * 费用在生成入口一次确认，循环内不再弹窗。
@@ -11300,6 +11382,9 @@ const kbEmptyHintShown = new Set<string>()
     scopeOverreachStat,
     overreachForChapter,
     removeScopeOverreach,
+    // P0-3 收口：只重跑知识库检索并刷新台账（不改正文、不调模型）
+    retryChapterKbGrounding,
+    kbRetryBusy,
     // P0-1 条款来源说明（编号树优先 / 解析报告兜底），界面据此显示「条款从哪来」
     generationClauseSource,
     // R304 材料清单台账（要什么 / 我有没有 / 在哪）

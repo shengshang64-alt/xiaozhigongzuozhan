@@ -87,3 +87,42 @@ describe("P0-3 PPT：架构/流程页的检索来源可追溯", () => {
     expect(panel).toContain("整册没有任何素材引用")
   })
 })
+
+describe("P0-3 收口：检索失败可重试，且只动台账", () => {
+  it("hook 提供只重跑检索的方法，且只写 kb_grounding 一个字段", () => {
+    expect(HOOK).toContain("const retryChapterKbGrounding = useCallback")
+    const seg = HOOK.slice(HOOK.indexOf("const retryChapterKbGrounding = useCallback"))
+    const depMark = "[blockIfArchived, updateChapter, userId]"
+    const body = seg.slice(0, seg.indexOf(depMark))
+    // 只更新台账：不允许改正文 / 配图 / 状态
+    expect(body).toContain("kb_grounding:")
+    expect(body).not.toContain("content:")
+    expect(body).not.toContain("figures:")
+    expect(body).not.toContain("gen_status")
+  })
+
+  it("重试不调模型（不花钱）", () => {
+    const seg = HOOK.slice(HOOK.indexOf("const retryChapterKbGrounding = useCallback"))
+    const depMark = "[blockIfArchived, updateChapter, userId]"
+    const body = seg.slice(0, seg.indexOf(depMark))
+    expect(body).not.toContain("llmGenerate")
+    expect(body).not.toContain("buildBidChapterMessages")
+  })
+
+  it("失败记 error、关闭素材注入记 skipped（语义不混）", () => {
+    const seg = HOOK.slice(HOOK.indexOf("const retryChapterKbGrounding = useCallback"))
+    const depMark = "[blockIfArchived, updateChapter, userId]"
+    const body = seg.slice(0, seg.indexOf(depMark))
+    expect(body).toContain("...(error ? { error } : {})")
+    expect(body).toContain("librarySize: null")
+    expect(body).toContain("素材注入当前是关闭的")
+  })
+
+  it("界面与页面都接线（组件 props + 页面两屏显式传入）", () => {
+    expect(COMPOSE).toContain("retryChapterKbGrounding")
+    expect(COMPOSE).toContain("kbRetryBusy")
+    const PAGE = sourceText("src/pages/BidWorkspace/BidWorkspacePage.tsx")
+    const n = PAGE.split("retryChapterKbGrounding={p.retryChapterKbGrounding}").length - 1
+    expect(n, "③ 大纲屏与 ④ 正文屏各传一次").toBe(2)
+  })
+})

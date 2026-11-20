@@ -188,6 +188,9 @@ type ComposeStepProps = Pick<
   | "overreachForChapter"
   | "removeScopeOverreach"
   | "generationClauseSource"
+  // P0-3 收口：只重跑知识库检索（不改正文）
+  | "retryChapterKbGrounding"
+  | "kbRetryBusy"
   | "chapterBudgets"
   | "supplementState"
   | "sectionGenState"
@@ -1821,7 +1824,13 @@ export function ComposeStep(p: ComposeStepProps) {
                   />
                 )}
                 {/* P0-3：知识库依据——命中来源 / 未覆盖条款逐条可见，未命中不冒充已覆盖 */}
-                <KbGroundingCard chapter={p.activeChapter} />
+                <KbGroundingCard
+                chapter={p.activeChapter}
+                onRetry={
+                  p.activeChapterId ? () => void p.retryChapterKbGrounding(p.activeChapterId!) : undefined
+                }
+                retryBusy={p.kbRetryBusy === p.activeChapterId}
+              />
               </div>
               {p.activeChapter && p.activeChapter.part !== "biz" && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5">

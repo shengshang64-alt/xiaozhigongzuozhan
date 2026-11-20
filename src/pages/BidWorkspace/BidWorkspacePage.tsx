@@ -713,6 +713,9 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               overreachForChapter={p.overreachForChapter}
               removeScopeOverreach={p.removeScopeOverreach}
               generationClauseSource={p.generationClauseSource}
+              // P0-3 收口：知识库检索失败/未覆盖时可只重试检索，不动正文
+              retryChapterKbGrounding={p.retryChapterKbGrounding}
+              kbRetryBusy={p.kbRetryBusy}
               // UX-v2 七步语义对齐：本步只渲染「大纲屏」；正文屏在 ④
               view="outline"
               formatSettings={p.formatSettings}
@@ -907,6 +910,9 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               overreachForChapter={p.overreachForChapter}
               removeScopeOverreach={p.removeScopeOverreach}
               generationClauseSource={p.generationClauseSource}
+              // P0-3 收口：知识库检索失败/未覆盖时可只重试检索，不动正文
+              retryChapterKbGrounding={p.retryChapterKbGrounding}
+              kbRetryBusy={p.kbRetryBusy}
               formatSettings={p.formatSettings}
               effectiveFormatSettings={p.effectiveFormatSettings}
               formatCheckItems={p.formatCheckItems}

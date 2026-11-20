@@ -30,7 +30,16 @@ const TONE: Record<KbGroundingState, { chip: string; label: string }> = {
   unrecorded: { chip: "bg-muted text-muted-foreground", label: "未记录知识库依据" },
 }
 
-export function KbGroundingCard({ chapter }: { chapter: Chapter | null }) {
+export function KbGroundingCard({
+  chapter,
+  onRetry,
+  retryBusy = false,
+}: {
+  chapter: Chapter | null
+  /** P0-3 收口：只重跑检索、刷新台账（不改正文）。不传则不显示重试入口。 */
+  onRetry?: () => void
+  retryBusy?: boolean
+}) {
   const [open, setOpen] = useState(false)
   const g = chapter?.kb_grounding
   if (!chapter || chapter.part === "biz") return null
@@ -38,6 +47,8 @@ export function KbGroundingCard({ chapter }: { chapter: Chapter | null }) {
   const tone = TONE[state]
   const sources = g?.sources ?? []
   const uncovered = g?.uncoveredClauseNos ?? []
+  // 需要重试的状态：检索失败（可复现的瞬时故障）、未覆盖（可能补素材后命中）、未检索（开关打开后可补）
+  const needsRetry = state === "error" || state === "none" || state === "skipped" || state === "empty-library"
 
   return (
     <section className={editorStripClass("neutral")} data-kb-grounding>
@@ -60,6 +71,23 @@ export function KbGroundingCard({ chapter }: { chapter: Chapter | null }) {
           {open ? "收起" : "查看"}
         </span>
       </button>
+      {/* 检索失败 / 未覆盖 / 未检索时给一条独立出路：只重跑检索，不动正文。
+          放在标题行下面单独一行，避免与展开动作抢同一个点击目标。 */}
+      {onRetry && needsRetry ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-2 py-1.5">
+          <span className="text-[11px] leading-relaxed text-muted-foreground">
+            {state === "error" ? "上次检索失败，可只重试检索（正文不会改动）" : "可重新检索一次本地知识库"}
+          </span>
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={retryBusy}
+            className="ml-auto shrink-0 rounded border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {retryBusy ? "检索中…" : "重新检索本章"}
+          </button>
+        </div>
+      ) : null}
 
       {open && (
         <div className={editorStripBodyClass("neutral")}>
