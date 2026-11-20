@@ -93,7 +93,8 @@ describe.skipIf(!HAS_CORPUS)("知识问答 · 真实语料命中率（R3 验收�
     120_000,
   )
 
-  it("命中的每一条都必须带可追溯的出处（标题非空 + 有片段或偏移）", () => {
+  // 该用例在 7004 篇语料上跑 4 次检索，与上一条同源；并行首跑会顶默认 5s。
+  it("命中的每一条都必须带可追溯的出处（标题非空 + 有片段或偏移）", { timeout: 120000 }, () => {
     for (const q of QUESTIONS.slice(0, 4)) {
       for (const h of searchKbDocs(docs, q, 5)) {
         expect(h.doc.title.trim().length, `命中缺少标题：${q}`).toBeGreaterThan(0)

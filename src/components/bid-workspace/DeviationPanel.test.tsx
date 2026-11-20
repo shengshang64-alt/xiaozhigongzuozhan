@@ -279,7 +279,8 @@ describe("技术偏离表：长列表分页（R81）", () => {
     expect(screen.getByText(/共 200 条（每页 100 条）/)).toBeInTheDocument()
   })
 
-  it("点下一页渲染第 101–200 条（首条编号 101，不是重复第一页）", () => {
+  // 200 行在 jsdom 渲染较慢，并行跑会顶默认 5s；只放宽超时（断言不变）。
+  it("点下一页渲染第 101–200 条（首条编号 101，不是重复第一页）", { timeout: 20000 }, () => {
     const { container } = renderWith(manyRows(200))
     fireEvent.click(screen.getByRole("button", { name: "下一页" }))
     expect(screen.getByText("2 / 2")).toBeInTheDocument()

@@ -91,7 +91,8 @@ describe("exportBidDocxDefaults · 页面设置与页码（L3 实测第二处缺
     expect(body).toMatch(/updateFields:\s*DEFAULT_FORMAT_SETTINGS\.toc/)
   })
 
-  it("默认设置的 pageNumber 必须为 true（否则上面的修复无意义）", async () => {
+  // 动态 import 整份 bidTypes（数百 KB），并行首跑会顶默认 5s；只放宽超时。
+  it("默认设置的 pageNumber 必须为 true（否则上面的修复无意义）", { timeout: 20000 }, async () => {
     const mod = await import("./bidTypes")
     expect(mod.DEFAULT_FORMAT_SETTINGS.pageNumber, "默认必须开页码").toBe(true)
     expect(mod.DEFAULT_FORMAT_SETTINGS.paper).toBe("A4")

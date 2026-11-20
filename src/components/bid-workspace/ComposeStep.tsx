@@ -394,6 +394,8 @@ export function ComposeStep(p: ComposeStepProps) {
   // 的破坏性确认（R294）。现在 confirmOutline 改为保守合并（mergeOutlineIntoChapters）：
   // 已有章的标题/顺序/正文/方案底稿/本地架构图全部原样保留，只给大纲新增节点补空章。
   // 因此弹窗从「警告会清空」改成「变更预览」——只在结构确有变化时展示，让用户先看清再落库。
+  // P0-1：大纲页「未落点条款」清单展开态（纯 UI，不改大纲数据）
+  const [uncoveredOpen, setUncoveredOpen] = useState(false)
   const [outlineChangePreview, setOutlineChangePreview] = useState<null | {
     addedTitles: string[]
     refreshedCount: number
@@ -1078,10 +1080,63 @@ export function ComposeStep(p: ComposeStepProps) {
                     {p.coveredClauseCount < p.outlineClauseTotal ? `差 ${p.outlineClauseTotal - p.coveredClauseCount} 条` : "通过"}
                   </span>
                   <span className="min-w-0 flex-1 text-card-foreground">条款覆盖</span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {p.coveredClauseCount} / {p.outlineClauseTotal} 条
-                  </span>
+                  {p.uncoveredClauses.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setUncoveredOpen((v) => !v)}
+                      aria-expanded={uncoveredOpen}
+                      className="shrink-0 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      {p.coveredClauseCount} / {p.outlineClauseTotal} 条 · 看未落点 {p.uncoveredClauses.length} 条
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                      {p.coveredClauseCount} / {p.outlineClauseTotal} 条
+                    </span>
+                  )}
                 </li>
+                {/* P0-1：未落点条款必须点得开——原来只有一句「差 N 条」，用户不知道该补哪几条、
+                    更看不到原文。这里列出编号 + 原文首段，并给「补入大纲」出口（只增不删）。 */}
+                {uncoveredOpen && p.uncoveredClauses.length > 0 && (
+                  <li className="bg-warning/5 px-3.5 py-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-medium text-foreground">
+                        {p.uncoveredClauses.length} 条招标条款在大纲里没有落点
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => p.addAllClausesToOutline()}
+                        className="ml-auto shrink-0 rounded border border-primary/40 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        全部补入大纲
+                      </button>
+                    </div>
+                    <ul className="mt-1.5 space-y-1">
+                      {p.uncoveredClauses.slice(0, 10).map((c) => (
+                        <li key={c.id} className="flex items-start gap-1.5 text-[11px] leading-relaxed">
+                          <span className="shrink-0 font-mono font-medium text-foreground">{c.no || c.id}</span>
+                          <span className="min-w-0 flex-1 text-muted-foreground" title={c.text}>
+                            {c.text.replace(/\s+/g, " ").slice(0, 42)}
+                            {c.text.length > 42 ? "…" : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => p.addClauseToOutline(c.id)}
+                            className="shrink-0 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            补入
+                          </button>
+                        </li>
+                      ))}
+                      {p.uncoveredClauses.length > 10 && (
+                        <li className="text-[11px] text-muted-foreground">另有 {p.uncoveredClauses.length - 10} 条，先在「编号条款」页逐条核对。</li>
+                      )}
+                    </ul>
+                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                      补入只新增大纲节点，不改已有章节与正文；补完后再点「确认大纲」。
+                    </p>
+                  </li>
+                )}
                 {/* P0-1：条款从哪来——编号树优先（与偏离表同源），抽不到才退回解析报告分区。
                     两种情况下的「条款覆盖」分母口径不同，必须让用户看得见，否则数字对不上会以为出错。 */}
                 <li className="flex items-center gap-2 px-3.5 py-2 text-[12px]">
