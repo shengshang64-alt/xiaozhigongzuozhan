@@ -199,7 +199,9 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
     await act(async () => {
       await result.current.exportAllDocs()
     })
-    expect(h.toasts.join("\n")).toContain("还有 5 个交卷闸门未确认")
+    // 交卷闸门是 4 类：解析 / 大纲 / 编制 / 检查（不含模拟评标，见 SUBMISSION_GATE_KINDS）。
+    // 原断言写 5，是把 eval 也算进去了；导出闸门口径一直是 4。
+    expect(h.toasts.join("\n")).toContain("还有 4 个交卷闸门未确认")
     expect(exports(), "闸门未确认却调了导出器").toEqual([])
   })
 
