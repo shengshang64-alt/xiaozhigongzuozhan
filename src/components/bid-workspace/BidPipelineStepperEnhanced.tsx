@@ -13,6 +13,8 @@
 import { Check } from "lucide-react"
 import type { BidProjectRecord } from "@/pages/BidWorkspace/bidTypes"
 import { findGateRecord, hasDeviationRows, PIPELINE_STEPS, stepGateConfirmed } from "@/pages/BidWorkspace/bidTypes"
+// P1：步骤条下方的一行指引（当前做什么 / 下一步做什么），文案走 stepGuidance 单一真源
+import { stepGuidance } from "./stepGuidance"
 
 /** 检查交卷闸门是否已确认（stage_gates 是 { gates } 对象，委托 bidTypes 权威实现） */
 function isGateConfirmed(step: number, project: BidProjectRecord | null): boolean {
@@ -49,9 +51,17 @@ export function BidPipelineStepperEnhanced({
   activeProject,
 }: BidPipelineStepperEnhancedProps) {
   const chapters = activeProject?.bid_chapters
-  const doneChapters = (chapters ?? []).filter((c) => (c.content ?? "").trim().length > 0).length
+
+  const guide = stepGuidance(activeStep, activeProject)
+  const guideTone =
+    guide.tone === "warn"
+      ? "border-warning/40 bg-warning/10 text-foreground"
+      : guide.tone === "action"
+        ? "border-primary/30 bg-primary/5 text-foreground"
+        : "border-border bg-muted/40 text-muted-foreground"
 
   return (
+    <div className="space-y-1.5">
     <nav
       aria-label="投标七步流程"
       className="flex items-start overflow-x-auto rounded-lg border border-border bg-card px-3.5 py-3 shadow-sm"
@@ -123,5 +133,22 @@ export function BidPipelineStepperEnhanced({
         )
       })}
     </nav>
+      {/* P1：一行说清「这一步在做什么 + 下一步做什么」。
+          14–16 寸屏上步骤条本身只给名字与状态，具体该点哪里由这一行回答；
+          两行文案都来自 stepGuidance（与 PIPELINE_STEPS 同源，不另写一套名字）。 */}
+      <p
+        className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-3 py-1.5 text-[11.5px] leading-relaxed ${guideTone}`}
+        data-step-guidance
+      >
+        {/* 用「第 N 步 · 步骤名」整体成串：不与步骤条里的裸步骤名重复，
+            测试与读屏都不会把同一个名字读成两处不同控件 */}
+        <span className="shrink-0 font-medium">
+          第 {guide.step} 步 · {guide.stepLabel}
+        </span>
+        <span className="min-w-0">{guide.doing}</span>
+        <span className="text-muted-foreground">→ 下一步：</span>
+        <span className="min-w-0 font-medium">{guide.next}</span>
+      </p>
+    </div>
   )
 }
