@@ -705,7 +705,12 @@ export function usePptQuote() {
           pageAtoms = mat.atoms
           ctx.materialText = baseMaterial
         } catch {
-          toast.error("素材读取失败，将不使用素材直接生成")
+          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
+          // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
+          toast.error(
+            "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
+            { duration: 8000 },
+          )
         }
       }
       let slides: Slide[]
@@ -1005,7 +1010,12 @@ ${block}` }
           pageAtoms = mat.atoms
           ctx.materialText = baseMaterial
         } catch {
-          toast.error("素材读取失败，将不使用素材直接生成")
+          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
+          // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
+          toast.error(
+            "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
+            { duration: 8000 },
+          )
         }
       }
 
@@ -1112,7 +1122,12 @@ ${block}` }
           // 大纲阶段只用共用 base；知识原子留给逐页生成时 withPageAtoms 按页注入
           ctx.materialText = mat.base
         } catch {
-          toast.error("素材读取失败，将不使用素材直接生成")
+          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
+          // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
+          toast.error(
+            "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
+            { duration: 8000 },
+          )
         }
       }
       const outlineText = await llmGenerate(
