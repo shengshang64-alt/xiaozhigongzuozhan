@@ -255,9 +255,13 @@ function planFlow(spec: Extract<FigureSpec, { type: "flow" }>, p: NativePalette,
   const gapX = 0.3
   const gapY = 0.34
   const cellW = (area.w - gapX * (perRow - 1)) / perRow
-  const cellH = Math.min(1.55, (flowH - gapY * (rows - 1)) / rows)
-  const blockH = Math.min(cellH, 1.15)
-  const startY = area.y + Math.max(0, (flowH - (rows * cellH + gapY * (rows - 1))) / 2)
+  const cellH = (flowH - gapY * (rows - 1)) / rows
+  // 单行（最常见：3-4 步分期）把步骤块做成「卡片」撑满版心高度的六成左右，
+  // 否则一行小方块居中会留下大片空白（实测渲染 60% 页面是空的）。
+  // 单行步骤做成 1.9 英寸左右的卡片并整组垂直居中：太高的空盒子比留白更显空。
+  const blockH = Math.min(cellH, rows === 1 ? Math.min(1.75, flowH * 0.42) : 1.5)
+  const startY = area.y + Math.max(0, (flowH - (rows * blockH + gapY * (rows - 1))) / 2)
+  const bigCards = blockH > 2
 
   steps.forEach((s, i) => {
     const r = Math.floor(i / perRow)
@@ -267,14 +271,20 @@ function planFlow(spec: Extract<FigureSpec, { type: "flow" }>, p: NativePalette,
     // 步骤块：圆角矩形 + 左侧色条（避免用图标库）
     ops.push({ op: "rect", x, y, w: cellW, h: blockH, fill: p.card, line: p.accent, radius: 0.08 })
     ops.push({ op: "rect", x, y, w: 0.07, h: blockH, fill: p.accent, line: p.accent, radius: 0.02 })
+    // 「序号+名称」与说明按固定行高紧排成一小段，整段在卡片内垂直居中：
+    // 大卡片里不会出现名称与说明被拉开半个盒子的空洞。
+    const nameH = Math.min(0.46, blockH * 0.4)
+    const descH = s.desc ? Math.min(0.4, blockH * 0.3) : 0
+    const textH = nameH + descH
+    const textTop = y + (blockH - textH) / 2
     ops.push({
       op: "text",
       x: x + 0.14,
-      y: y + 0.06,
+      y: textTop,
       w: cellW - 0.22,
-      h: blockH * (s.desc ? 0.5 : 1) - 0.1,
+      h: nameH,
       text: `${i + 1}. ${s.name}`.trim(),
-      size: fitFontSize(`${i + 1}. ${s.name}`, cellW - 0.22, blockH * (s.desc ? 0.5 : 1) - 0.1, 13, 9),
+      size: fitFontSize(`${i + 1}. ${s.name}`, cellW - 0.22, nameH, bigCards ? 19 : 13, bigCards ? 12 : 9),
       bold: true,
       color: p.dark,
       align: "left",
@@ -284,14 +294,14 @@ function planFlow(spec: Extract<FigureSpec, { type: "flow" }>, p: NativePalette,
       ops.push({
         op: "text",
         x: x + 0.14,
-        y: y + blockH * 0.5,
+        y: textTop + nameH,
         w: cellW - 0.22,
-        h: blockH * 0.44,
+        h: descH,
         text: s.desc,
-        size: fitFontSize(s.desc, cellW - 0.22, blockH * 0.44, 10, 8),
+        size: fitFontSize(s.desc, cellW - 0.22, descH, bigCards ? 13 : 10, 9),
         color: p.body,
         align: "left",
-        valign: "top",
+        valign: "middle",
       })
     }
     // 同行相邻步骤之间的连接线（带箭头）
@@ -301,13 +311,33 @@ function planFlow(spec: Extract<FigureSpec, { type: "flow" }>, p: NativePalette,
       ops.push({ op: "line", x: ax, y: ay, w: Math.max(0.05, gapX - 0.06), h: 0, color: p.accent, width: 1.5, arrow: true })
     }
   })
-  // 换行处：右侧向下折到下一行起点（保持阅读方向）
+  // 换行处：从本行最后一格的**下边缘**折到下一行第一格的**上边缘**，
+  // 走「下行 → 左折 → 进入下一行」三段折线，箭头落在下一行第一格顶上。
+  // 旧实现只从块底画一条悬空的竖线，箭头停在两行中间（渲染实测像断头线）。
   for (let r = 0; r < rows - 1; r += 1) {
     const lastIdx = Math.min((r + 1) * perRow, steps.length) - 1
-    const c = lastIdx % perRow
-    const x = area.x + c * (cellW + gapX) + cellW / 2
-    const y = startY + r * (cellH + gapY) + blockH
-    ops.push({ op: "line", x, y, w: 0, h: Math.max(0.05, cellH - blockH + 0.1), color: p.accent, width: 1.5, arrow: true })
+    const cLast = lastIdx % perRow
+    const lastX = area.x + cLast * (cellW + gapX) + cellW / 2
+    const nextX = area.x + cellW / 2
+    const yStart = startY + r * (cellH + gapY) + blockH
+    const yEnd = startY + (r + 1) * (cellH + gapY)
+    const midY = (yStart + yEnd) / 2
+    // ① 从最后一格向下走到两行之间
+    ops.push({ op: "line", x: lastX, y: yStart, w: 0, h: Math.max(0.04, midY - yStart), color: p.accent, width: 1.5 })
+    // ② 横向折回到下一行第一格的正上方
+    if (Math.abs(lastX - nextX) > 0.02) {
+      ops.push({
+        op: "line",
+        x: Math.min(lastX, nextX),
+        y: midY,
+        w: Math.abs(lastX - nextX),
+        h: 0,
+        color: p.accent,
+        width: 1.5,
+      })
+    }
+    // ③ 向下进入下一行第一格，箭头落在块顶
+    ops.push({ op: "line", x: nextX, y: midY, w: 0, h: Math.max(0.04, yEnd - midY), color: p.accent, width: 1.5, arrow: true })
   }
 
   if (branches.length) {
@@ -338,12 +368,16 @@ function planTable(spec: Extract<FigureSpec, { type: "table" }>, p: NativePalett
   const rows = (spec.rows ?? []).filter((r) => (r ?? []).some((c) => (c ?? "").toString().trim())).slice(0, 9)
   const ops: NativeOp[] = []
   if (!columns.length || !rows.length) return ops
-  const rowH = Math.min(0.52, (area.h - 0.2) / (rows.length + 1))
-  const fontSize = columns.length >= 5 ? 9 : 10.5
+  // 行高按内容规模取值（0.44–0.8 英寸），整表在版心里垂直居中：
+  // 少行不贴顶、多行不会撑出页面；表格下方不再留出半页空白。
+  const rowH = Math.max(0.44, Math.min(0.8, (area.h - 0.2) / (rows.length + 1)))
+  const tableH = rowH * (rows.length + 1)
+  const tableY = area.y + Math.max(0, (area.h - tableH) / 2)
+  const fontSize = columns.length >= 5 ? 9.5 : 11
   ops.push({
     op: "table",
     x: area.x,
-    y: area.y,
+    y: tableY,
     w: area.w,
     columns,
     rows: rows.map((r) => columns.map((_, ci) => String(r[ci] ?? ""))),
