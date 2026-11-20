@@ -97,7 +97,7 @@ export function kindQuotaRuleText(pageCount: number): string {
   if (q.dataMin) lines.push(`3. 至少 ${q.dataMin} 页 kind="kpi" 或 kind="table"（KPI 指标页或前后对照表）；`)
   lines.push(
     `4. 纯文字页（kind="bullets"）不得超过 ${q.bulletsMax} 页（约 ${Math.round(KIND_QUOTA.bulletsMaxRatio * 100)}%），超出部分必须改成上述结构化页型；`,
-    "5. 每页必须显式给 kind 与 imageHint：kind 只能取 cover/agenda/section/bullets/kpi/chart/table/flow/architecture/image/summary；imageHint 写这页要画什么/给谁看（不需要配图的页留空串）；",
+    "5. 每页必须显式给 kind 与 imageHint：kind 只能取 cover/agenda/section/bullets/kpi/chart/table/flow/architecture/image/summary；imageHint 只写「这页要讲哪张系统架构」（如 一体化平台总体架构）——整册配图只取本地「01_架构图」，不要写医院大楼/门诊大厅/病房这类实景词；不需要配图的页留空串；",
     "6. 大纲里就要把结构化页的骨架写进 intent：架构页写「层名：模块1、模块2…」，流程页写「一期：…／二期：…」，对照页写「维度：现状｜目标」。",
     "7. 数据类页型（kpi/chart/table 里的数值）没有素材依据就不要排，改用 architecture/flow 承载——**宁可用结构图，不可编数字**。",
   )
@@ -160,7 +160,17 @@ function countsOf(plan: SlidePlan[]) {
  */
 export function enforceOutlineKindQuota(plan: SlidePlan[], pageCount?: number): OutlineQuotaResult {
   const q = kindQuotaFor(pageCount ?? plan.length)
-  const out = plan.map((p) => ({ ...p }))
+  // 先把「标题明显是收尾/目录/封面、但 kind 写成 bullets」的页纠正回豁免页型。
+  //
+  // 为什么必须有这一步：校正拿到的是模型给的显式 kind，`inferKindFromTitle` 只在
+  // normalizeSlidePlan 缺失 kind 时才跑。实测模型会把末页写成
+  // {"title":"谢谢聆听","kind":"bullets"}，于是它被当作「纯文字超额」处理。
+  const out = plan.map((p) => {
+    if (p.kind !== "bullets") return { ...p }
+    if (/谢谢|致谢|感谢聆听|Q\s*&\s*A|答疑|提问/i.test(p.title)) return { ...p, kind: "summary" as KindZ }
+    if (/目录|议程/i.test(p.title)) return { ...p, kind: "agenda" as KindZ }
+    return { ...p }
+  })
   const notes: string[] = []
   let converted = 0
 
@@ -243,14 +253,16 @@ export function enforceOutlineKindQuota(plan: SlidePlan[], pageCount?: number): 
       c = countsOf(out)
       continue
     }
-    // 无语义可依：把最后一页纯文字降级成对照表（维度/说明），不涉及任何数字
-    let lastBullets = -1
-    out.forEach((p, i) => {
-      if (!QUOTA_EXEMPT_KINDS.has(p.kind) && p.kind === "bullets") lastBullets = i
-    })
-    if (lastBullets < 0) break
-    apply(lastBullets, "table", "纯文字页超额，改为维度对照表（只换版面，数值仍需素材依据）")
-    c = countsOf(out)
+    // 无语义可依：**不再**把任意纯文字页硬改成对照表。
+    //
+    // 2026-11-21 修正：旧实现在这里把「最后一页纯文字」无条件降级成 table。
+    // 实测后果（合成大纲 10 页）：结论句页「建设目标：三年内达到五级」、支撑页
+    // 「数据治理：主索引统一」「安全体系：等保三级」全被改成对照表——这些页根本不是
+    // 维度对照，改完观众看到的是「一张只有一列含义的表」，比纯文字更差。
+    //
+    // 现在的口径：能按语义转的（上面 bySemantic 已处理）就转；剩下的如实留给 unmet，
+    // 由界面提示用户人工调整（例如合并两页、或把内容改成真正的对照关系）。
+    break
   }
 
   const unmet: string[] = []

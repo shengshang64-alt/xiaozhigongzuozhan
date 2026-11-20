@@ -676,6 +676,15 @@ function slideVisual(s: Partial<Slide>): Partial<Slide> {
   if (chart) extras.chart = chart
   if (kpi) extras.kpi = kpi
   if (figures.length) extras.figures = figures
+  // 2026-11-19：待补充标记必须落库往返保留。原来这里不读 pendingFields，
+  // 于是「缺本地架构图」「待补充：字段」这类标注刷新后就消失，用户以为已补齐。
+  if (Array.isArray(rec.pendingFields)) {
+    const pending = (rec.pendingFields as unknown[])
+      .map((x) => String(x ?? "").trim())
+      .filter(Boolean)
+      .slice(0, 10)
+    if (pending.length) extras.pendingFields = pending
+  }
   return extras
 }
 
@@ -875,6 +884,11 @@ export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
  */
 export function inferKindFromTitle(title: string, idx: number, total: number): SlideKindZ {
   const t = title
+  // 结尾页必须先判：标题里只要有「谢谢/致谢/Q&A」这类收尾语，不管在什么位置、
+  // 也不管命中下面哪条结构词，都必须是 summary。
+  // 实测事故：模型给的末页标题是「谢谢聆听」但没带 kind，于是它落到「纯文字页超额」分支，
+  // 被确定性校正改成 **table**——结语页变成一张对照表。
+  if (/谢谢|致谢|感谢聆听|Q\s*&\s*A|答疑|提问/i.test(t)) return "summary"
   // 结构信号优先于位置判断（否则单页大纲里"实施路径"会被误判成封面）
   if (/目录|议程|agenda/i.test(t)) return "agenda"
   if (/^(第[一二三四五六七八九十]+部分|Part|章节|小结)/i.test(t)) return "section"
@@ -1188,7 +1202,7 @@ function layoutGuideRules(): string {
     "  · 有 2-4 个不同量纲的关键成效数字 → kpi",
     "  · 有系统分层/技术组成 → architecture（3-6 层，每层 2-6 模块）",
     "  · 有实施步骤/业务流程 → flow（3-7 步）",
-    "  · 有真实场景/设备/环境且能配到图 → image",
+    "  · 要展示系统整体结构、且素材库有现成架构图 → image（整册配图只取本地「01_架构图」；没有就走 architecture 自绘）",
     "  · 以上都没有、是论点/论证 → bullets（这是**正常且常见**的选择）",
     "",
     '重要：bullets 不是"低配"。一份好的售前汇报里，论述性内容本来就该用要点表达。',
@@ -1225,12 +1239,16 @@ const TITLE_RULE = [
 ].join("\n")
 
 // 图文并茂：视觉字段说明（2026-10-30 从"可选"改为"按配额必给"——模型对"建议"几乎不执行）
+//
+// 2026-11-19 配图来源收口：整册配图只从本地素材库「01_架构图」取，网图实拍与 AI 插画停用。
+// 因此 imageHint 的语义随之收窄为「这页要讲哪张系统架构/结构」，不再写"配一张实景照片"，
+// 否则模型会产出「医院门诊大楼」「智慧病房」这类本地库永远匹配不到的词。
 const VISUAL_RULES = [
   "【视觉字段用法】以下字段按上一节的版式配额**必须给出**（不是可选）：",
   '- "layout"：版式，取值 bullets(纯要点) / section(章节过渡大字页) / image-right 或 image-left(图文左右分栏) / banner(顶部通栏大图+下方要点) / chart(数据图表页) / kpi(大数字卡)；不填按内容自适应。',
   '- "chart"：当且仅当该页有可量化数据（门诊量、床位数、投资额、占比、分期计划等）时给出，格式 {"type":"bar|pie|line","title":"图标题","unit":"单位","categories":["类目1","类目2"],"series":[{"name":"系列名","data":[10,20]}]}；数字优先取自素材，素材没有把握的不要编造。',
   '- "kpi"：突出关键成效数字时给出，格式 [{"value":"35%","label":"护理效率提升"}]，2-4 个。',
-  '- "imageHint"：该页适合配一张真实照片（医院环境/建筑/场景/设备）时，给一个中文配图关键词（如「医院门诊大楼」「智慧病房」「一体化手术部」）。',
+  '- "imageHint"：**只在该页要讲系统结构、且素材库里有对应架构图时才填**，写一个架构主题词（如「一体化平台总体架构」「数据底座分层」「集成平台架构」）。整册配图只从素材库「01_架构图」取，**禁止写实景词**（医院大楼/门诊大厅/病房/机房/人物合影这类），这类词在本地库配不上任何图。不需要配图的页留空串。',
   '- "figures"：当该页讲的是系统分层架构、业务流程、对照关系或系统界面时，输出结构化图示数据（最多 2 个，应用内会自动绘制成矢量图并随导出嵌入）：架构图 {"type":"architecture","title":"图名","layers":[{"name":"层名","modules":["模块名"],"arrowLabel":"层间调用协议（可选）"}],"crossCutting":["信息安全","运维管理"]}——crossCutting 是横切关注点（安全/运维/监控/标准规范），强烈建议给出；流程图 {"type":"flow","title":"图名","steps":[{"name":"步骤","desc":"可选说明"}],"branches":["可选分支说明"]}；表格 {"type":"table","title":"图名","columns":["列1","列2","列3","列4"],"rows":[["值","值","值","值"]],"variant":"compare|progress"}——「依据/要求/动作/边界」这类四列对照用 variant=compare，年度目标/指标达成用 variant=progress（数值如 95% 会自动画进度条）；界面示意 {"type":"demo","title":"图名","sidebar":["菜单项"],"main":[{"block":"区块名","desc":"可选说明"}]}。层/步骤/模块名必须来自素材或行业真实系统名称，每个不超过 12 字；没有合适图型就输出空数组，不要硬凑。',
   ARCH_RULES,
   "带 chart 或 kpi 的页，把 layout 设为对应类型，并把重复的数字从要点里去掉；视觉字段合适才给，宁缺毋滥、不为凑数硬塞。",
@@ -1261,7 +1279,7 @@ export function buildDeckOutlineMessages(ctx: DeckContext, pageCount: number): L
   const system = [
     deckSystem(ctx),
     "输出铁律：只输出一个 JSON 对象。格式：",
-    `{"slides":[{"id":"s1","title":"页标题(≤16字)","role":"context|problem|question|answer|evidence|approach|plan|value|close","intent":"该页要讲什么(一句话，结构化页要写清骨架)","kind":"cover|agenda|section|bullets|kpi|chart|table|flow|architecture|image|summary","imageHint":"这页要画什么/给谁看（不需要配图的页留空串）"}]}`,
+    `{"slides":[{"id":"s1","title":"页标题(≤16字)","role":"context|problem|question|answer|evidence|approach|plan|value|close","intent":"该页要讲什么(一句话，结构化页要写清骨架)","kind":"cover|agenda|section|bullets|kpi|chart|table|flow|architecture|image|summary","imageHint":"该页要讲哪张系统架构（写架构主题词，如 一体化平台总体架构；不配图的页留空串）"}]}`,
     NARRATIVE_RULES,
     TITLE_RULE,
     layoutGuideRules(),
@@ -1269,7 +1287,7 @@ export function buildDeckOutlineMessages(ctx: DeckContext, pageCount: number): L
     // 否则模型仍会整册输出 bullets，到逐页生成再改就要重写内容。
     kindQuotaRuleText(pageCount),
     `共 ${pageCount} 页（含开场页与收尾致谢页），页与页之间逻辑递进、不重复。`,
-    "大纲阶段就要把 SCQA 骨架排好：哪些页是问题、哪些页是答案、哪些页是论据，并给每页标 kind 与 imageHint。",
+    "大纲阶段就要把 SCQA 骨架排好：哪些页是问题、哪些页是答案、哪些页是论据，并给每页标 kind 与 imageHint（imageHint 只写系统架构主题，不写实景场景）。",
     "自检（不达标就重排这几页）：① 架构页 ≥ 配额？② 流程/分期页 ≥ 配额？③ KPI/对照页 ≥ 配额？④ 纯 bullets 页是否超 30%？",
   ].join("\n")
   return [
@@ -1294,7 +1312,7 @@ const KIND_EXAMPLE: Record<SlideKindZ, string> = {
   table: `{"id":"s7","title":"结论式标题","kind":"table","bullets":[],"table":{"columns":["维度","现状","目标"],"rows":[["电子病历","4级","5级"],["互联互通","未测评","四级甲等"]],"variant":"compare"},"notes":"讲稿"}`,
   flow: `{"id":"s8","title":"结论式标题","kind":"flow","bullets":[],"flow":{"steps":[{"name":"调研","desc":"2周"},{"name":"建设","desc":"6个月"},{"name":"验收","desc":"1个月"}]},"notes":"讲稿"}`,
   architecture: `{"id":"s9","title":"结论式标题","kind":"architecture","bullets":[],"architecture":{"layers":[{"name":"业务层","modules":["HIS","EMR"],"arrowLabel":"服务调用"},{"name":"平台层","modules":["集成平台","主索引"]},{"name":"数据层","modules":["业务库","数据仓"]}],"crossCutting":["信息安全","运维监控"]},"notes":"讲稿"}`,
-  image: `{"id":"s10","title":"结论式标题","kind":"image","bullets":["要点1","要点2"],"imageHint":"医院门诊大厅","notes":"讲稿"}`,
+  image: `{"id":"s10","title":"结论式标题","kind":"image","bullets":["要点1","要点2"],"imageHint":"一体化平台总体架构","notes":"讲稿"}`,
   summary: `{"id":"s11","title":"总结与展望","kind":"summary","bullets":["核心结论1","核心结论2"],"notes":"讲稿"}`,
 }
 
@@ -1336,7 +1354,7 @@ export function buildSlideContentMessages(ctx: DeckContext, plan: SlidePlan, all
     plan.intent ? `- 该页要讲什么：${plan.intent}` : "",
     // 2026-11-04 B 项：大纲已定下这页要画什么，逐页生成照此给图表/图示意图，
     // 别再让模型在"这页该不该配图"上重新猜一遍（猜出来的图常与页面语义无关）。
-    plan.imageHint ? `- 该页视觉意图（大纲已定）：${plan.imageHint}` : "",
+    plan.imageHint ? `- 该页视觉意图（大纲已定）：${plan.imageHint}；整册配图只取本地素材库「01_架构图」，不要写实景场景词` : "",
     plan.estimatedContent ? `- 预估正文约 ${plan.estimatedContent} 字` : "",
     "",
     "输出铁律：只输出一个 JSON 对象，格式：",

@@ -152,7 +152,10 @@ describe("enforceOutlineKindQuota · 确定性校正", () => {
     expect(r.plan[3].kind).toBe("flow")
   })
 
-  it("完全没有结构语义时，超额纯文字降级成对照表并如实记录（unmet 为空但注明换版面）", () => {
+  it("完全没有结构语义时不再硬改成对照表，如实留给 unmet 交人工处理", () => {
+    // 2026-11-21 口径变更：旧实现把超额纯文字页无条件降级成 table。
+    // 实测会把结论句页（如「建设目标：三年内达到五级」）改成只有一列含义的表，比纯文字更差；
+    // 四页同质的「现状 A/B/C/D」正确做法是合并成一页，不是换成四张表。
     const src = [
       plan("封面", "cover"),
       plan("现状 A", "bullets", "讲现状"),
@@ -162,11 +165,27 @@ describe("enforceOutlineKindQuota · 确定性校正", () => {
       plan("致谢", "summary"),
     ]
     const r = enforceOutlineKindQuota(src, 6)
-    // contentPages=4 → bulletsMax=1，必须把超出的纯文字页处理掉
-    expect(r.counts.bullets).toBeLessThanOrEqual(1)
-    expect(r.plan.some((p) => p.kind === "table")).toBe(true)
-    // 数据类页型的 table 只是版面替换，notes 要说清楚
-    expect(r.notes.join("\n")).toContain("维度对照表")
+    // 没有语义可依 → 一页都不改，纯文字页保持原样
+    expect(r.converted).toBe(0)
+    expect(r.plan.every((p) => p.kind === "bullets" || p.kind === "cover" || p.kind === "summary")).toBe(true)
+    // 但必须如实报缺口（不假装达标）
+    expect(r.unmet.join("\n")).toContain("纯文字")
+    // 也不许凭空造 table 页
+    expect(r.plan.some((p) => p.kind === "table")).toBe(false)
+  })
+
+  it("结语页即使是纯文字也不被改成对照表", () => {
+    const src = [
+      plan("封面", "cover"),
+      plan("要点一页", "bullets"),
+      plan("要点二页", "bullets"),
+      plan("要点三页", "bullets"),
+      plan("更多要点", "bullets"),
+      plan("谢谢聆听", "bullets"),
+    ]
+    const r = enforceOutlineKindQuota(src, 6)
+    const closing = r.plan.find((p) => p.title === "谢谢聆听")
+    expect(closing?.kind).toBe("summary")
   })
 
   it("无法满足的配额写进 unmet（不假装达标）", () => {
