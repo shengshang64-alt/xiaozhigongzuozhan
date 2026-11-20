@@ -1735,35 +1735,39 @@ export function ComposeStep(p: ComposeStepProps) {
             </div>
             {/* 中栏写作卡（原型 draft.html：单卡片 = card-h 章名+字数 / card-b tight 工具栏 / card-b 正文） */}
             <div className="flex h-[min(36rem,calc(100vh-6rem))] min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm lg:sticky lg:top-20 lg:h-[calc(100vh-5.5rem)]">
-              {p.activeChapter?.part !== "biz" && (
-                <div className="border-b border-border/60 px-3 py-2">
-                  <ChapterBudgetBar
-                    activeChapter={p.activeChapter}
-                    charCount={activeCharCount}
-                    budget={activeBudget}
-                    supplementState={p.supplementState}
+              {/* 正文页顶部三条同类状态条（篇幅 / 越界 / 知识库依据）统一容器：
+                  8px 间距、8px 左右内边距，组件自身不再带外边距——避免三条各自 mx/mt 拼出不齐的缝。 */}
+              <div className="space-y-2 px-3 pt-2">
+                {p.activeChapter?.part !== "biz" && (
+                  <div className="space-y-2">
+                    <ChapterBudgetBar
+                      activeChapter={p.activeChapter}
+                      charCount={activeCharCount}
+                      budget={activeBudget}
+                      supplementState={p.supplementState}
+                    />
+                    {p.activeChapter?.underlength && (
+                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-2 text-xs leading-relaxed">
+                        <span className="badge-warning shrink-0">偏短</span>
+                        <span className="text-muted-foreground">
+                          本章成稿字数低于预算六成，可对当前章「扩写」或「继续生成」补足，达标后徽标自动消失
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {/* P0-1：越界检查——只列「招标原文与已抽条款都没有依据」的能力/数值承诺。
+                    默认收起，只在真检出时出现；删除只针对命中那一句，不批量清洗。 */}
+                {p.activeChapter && p.activeChapter.part !== "biz" && p.activeChapterId && (
+                  <OverreachCheckBar
+                    flags={p.overreachForChapter(p.activeChapterId)}
+                    locked={locked}
+                    onRemove={p.removeScopeOverreach}
                   />
-                  {p.activeChapter?.underlength && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/10 px-2.5 py-1.5">
-                      <span className="badge-warning">偏短</span>
-                      <span className="text-[11.5px] text-muted-foreground">
-                        本章成稿字数低于预算六成，可对当前章「扩写」或「继续生成」补足，达标后徽标自动消失
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-              {/* P0-1：越界检查——只列「招标原文与已抽条款都没有依据」的能力/数值承诺。
-                  默认收起，只在真检出时出现；删除只针对命中那一句，不批量清洗。 */}
-              {p.activeChapter && p.activeChapter.part !== "biz" && p.activeChapterId && (
-                <OverreachCheckBar
-                  flags={p.overreachForChapter(p.activeChapterId)}
-                  locked={locked}
-                  onRemove={p.removeScopeOverreach}
-                />
-              )}
-              {/* P0-3：知识库依据——命中来源 / 未覆盖条款逐条可见，未命中不冒充已覆盖 */}
-              <KbGroundingCard chapter={p.activeChapter} />
+                )}
+                {/* P0-3：知识库依据——命中来源 / 未覆盖条款逐条可见，未命中不冒充已覆盖 */}
+                <KbGroundingCard chapter={p.activeChapter} />
+              </div>
               {p.activeChapter && p.activeChapter.part !== "biz" && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5">
                   <ImportChapterDraftButton

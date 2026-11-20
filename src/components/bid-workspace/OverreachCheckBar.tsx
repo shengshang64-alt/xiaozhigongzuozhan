@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { AlertTriangle, ChevronDown, ChevronRight, ShieldX, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { OverreachFlag } from "@/pages/BidWorkspace/clauseAlignment"
+import { EDITOR_STRIP_ACTION, EDITOR_STRIP_HEAD, editorStripBodyClass, editorStripClass } from "./editorStrip"
 
 // ---------------------------------------------------------------------------
 // 正文页「越界检查」条（P0-1）。
@@ -40,45 +41,50 @@ export function OverreachCheckBar({
   const num = list.length - cap
 
   return (
-    <div className="mx-3 mt-2 rounded-md border border-warning/40 bg-warning/5" data-overreach-check>
+    <div className={editorStripClass("warn")} data-overreach-check>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11.5px] transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className={`${EDITOR_STRIP_HEAD} hover:bg-warning/10`}
       >
-        {open ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
+        {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
         <ShieldX className="h-3.5 w-3.5 shrink-0 text-warning" />
-        <span className="font-medium text-foreground">疑似越界 {list.length} 处</span>
-        <span className="min-w-0 truncate text-muted-foreground">
-          （{cap ? `能力表述 ${cap}` : ""}
-          {cap && num ? "、" : ""}
+        <span className="shrink-0 font-medium text-foreground">疑似越界 {list.length} 处</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {cap ? `能力表述 ${cap}` : ""}
+          {cap && num ? " · " : ""}
           {num ? `数值承诺 ${num}` : ""}
-          ；招标原文与条款里都没有依据）
+          {" · 招标原文与已抽条款均无依据"}
         </span>
-        <span className="ml-auto shrink-0 text-[11px] text-warning">{open ? "收起" : "逐条核对"}</span>
+        <span className={EDITOR_STRIP_ACTION}>{open ? "收起" : "逐条核对"}</span>
       </button>
       {open && (
-        <ul className="space-y-1.5 border-t border-warning/30 px-2.5 py-2">
+        <ul className={`space-y-2 ${editorStripBodyClass("warn")}`}>
           {list.map((f) => (
-            <li key={f.id} className="rounded border border-border/60 bg-card px-2 py-1.5">
+            <li key={f.id} className="rounded border border-border/60 bg-card px-2 py-2">
               <div className="flex items-start gap-1.5">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-warning" />
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-medium text-foreground">
                     {KIND_LABEL[f.kind]}：<span className="text-warning">{f.term}</span>
                   </p>
-                  <p className="mt-0.5 whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-card-foreground/90">
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-card-foreground">
                     {f.sentence}
                   </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{f.reason}</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{f.reason}</p>
                 </div>
+              </div>
+              {/* 操作行独立一行靠右：跟正文同一行会把整句挤成窄条（实测三行），
+                  且删除是危险动作，不该紧贴文字首行。 */}
+              <div className="mt-1 flex items-center justify-end gap-1">
                 {confirmId === f.id ? (
-                  <div className="flex shrink-0 gap-1">
+                  <>
+                    <span className="mr-auto text-[11px] text-muted-foreground">只删这一句，其余正文不动</span>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-6 border-destructive/40 px-1.5 text-[11px] text-destructive hover:bg-destructive/10"
+                      className="h-6 border-destructive/40 px-2 text-[11px] text-destructive hover:bg-destructive/10"
                       onClick={() => {
                         setConfirmId(null)
                         onRemove(f)
@@ -86,28 +92,28 @@ export function OverreachCheckBar({
                     >
                       确认删这句
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px]" onClick={() => setConfirmId(null)}>
+                    <Button size="sm" variant="ghost" className="ml-1 h-6 px-2 text-[11px]" onClick={() => setConfirmId(null)}>
                       取消
                     </Button>
-                  </div>
+                  </>
                 ) : (
                   <Button
                     size="sm"
                     variant="ghost"
                     disabled={locked}
                     title={locked ? "已归档项目为只读" : "只删除这一句，正文其余部分不动"}
-                    className="h-6 shrink-0 px-1.5 text-[11px] text-muted-foreground hover:text-destructive"
+                    className="h-6 px-2 text-[11px] text-muted-foreground hover:text-destructive"
                     onClick={() => setConfirmId(f.id)}
                   >
-                    <Trash2 className="mr-0.5 h-3 w-3" />
+                    <Trash2 className="mr-1 h-3 w-3" />
                     删这句
                   </Button>
                 )}
               </div>
             </li>
           ))}
-          <li className="text-[10.5px] leading-relaxed text-muted-foreground">
-            只列「招标原文与已抽条款都没有依据」的表述；招标换一种措辞表达同一件事时可能被误报，请对照原文后再删。不会自动批量清洗。
+          <li className="text-[11px] leading-relaxed text-muted-foreground">
+            只列「招标原文与已抽条款都没有依据」的表述；招标换一种措辞时可能被误报，请对照原文后再删。不会自动批量清洗。
           </li>
         </ul>
       )}

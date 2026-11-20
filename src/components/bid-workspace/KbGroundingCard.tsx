@@ -2,6 +2,7 @@ import { useState } from "react"
 import { BookOpen, ChevronDown, ChevronRight, FileText, ShieldAlert } from "lucide-react"
 import type { Chapter } from "@/pages/SolutionStudio/solutionTypes"
 import type { ChapterKbGrounding } from "@/pages/BidWorkspace/kbGrounding"
+import { EDITOR_STRIP_ACTION, EDITOR_STRIP_HEAD, editorStripBodyClass, editorStripClass } from "./editorStrip"
 
 // ---------------------------------------------------------------------------
 // 正文页「知识库依据」卡（P0-3）。
@@ -39,14 +40,14 @@ export function KbGroundingCard({ chapter }: { chapter: Chapter | null }) {
   const uncovered = g?.uncoveredClauseNos ?? []
 
   return (
-    <section className="mx-3 mt-2 rounded-md border border-border bg-card" data-kb-grounding>
+    <section className={editorStripClass("neutral")} data-kb-grounding>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11.5px] transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className={`${EDITOR_STRIP_HEAD} hover:bg-secondary/60`}
       >
-        {open ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
+        {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
         <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
         <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${tone.chip}`}>{tone.label}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
@@ -54,11 +55,14 @@ export function KbGroundingCard({ chapter }: { chapter: Chapter | null }) {
             ? g.note
             : "这一章还没记录知识库依据（可能是接入前生成的）。重新生成后会记录来源与未覆盖条款。"}
         </span>
-        {sources.length ? <span className="shrink-0 text-[11px] text-muted-foreground">{sources.length} 条来源</span> : null}
+        <span className={EDITOR_STRIP_ACTION}>
+          {sources.length ? `${sources.length} 条来源 · ` : ""}
+          {open ? "收起" : "查看"}
+        </span>
       </button>
 
       {open && (
-        <div className="border-t border-border/60 px-2.5 py-2">
+        <div className={editorStripBodyClass("neutral")}>
           {state === "unrecorded" ? (
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               没有台账可展示。知识库依据在生成时记录：命中会列出笔记标题与片段，未命中会标「知识库未覆盖」。
