@@ -14,6 +14,7 @@
 import type { Slide } from "./pptQuoteTypes"
 import { lintDeck, type DeckLintIssue } from "./deckLint"
 import { bulletsBudgetOf, kindQuotaFor } from "./deckOutlineQuota"
+import { GAP_SLIDE_BODY } from "./standardChaptersToDeckPlan"
 
 export interface StructureReport {
   /** 结构是否达标（没有空页、没有"该有图却没图"的页、纯文字比例在配额内） */
@@ -31,6 +32,14 @@ export interface StructureReport {
   textOnlyPages: number
   /** 纯文字页占内容页比例（0-1） */
   textOnlyRatio: number
+  /**
+   * 缺项页（生成时明确「知识库暂无足够依据」的页，1 基）。
+   *
+   * 这类页是**故意**不产正文、不配图的（`gapSlideFromPlan` 只写一句说明），
+   * 所以不算「声明要画图却没画」的缺陷——否则每册都会被自己制造的缺口刷红，
+   * 用户会去「修」一个本来就该留着待补的页。仍如实列出，方便逐页补素材。
+   */
+  gapPages: number[]
   /** 页型分布（kind → 页数） */
   kinds: Record<string, number>
   /** 未达页型配额的中文描述（空数组=达标） */
@@ -92,6 +101,7 @@ export function buildStructureReport(slides: Slide[]): StructureReport {
   const kinds: Record<string, number> = {}
   const emptyPages: number[] = []
   const noFigurePages: number[] = []
+  const gapPages: number[] = []
   let contentPages = 0
   let figurePages = 0
   let textOnlyPages = 0
@@ -108,6 +118,13 @@ export function buildStructureReport(slides: Slide[]): StructureReport {
     // 空页：既无要点也无任何可视化载体
     const hasBullets = (s.bullets ?? []).some((b) => (b ?? "").trim())
     if (!hasBullets && !hasVisualCarrier(s)) emptyPages.push(page)
+    // 缺项页：笔记为 GAP_SLIDE_BODY，正文只有一句「知识库暂无足够依据」。
+    // 它是故意留白待补，不是「说了要画却没画」，单列出来。
+    const isGap = (s.notes ?? "").trim() === GAP_SLIDE_BODY || (s.bullets ?? []).some((b) => (b ?? "").trim() === GAP_SLIDE_BODY)
+    if (isGap) {
+      gapPages.push(page)
+      return
+    }
     // 声明了结构化页型却没画出来
     if (s.kind && MUST_HAVE_FIGURE_KINDS.has(s.kind) && !hasVisualCarrier(s)) noFigurePages.push(page)
   })
@@ -130,6 +147,7 @@ export function buildStructureReport(slides: Slide[]): StructureReport {
   const detailLines: string[] = []
   if (emptyPages.length) detailLines.push(`空白页：第 ${emptyPages.join("、")} 页（无要点也无图示）`)
   if (noFigurePages.length) detailLines.push(`声明要画图却没画：第 ${noFigurePages.join("、")} 页`)
+  if (gapPages.length) detailLines.push(`缺项待补：第 ${gapPages.join("、")} 页（生成时已标「知识库暂无足够依据」，非缺陷）`)
   if (missingQuota.length) detailLines.push(`页型配额：${missingQuota.join("；")}`)
   if (quota.architectureMin || quota.flowMin || quota.dataMin) {
     detailLines.push(`页型分布：架构 ${archPages} 页、流程 ${flowPages} 页、KPI/对照 ${dataPages} 页、纯文字 ${textOnlyPages} 页`)
@@ -141,6 +159,7 @@ export function buildStructureReport(slides: Slide[]): StructureReport {
     contentPages,
     emptyPages,
     noFigurePages,
+    gapPages,
     figurePages,
     textOnlyPages,
     textOnlyRatio,

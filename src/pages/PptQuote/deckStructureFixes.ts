@@ -86,9 +86,21 @@ export function buildStructureFixSuggestions(slides: Slide[]): StructureFixSugge
   const out: StructureFixSuggestion[] = []
   const noFigure = new Set(report.noFigurePages)
   const empty = new Set(report.emptyPages)
+  const gaps = new Set(report.gapPages)
   slides.forEach((s, i) => {
     const page = i + 1
     const kind = s.kind ?? ""
+    // 缺项页：生成时已明确「知识库暂无足够依据」，是故意留白。
+    // 不当缺图示报（那会让用户去「修」一个该留着待补的页），单独给「补素材」出路。
+    if (gaps.has(page)) {
+      out.push({
+        page,
+        kind: "textOnly",
+        label: "缺项页待补素材",
+        hint: "这页生成时已判定知识库依据不足，正文只留了说明、没有编造内容。补素材（知识库笔记或本地上传）后重新生成这一页即可；也可以先保留，交卷前按缺项清单处理。",
+      })
+      return
+    }
     if (noFigure.has(page)) {
       out.push({
         page,

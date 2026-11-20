@@ -177,3 +177,38 @@ describe("summaryLine / reportToastLine · 人话", () => {
     expect(reportToastLine(r)).toBe("")
   })
 })
+
+describe("缺项页：故意留白不算「声明要画却没画」", () => {
+  it("缺项页单列进 gapPages，不进 noFigurePages，也不判 overall 不通过", () => {
+    const gapSlide = {
+      id: "g1",
+      title: "第三章 数据治理（缺项）",
+      bullets: ["知识库暂无足够依据，需补齐素材后再生成该页。未用模型编造正文。"],
+      notes: "知识库暂无足够依据，需补齐素材后再生成该页。未用模型编造正文。",
+      kind: "architecture",
+      layout: "bullets",
+    } as never
+    const healthy = {
+      id: "p1",
+      title: "平台分三层承载全部临床业务",
+      bullets: [],
+      notes: "",
+      kind: "architecture",
+      layout: "image-right",
+      figures: [{ type: "architecture", title: "架构", layers: [{ name: "业务层", modules: ["HIS", "EMR"] }] }],
+    } as never
+    const report = buildStructureReport([gapSlide, healthy])
+    expect(report.gapPages).toEqual([1])
+    expect(report.noFigurePages).toEqual([])
+    expect(report.ok).toBe(true)
+    expect(report.detailLines.join(" | ")).toContain("缺项待补")
+    expect(report.detailLines.join(" | ")).toContain("非缺陷")
+  })
+
+  it("没有缺项页时 gapPages 为空（不无中生有）", () => {
+    const report = buildStructureReport([
+      { id: "p", title: "普通页", bullets: ["要点"], notes: "", kind: "bullets", layout: "bullets" } as never,
+    ])
+    expect(report.gapPages).toEqual([])
+  })
+})
