@@ -3525,6 +3525,108 @@ export function alignChaptersWithOutline(
 }
 
 /**
+ * 「确认大纲」专用：把大纲合并进已有章节清单，**严格保留已有章的标题、顺序、正文与全部附加字段**。
+ *
+ * 为什么不能直接用 alignChaptersWithOutline（2026-11-19 事故口径）：
+ *   那个函数按**大纲顺序**重建 next 数组，已有章会被挪到新的位置。它服务的是「补入后同步」，
+ *   章节顺序跟着大纲走是可以接受的；但「确认大纲」是用户日常动作，点一次就重排已有 21 章
+ *   的顺序、并清掉正文，用户看到的就是「已写好的章节被清空」。
+ *
+ * 本函数的口径（对应用户 2026-11-19 裁定）：
+ *   ① 已有章节原样保留：标题、顺序、content、gen_status、section_stats、figures、
+ *      draftLocked/draftFrom、selfCheck、各类提示标记等全部字段一律不动；
+ *   ② 大纲里新增的节点 → 追加为 pending 空章，放在清单末尾（不影响已有顺序）；
+ *   ③ 大纲里删掉/改名的节点 → **不删**已有章，只在 removedTitles 里如实报出，
+ *      由调用方提示用户「默认未删除，需人工处理」；
+ *   ④ 已有章缺的小节 → 追加到 sections 尾部（不重排，原因同 alignChaptersWithOutline：
+ *      section_stats 按下标对齐，重排会把成品小节判成待补而重复付费）；
+ *   ⑤ 条款碎片与空标题不建章（沿用 pickChaptersToBuild 判据，不另立口径）。
+ *
+ * 幂等：同一份大纲连续调用两次，第二次 addedTitles 为空、chapters 逐字段相等。
+ */
+export function mergeOutlineIntoChapters(
+  nodes: OutlineNode[],
+  chapters: Chapter[],
+): {
+  chapters: Chapter[]
+  /** 新追加的空章标题（待生成） */
+  addedTitles: string[]
+  /** 已有章补入新小节的章数 */
+  refreshedCount: number
+  /** 大纲已无对应、但清单里仍在的章标题（默认保留，交人工确认） */
+  removedTitles: string[]
+  /** 被跳过的条款碎片标题 */
+  fragmentTitles: string[]
+} {
+  const { build, fragmentTitles } = pickChaptersToBuild(nodes ?? [])
+  const old = chapters ?? []
+  const byId = new Map(old.map((c) => [c.node_id, c]))
+  const titleCount = new Map<string, number>()
+  for (const c of old) titleCount.set(c.title, (titleCount.get(c.title) ?? 0) + 1)
+
+  // 已有章节按原顺序原样起步——顺序、正文、附注一概不动
+  const next: Chapter[] = old.map((c) => c)
+  const addedTitles: string[] = []
+  let refreshedCount = 0
+  const matched = new Set<string>()
+
+  for (const n of build) {
+    const kids = (n.children ?? []).map((k) => k.title).filter((t) => t.trim())
+    // id 优先；id 对不上但标题在清单里唯一时认作同一章（大纲重新生成后的 id 漂移），绝不新建重复章
+    const found =
+      byId.get(n.id) ?? ((titleCount.get(n.title) ?? 0) === 1 ? old.find((c) => c.title === n.title) : undefined)
+    if (!found) {
+      next.push({
+        node_id: n.id,
+        title: n.title,
+        sections: kids,
+        content: "",
+        gen_status: "pending",
+        ...(n.part ? { part: n.part } : {}),
+      })
+      addedTitles.push(n.title)
+      continue
+    }
+    matched.add(found.node_id)
+    const missing = kids.filter((t) => !(found.sections ?? []).includes(t))
+    if (!missing.length) continue // 完全相同：连对象都不换，保证「原样保留」
+    refreshedCount += 1
+    const idx = next.findIndex((c) => c.node_id === found.node_id)
+    // 只追加小节到尾部；content / gen_status / section_stats 等一概不动
+    if (idx >= 0) next[idx] = { ...next[idx], sections: [...(next[idx].sections ?? []), ...missing] }
+  }
+
+  // 大纲里已无对应的已有章：默认保留（这是本轮的核心约束），只如实列出
+  const removedTitles = old.filter((c) => !matched.has(c.node_id)).map((c) => c.title)
+
+  return { chapters: next, addedTitles, refreshedCount, removedTitles, fragmentTitles }
+}
+
+/**
+ * 「确认大纲」前的结构变更预览（纯函数，零副作用）——只算「会发生什么」，不写任何数据。
+ *
+ * 为什么要有它：确认本身现在是保守合并（不会删正文），但用户仍需要在落库前看清
+ * 「这次确认会新增几章 / 哪几章会补小节 / 哪几章大纲已无对应（默认不删）」，
+ * 否则点了确认才发现多出几章或少了对应关系。
+ *
+ * 与 mergeOutlineIntoChapters 同源：预览与实际执行的判据必须完全一致，否则预览会骗人。
+ */
+export function previewOutlineChanges(
+  nodes: OutlineNode[],
+  chapters: Chapter[],
+): { addedTitles: string[]; refreshedCount: number; removedTitles: string[]; fragmentTitles: string[] } {
+  const { chapters: merged, addedTitles, refreshedCount, removedTitles, fragmentTitles } = mergeOutlineIntoChapters(
+    nodes,
+    chapters,
+  )
+  // 兜底自检：合并结果绝不能少于已有章数（若少了说明实现回归，这里如实暴露而不是静默）
+  if (merged.length < (chapters ?? []).length) {
+    return { addedTitles, refreshedCount, removedTitles: [...removedTitles, ...(chapters ?? []).map((c) => c.title)], fragmentTitles }
+  }
+  return { addedTitles, refreshedCount, removedTitles, fragmentTitles }
+}
+
+/**
  * R297：「确认大纲」出口建章前的过滤——摘掉条款碎片（历史污染，判据与 pickClauseFragmentNodes 同源）
  * 与空标题，返回应建章的顶层节点。confirmOutline 的全量重建此前对 filled 1:1 无差别建章，
  * R295 只堵了「同步章节清单」出口、这个口子还开着：点一次「确认大纲」就把「交付地点」式碎片

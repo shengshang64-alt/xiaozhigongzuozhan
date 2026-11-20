@@ -707,6 +707,12 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               // UX-v2：③ 大纲编制右栏评分点覆盖热力表（buildScoreCheckup 真值）
               scoreCheckup={p.scoreCheckup}
               clauseCoverageStat={p.clauseCoverageStat}
+              // P0-1：越界检查（只列招标未要求的能力/数值承诺，逐句可删）
+              scopeOverreach={p.scopeOverreach}
+              scopeOverreachStat={p.scopeOverreachStat}
+              overreachForChapter={p.overreachForChapter}
+              removeScopeOverreach={p.removeScopeOverreach}
+              generationClauseSource={p.generationClauseSource}
               // UX-v2 七步语义对齐：本步只渲染「大纲屏」；正文屏在 ④
               view="outline"
               formatSettings={p.formatSettings}
@@ -895,6 +901,12 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               addBizAssemblyItems={p.addBizAssemblyItems}
               scoreCheckup={p.scoreCheckup}
               clauseCoverageStat={p.clauseCoverageStat}
+              // P0-1：越界检查（只列招标未要求的能力/数值承诺，逐句可删）
+              scopeOverreach={p.scopeOverreach}
+              scopeOverreachStat={p.scopeOverreachStat}
+              overreachForChapter={p.overreachForChapter}
+              removeScopeOverreach={p.removeScopeOverreach}
+              generationClauseSource={p.generationClauseSource}
               formatSettings={p.formatSettings}
               effectiveFormatSettings={p.effectiveFormatSettings}
               formatCheckItems={p.formatCheckItems}

@@ -10,6 +10,7 @@ import { OutlineTreeEditor } from "@/components/solution-studio/OutlineTreeEdito
 import { ChapterBudgetBar } from "@/components/bid-workspace/ChapterBudgetBar"
 import { BidChapterNavTree } from "@/components/bid-workspace/BidChapterNavTree"
 import { ComposeCheckDock, ConsistencyRail, ProseCheckRail, VoidRiskRail } from "@/components/bid-workspace/ComposeRightRail"
+import { OverreachCheckBar } from "@/components/bid-workspace/OverreachCheckBar"
 import { ScoreCoverageRail } from "@/components/bid-workspace/ScoreCoverageRail"
 import { OutlineNodeEditor } from "@/components/bid-workspace/OutlineNodeEditor"
 import { DeviationPanel } from "@/components/bid-workspace/DeviationPanel"
@@ -31,7 +32,7 @@ import { PrintChapterFlow, PrintExportButton } from "@/components/common/PrintEx
 import { useResizableSidebar } from "@/components/common/useResizableSidebar"
 import { BidWordPreview } from "./BidWordPreview"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
-import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, FIGURES_UNLIMITED, sectionText, type BidScope } from "@/pages/BidWorkspace/bidTypes"
+import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, FIGURES_UNLIMITED, previewOutlineChanges, sectionText, type BidScope } from "@/pages/BidWorkspace/bidTypes"
 import type { DraftChapter } from "@/pages/BidWorkspace/bidDraftMerge"
 import type { OutlineMergeMode } from "@/pages/BidWorkspace/bidBizOutline"
 import { outlineNeedsConfirm } from "@/pages/BidWorkspace/bidBizOutline"
@@ -180,6 +181,12 @@ type ComposeStepProps = Pick<
   | "techChapterTotal"
   // R303：技术条款在正文里的覆盖自检（缺口点名）
   | "clauseCoverageStat"
+  // P0-1：越界检查（招标未要求的能力/数值承诺，逐句可删）
+  | "scopeOverreach"
+  | "scopeOverreachStat"
+  | "overreachForChapter"
+  | "removeScopeOverreach"
+  | "generationClauseSource"
   | "chapterBudgets"
   | "supplementState"
   | "sectionGenState"
@@ -380,10 +387,18 @@ export function ComposeStep(p: ComposeStepProps) {
     },
     [jumpToResponseNodeRaw],
   )
-  // R294「确认大纲」清空既有正文前的二次确认：confirmOutline 是全量重建 bid_chapters
-  // （content:"" + gen_status:"pending"），已生成正文的项目误点一次即清零（实测 21 个项目里
-  // 12 个有正文、共 92 章 106.5 万字）。此处按「有正文才拦」的口径提示，不影响新项目一键确认。
-  const [confirmOutlineGuard, setConfirmOutlineGuard] = useState<null | { chapters: number; words: number }>(null)
+  // 2026-11-19 用户裁定：「确认大纲」只确认当前大纲，不再删除/重建/清空已有章节清单。
+  //
+  // 旧实现在 confirmOutline 里用 content:"" 整表重建 bid_chapters，所以这里必须弹「会清空 N 章」
+  // 的破坏性确认（R294）。现在 confirmOutline 改为保守合并（mergeOutlineIntoChapters）：
+  // 已有章的标题/顺序/正文/方案底稿/本地架构图全部原样保留，只给大纲新增节点补空章。
+  // 因此弹窗从「警告会清空」改成「变更预览」——只在结构确有变化时展示，让用户先看清再落库。
+  const [outlineChangePreview, setOutlineChangePreview] = useState<null | {
+    addedTitles: string[]
+    refreshedCount: number
+    removedTitles: string[]
+    keptCount: number
+  }>(null)
   // @r211 R-004 标书 Word 式分页预览开关
   const [wordPreviewOpen, setWordPreviewOpen] = useState(false)
   // 第十一轮改造 6：编辑器定位——contentFocus 变化时找到标题行并选中滚动
@@ -632,15 +647,22 @@ export function ComposeStep(p: ComposeStepProps) {
                     ? "已归档项目为只读"
                     : p.scoreCheckup.techMissing > 0
                       ? `还有 ${p.scoreCheckup.techMissing} 分评分点未落点，补齐后再确认（补完再点）`
-                      : "按当前大纲重建章节清单，之后进入 ④ 正文编写"
+                      : "确认当前大纲：已有章节原样保留，只给大纲新增的节点补空章，之后进入 ④ 正文编写"
                 }
                 onClick={() => {
-                  const done = (proj?.bid_chapters ?? []).filter((c) => (c.content ?? "").trim().length > 0)
-                  if (done.length > 0) {
-                    setConfirmOutlineGuard({
-                      chapters: done.length,
-                      words: done.reduce((a, c) => a + (c.content ?? "").length, 0),
-                    })
+                  // 「确认大纲」不再清空已有正文，所以不再需要「会清空 N 章」的破坏性确认。
+                  // 但结构确有变化时仍先给一眼预览：新增几章、补几章小节、哪几章大纲已无对应
+                  // （默认不删，交人工）。无变化则直接确认，不打扰。
+                  //
+                  // 基准大纲必须与 confirmOutline 同源（草稿优先、库里大纲兜底）：草稿可能因
+                  // 「已入库」被清空，只读草稿会把所有已有章误报成「大纲已无对应」。这里 outlineTree
+                  // 就是同一口径（draft 有值用 draft，否则用 bid_outline）。
+                  const chapters = proj?.bid_chapters ?? []
+                  const preview = previewOutlineChanges(outlineTree, chapters)
+                  const changed =
+                    preview.addedTitles.length > 0 || preview.refreshedCount > 0 || preview.removedTitles.length > 0
+                  if (changed) {
+                    setOutlineChangePreview({ ...preview, keptCount: chapters.length })
                     return
                   }
                   p.confirmOutline()
@@ -650,7 +672,8 @@ export function ComposeStep(p: ComposeStepProps) {
                 确认大纲，放行正文
               </Button>
               <p className="basis-full text-[11px] leading-relaxed text-muted-foreground">
-                「确认大纲」仍会按当前大纲重建章节清单；若已有正文，会先弹出确认并在确认后清空。完整材料不会在确认时自动写入，需在确认后再点「将完整材料写入空章节」。请不要用真实在编项目点确认作验收。
+                「确认大纲」只确认当前大纲：已有章节的标题、顺序、正文与配图一律原样保留，
+                只给大纲新增的节点补空章；大纲里减少的节点不会自动删章，会在预览里列出后由你手动处理。
               </p>
             </div>
           )}
@@ -845,6 +868,16 @@ export function ComposeStep(p: ComposeStepProps) {
                 技术条款 {p.clauseCoverageStat.covered}/{p.clauseCoverageStat.total} 已响应
                 {p.clauseCoverageStat.missing ? ` · 未响应 ${p.clauseCoverageStat.missing}` : ""}
                 {p.clauseCoverageStat.weak ? ` · 待确认 ${p.clauseCoverageStat.weak}` : ""}
+              </span>
+            )}
+            {/* P0-1：越界（招标没要求却写了）与覆盖（该写没写）是两件事，分开显示。
+                全册口径的越界只在真检出时出现，点开在正文页顶部逐条核对。 */}
+            {p.scopeOverreach.length > 0 && (
+              <span
+                className="rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning"
+                title={p.scopeOverreachStat}
+              >
+                疑似越界 {p.scopeOverreach.length} 处（到正文页逐条核对）
               </span>
             )}
             {/* T15：字数局部精调（易标字数调整阶段移植）——已成稿即提供手动入口，与生成链自动精调共用同一套锚点机制 */}
@@ -1046,6 +1079,23 @@ export function ComposeStep(p: ComposeStepProps) {
                   <span className="min-w-0 flex-1 text-card-foreground">条款覆盖</span>
                   <span className="shrink-0 text-[11px] text-muted-foreground">
                     {p.coveredClauseCount} / {p.outlineClauseTotal} 条
+                  </span>
+                </li>
+                {/* P0-1：条款从哪来——编号树优先（与偏离表同源），抽不到才退回解析报告分区。
+                    两种情况下的「条款覆盖」分母口径不同，必须让用户看得见，否则数字对不上会以为出错。 */}
+                <li className="flex items-center gap-2 px-3.5 py-2 text-[12px]">
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${
+                      p.generationClauseSource.fromNumberedTree ? "bg-primary/10 text-primary" : "bg-warning/10 text-warning"
+                    }`}
+                  >
+                    {p.generationClauseSource.fromNumberedTree ? "编号树" : "解析报告兜底"}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-card-foreground" title={p.generationClauseSource.notice || "条款按招标原有编号（2 / 2.1 / 2.1.1）抽取"}>
+                    条款来源
+                  </span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground">
+                    {p.generationClauseSource.fromNumberedTree ? "与偏离表同源" : "未抽到编号条款"}
                   </span>
                 </li>
               </ul>
@@ -1702,6 +1752,15 @@ export function ComposeStep(p: ComposeStepProps) {
                   )}
                 </div>
               )}
+              {/* P0-1：越界检查——只列「招标原文与已抽条款都没有依据」的能力/数值承诺。
+                  默认收起，只在真检出时出现；删除只针对命中那一句，不批量清洗。 */}
+              {p.activeChapter && p.activeChapter.part !== "biz" && p.activeChapterId && (
+                <OverreachCheckBar
+                  flags={p.overreachForChapter(p.activeChapterId)}
+                  locked={locked}
+                  onRemove={p.removeScopeOverreach}
+                />
+              )}
               {p.activeChapter && p.activeChapter.part !== "biz" && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5">
                   <ImportChapterDraftButton
@@ -2085,35 +2144,59 @@ export function ComposeStep(p: ComposeStepProps) {
           </div>
         </DialogContent>
       </Dialog>
-      {/* R294 确认大纲覆盖既有正文的二次确认：如实报出将清空的章数与字数，避免误点清零 106 万字级资产 */}
-      <Dialog open={!!confirmOutlineGuard} onOpenChange={(o) => !o && setConfirmOutlineGuard(null)}>
-        <DialogContent className="max-w-sm rounded-2xl border-border bg-card shadow-lg">
+      {/* 2026-11-19：确认大纲前的结构变更预览（不再是"会清空正文"的破坏性确认）。
+          预览与 confirmOutline 的合并判据同源（previewOutlineChanges → mergeOutlineIntoChapters），
+          所以这里列出的新增/补小节/已无对应章，就是确认后真正会发生的事。 */}
+      <Dialog open={!!outlineChangePreview} onOpenChange={(o) => !o && setOutlineChangePreview(null)}>
+        <DialogContent className="max-w-md rounded-2xl border-border bg-card shadow-lg">
           <DialogHeader>
-            <DialogTitle className="text-foreground">确认大纲会清空已生成正文</DialogTitle>
+            <DialogTitle className="text-foreground">确认前先看一眼变更</DialogTitle>
             <DialogDescription>
-              「确认大纲」会按当前大纲重建章节清单，已成稿的 {confirmOutlineGuard?.chapters ?? 0} 章正文（
-              约 {formatCount(confirmOutlineGuard?.words ?? 0)} 字）将被清空且需重新付费生成。
-              完整材料也不会在这次确认里自动写入，确认后需再点「将完整材料写入空章节」。
-              若只是调整了大纲想补几章，请关闭本弹窗，改用覆盖面板里的「一键补入 / 同步章节清单」——它们只增不删、保留既有正文。
+              已有 {outlineChangePreview?.keptCount ?? 0} 章会原样保留（标题、顺序、正文、底稿与配图都不动）。
+              下面只列本次确认会带来的结构变化。
             </DialogDescription>
           </DialogHeader>
+          <ul className="space-y-2 text-xs leading-relaxed">
+            {outlineChangePreview?.addedTitles.length ? (
+              <li>
+                <span className="font-medium text-foreground">新增 {outlineChangePreview.addedTitles.length} 章</span>
+                <span className="text-muted-foreground">（补为空章，待逐章生成）：</span>
+                <span className="text-muted-foreground">
+                  {outlineChangePreview.addedTitles.slice(0, 5).join("、")}
+                  {outlineChangePreview.addedTitles.length > 5 ? " 等" : ""}
+                </span>
+              </li>
+            ) : null}
+            {outlineChangePreview?.refreshedCount ? (
+              <li className="text-muted-foreground">
+                {outlineChangePreview.refreshedCount} 章会补入新小节（只追加到小节末尾，已有正文不动）
+              </li>
+            ) : null}
+            {outlineChangePreview?.removedTitles.length ? (
+              <li className="text-warning">
+                {outlineChangePreview.removedTitles.length} 章大纲里已无对应，本次**不会删除**，仍保留在清单里：
+                {outlineChangePreview.removedTitles.slice(0, 4).join("、")}
+                {outlineChangePreview.removedTitles.length > 4 ? " 等" : ""}；确需删除请在章节列表里手动操作。
+              </li>
+            ) : null}
+          </ul>
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"
-              onClick={() => setConfirmOutlineGuard(null)}
+              onClick={() => setOutlineChangePreview(null)}
               className="border-border text-muted-foreground shadow-sm hover:text-foreground"
             >
-              取消（改用补入）
+              取消
             </Button>
             <Button
               onClick={() => {
-                setConfirmOutlineGuard(null)
+                setOutlineChangePreview(null)
                 p.confirmOutline()
                 setOutlineViewOpen(false)
               }}
-              className="bg-destructive text-destructive-foreground shadow-md hover:bg-destructive/90 focus-visible:shadow-[var(--focus-ring)]"
+              className="bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
             >
-              清空并重建
+              按此确认（不删已有正文）
             </Button>
           </div>
         </DialogContent>

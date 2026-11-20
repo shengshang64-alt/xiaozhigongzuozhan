@@ -12,6 +12,7 @@ import {
   type StandardItem,
 } from "@/pages/BidWorkspace/bidTypes"
 import { COVERAGE_WARN, coveragePercent, parseCoverageRatio } from "@/pages/BidWorkspace/parseCoverage"
+import { resolveAlignedClauseSet } from "@/pages/BidWorkspace/clauseAlignment"
 import { buildParseSummary, summarizeParseHealth } from "@/pages/BidWorkspace/parseSummary"
 import type { ModelRef } from "@/lib/modelGateway"
 import type { ModelRole } from "@/lib/modelRouting"
@@ -27,6 +28,7 @@ import { ParseHealthBar, type LotsChipModel } from "./parse-report/ParseHealthBa
 import { ParseGroupNav } from "./parse-report/ParseGroupNav"
 import { ParseItemsPane } from "./parse-report/ParseItemsPane"
 import { ParseClausesPane } from "./parse-report/ParseClausesPane"
+import { ParseClauseTreePane } from "./parse-report/ParseClauseTreePane"
 import { ParseRiskPane } from "./parse-report/ParseRiskPane"
 import { ParseListsPane } from "./parse-report/ParseListsPane"
 import type { SectionReaderActions } from "./parse-report/ParseSectionReader"
@@ -117,6 +119,8 @@ export function ParseReportPanel({
     [tenderText, report],
   )
   const paramSummary = useMemo(() => summarizeParams(paramRows), [paramRows])
+  // P0-1：编号条款树（与偏离表 / 生成提示词 / 覆盖自检同源，纯本地）
+  const alignedClauses = useMemo(() => resolveAlignedClauseSet(tenderText), [tenderText])
   const warningSummary = summarizeParseWarnings(warnings)
   const coverageRatio = useMemo(
     () => parseCoverageRatio(report?.sections ?? [], tenderText ?? ""),
@@ -293,6 +297,14 @@ export function ParseReportPanel({
         tabs={[
           { id: "items", label: "解析项明细", badge: `${parseHealth.ok}/${parseHealth.total}`, alert: requiredFailures.length > 0 },
           {
+            // P0-1：编号条款树（招标原编号 2 / 2.1 / 2.1.1，与偏离表/生成/覆盖检查同源）。
+            // 放在「重点条款」之前：技术条款是编制的主线，★/▲ 与硬约束是附加约束。
+            id: "clausetree",
+            label: "编号条款",
+            badge: alignedClauses.ok ? `${alignedClauses.clauses.length}` : "未抽到",
+            alert: !alignedClauses.ok,
+          },
+          {
             id: "clauses",
             label: "重点条款与硬约束",
             badge: voidCount > 0 ? `废标 ${voidCount}` : starCount > 0 ? `${starCount}` : undefined,
@@ -334,6 +346,14 @@ export function ParseReportPanel({
           onSelect={(selectedKey) => patchUi({ selectedKey })}
           actions={actions}
         />
+      </div>
+      <div
+        role="tabpanel"
+        id="parse-panel-clausetree"
+        aria-labelledby="parse-tab-clausetree"
+        hidden={active.group !== "clausetree"}
+      >
+        <ParseClauseTreePane tenderText={tenderText} set={alignedClauses} />
       </div>
       <div
         role="tabpanel"

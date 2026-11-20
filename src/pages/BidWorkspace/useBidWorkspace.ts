@@ -151,6 +151,7 @@ import {
   defaultGenOptions,
   defaultParseConfig,
   alignChaptersWithOutline,
+  mergeOutlineIntoChapters,
   pickChaptersToBuild,
   skippedFragmentsWithChildren,
   ensureSubjectiveScoringChapters,
@@ -424,6 +425,15 @@ import { auditLeafExcerpt, bidChaptersFor, chaptersToTextStub, isExternalBid, ma
 import { buildScoreCheckup } from "./scoreCoverageCheckup"
 // R303：技术条款在正文里的覆盖自检 + 通用约束条款块（纯本地零 AI）
 import { classifyClauseCoverage, coverageSummary, globalClauseBlock } from "./clauseCoverageAudit"
+// P0-1：条款对齐（编号树优先）+ 逐条响应台账 + 越界检测（纯本地零 AI）
+import {
+  buildClauseLedgerBlock,
+  detectScopeOverreach,
+  overreachSummary,
+  removeOverreachSentence,
+  resolveGenerationClauses,
+  type OverreachFlag,
+} from "./clauseAlignment"
 // R304：主观分/材料型评分项的材料清单台账（要什么 / 我有没有 / 在哪）
 import { buildMaterialLedger, materialLedgerSummary } from "./materialLedger"
 import { applyMustWrite, judgeMustWrite } from "./bidMustWrite"
@@ -4684,10 +4694,16 @@ export function useBidWorkspace() {
   // 目录级数 / 目标页数 / 配图开关 / 偏离表维度 / 每小节字数：第五轮改造 1 已改为持久化派生值（见上方设置区）
 
   // ------------------------------ 招标要求条款与大纲覆盖（本地抽取 + 本地核验，零 AI 调用） ------------------------------
-  const outlineClauses = useMemo(
-    () => extractRequirementClauses(activeProject?.parse_report ?? null, { limit: 60, granularity: "l3" }),
-    [activeProject?.parse_report],
+  // P0-1（2026-11-20）：条款来源改为「编号树优先、解析报告兜底」。
+  // 旧实现只从解析报告分区按分号/句号拆碎（extractRequirementClauses），抽出的常是零碎错位句子，
+  // 与招标编号（2 / 2.1 / 2.1.1）对不上，模型据此写出的响应也对不上号。
+  // 现在与偏离表、覆盖自检同源（deviationClauseTree）：保留原编号与整条原文；
+  // 定位不到技术章节的存量项目退回解析报告分区，行为与现状一致。
+  const generationClauseSource = useMemo(
+    () => resolveGenerationClauses(activeProject?.tender_text, activeProject?.parse_report ?? null, { limit: 60 }),
+    [activeProject?.tender_text, activeProject?.parse_report],
   )
+  const outlineClauses = useMemo(() => generationClauseSource.clauses, [generationClauseSource])
   // AI 大纲输出的 coverage 映射（clause_id → 叶子节点标题），用于条款归章
   const [outlineCoverage, setOutlineCoverage] = useState<OutlineCoverageItem[]>([])
   // R-021 本次大纲自动修正留痕（残句归并 / 冗余兄弟章合并），供页面「原→新」对照
@@ -4734,6 +4750,32 @@ export function useBidWorkspace() {
   const clauseCoverageStat = useMemo(() => coverageSummary(clauseCoverage), [clauseCoverage])
   /** 通用约束条款块：每章注入一次，避免 4.x 这类条款全程无人响应 */
   const globalClausesForPrompt = useCallback(() => globalClauseBlock(clauseCoverage), [clauseCoverage])
+
+  /**
+   * P0-1：越界检测（纯本地零 AI，只出证据不自动改正文）。
+   *
+   * 判定口径：正文里出现「招标全文与已抽条款都没有的能力词 / 数值承诺」才算疑似越界。
+   * 与 clauseCoverage 的分工：覆盖问「条款有没有被响应」，越界问「响应里有没有多写」。
+   * 删除动作由 removeScopeOverreach 逐句执行（只删完全一致的那一句，可撤销由日常历史承担），
+   * 不做批量自动清洗——招标可能用别的措辞表达同一件事，批量清洗会误删正文。
+   */
+  const scopeOverreach = useMemo(
+    () =>
+      detectScopeOverreach({
+        tenderText: activeProject?.tender_text,
+        clauses: outlineClauses,
+        chapters: (activeProject?.bid_chapters ?? []).filter((c) => !isBizPart(c)),
+      }),
+    [activeProject?.tender_text, activeProject?.bid_chapters, outlineClauses],
+  )
+  const scopeOverreachStat = useMemo(() => overreachSummary(scopeOverreach), [scopeOverreach])
+  /** 按章取越界条目（正文页右栏/正文区顶部按当前章展示） */
+  const overreachForChapter = useCallback(
+    (nodeId: string | null | undefined): OverreachFlag[] =>
+      nodeId ? scopeOverreach.filter((f) => f.chapterId === nodeId) : [],
+    [scopeOverreach],
+  )
+  /** 删掉一处越界句（只删该句，正文其余部分不动）。定义在 activeChapterId / 编辑器状态之后，见下方。 */
 
   /**
    * R304：主观分/材料型评分项的「材料清单台账」。
@@ -5633,7 +5675,7 @@ export function useBidWorkspace() {
       return
     }
     if (!(cur.bid_chapters ?? []).length) {
-      toast.error("还没有章节清单。请先确认大纲后再写入。「确认大纲」仍会按当前大纲重建章节清单，已有正文会被清空。请不要用真实在编项目点确认作验收。")
+      toast.error("还没有章节清单。请先确认大纲（确认会自动建出清单，且不覆盖已有正文），再写入材料。")
       return
     }
     chaptersBackupRef.current = (cur.bid_chapters ?? []).map((c) => ({ ...c }))
@@ -5708,7 +5750,12 @@ export function useBidWorkspace() {
       toast.error("批量生成进行中，请先停止批量或等待其完成，再确认大纲")
       return
     }
-    if (!outlineDraft.length) {
+    // 2026-11-19：基准大纲取「草稿优先、库里大纲兜底」。
+    // 旧实现只读 outlineDraft，而 openProject 在「草稿已入库」时会把草稿清空 → 此时点确认
+    // 会报「大纲为空」或（若绕过判空）把全部已有章判成「大纲已无对应」。commitOutlineDraft /
+    // applyOutlineWithChapters 早就是这个兜底口径，确认出口漏了同一道闸。
+    const baseSource = outlineDraft.length ? outlineDraft : (activeProjectRef.current?.bid_outline ?? [])
+    if (!baseSource.length) {
       toast.error("大纲为空，请先生成或添加章节")
       return
     }
@@ -5717,7 +5764,7 @@ export function useBidWorkspace() {
     const numbered = numberScoringItems(activeProjectRef.current?.parse_report ?? null)
     // 主观评分项强制入纲（同上）：手动改过大纲、或大纲是旧数据时，确认出口再兜一道——
     // 补进去的章会一起落进 bid_outline，保证"大纲里看得见的"与"建成章节的"前后一致。
-    const subjectiveGuarded = ensureSubjectiveScoringChapters(outlineDraft, numbered)
+    const subjectiveGuarded = ensureSubjectiveScoringChapters(baseSource, numbered)
     if (subjectiveGuarded.added.length) {
       setOutlineDraft(subjectiveGuarded.nodes)
       toast.success(
@@ -5730,36 +5777,56 @@ export function useBidWorkspace() {
     const chapterTitles = baseDraft.map((n) => ({ title: n.title, sections: (n.children ?? []).map((c) => c.title) }))
     const filled = backfillResponseTags(baseDraft, chapterTitles, numbered)
     if (filled !== baseDraft) setOutlineDraft(filled)
-    // 第十三轮改造 4：商务章照常构建（gen_status 固定 pending，永不参与正文生成），part 随章持久化
-    // R297：建章先经 pickChaptersToBuild 摘掉条款碎片与空标题——全量重建 1:1 会把「交付地点」式
-    // 碎片固化成 pending 章进入批量生成候选（R295 只堵了同步出口，本处堵确认出口）。
-    // 碎片节点仍留在 bid_outline：删除大纲节点是破坏性操作，既有裁定不自动清理，UI 提示条指引人工删除。
+    // 2026-11-19 用户裁定：「确认大纲」只确认大纲，绝不删除/重建/清空已有章节清单。
+    //
+    // 旧实现在这里用 `content: ""` + `gen_status: "pending"` 整表重建 bid_chapters，并把
+    // response_map 一并置空——已写好的章节（含引用的方案底稿、本地架构图）点一次确认就被清掉。
+    // 现在改为 mergeOutlineIntoChapters 的保守合并：
+    //   · 已有章的标题、顺序、正文、gen_status、figures、section_stats、draftLocked 等全部原样保留；
+    //   · 大纲新增节点只在清单末尾追加空章（pending）；
+    //   · 大纲减少/改名的节点不删已有章，只如实报出，交人工处理；
+    //   · 碎片节点仍留在 bid_outline（不删大纲节点），只是不为它建章。
     const { build, fragmentTitles } = pickChaptersToBuild(filled)
-    if (!build.length) {
+    if (!build.length && !(activeProjectRef.current?.bid_chapters ?? []).length) {
       toast.error("过滤条款碎片与空标题后没有可建的章节，请在大纲中删除或改名相关节点后再确认")
       return
     }
-    const chapters: Chapter[] = build.map((n) => ({
-      node_id: n.id,
-      title: n.title,
-      sections: (n.children ?? []).map((c) => c.title),
-      content: "",
-      gen_status: "pending" as const,
-      ...(n.part ? { part: n.part } : {}),
-    }))
+    const merged = mergeOutlineIntoChapters(filled, activeProjectRef.current?.bid_chapters ?? [])
+    const chapters: Chapter[] = merged.chapters
+    // 已有激活章仍在清单里就保持选中；原来这里无条件跳到第一章，会把用户正在写的章切走
+    const keepActiveId = activeChapterId && chapters.some((c) => c.node_id === activeChapterId) ? activeChapterId : null
     const prevGates = activeProjectRef.current?.stage_gates?.gates ?? []
     const gates = prevGates.filter((g) => g.gate !== "outline")
     gates.push({ gate: "outline", confirmed_at: new Date().toISOString(), notes: "", forced: false })
-    updateProject({ bid_outline: filled, bid_chapters: chapters, response_map: null, stage_gates: { gates } })
-    writeStageSnapshot("outline", "大纲已确认并生成章节清单", { outline: outlineDraft })
-    setActiveChapterId(chapters[0]?.node_id ?? null)
+    // 不再清偏离表：response_map 是条款级响应映射，与大纲结构确认无关，
+    // 旧实现顺手把它置空，用户确认一次大纲就要重做一遍偏离表。
+    updateProject({ bid_outline: filled, bid_chapters: chapters, stage_gates: { gates } })
+    writeStageSnapshot("outline", "大纲已确认并合并章节清单", { outline: outlineDraft })
+    if (!keepActiveId) {
+      const firstId = chapters[0]?.node_id ?? null
+      setActiveChapterId(firstId)
+      // 与 selectChapter 同款：同时把该章正文装进编辑器状态，避免「章 id 变了、正文还是旧值」
+      const firstContent = chapters[0]?.content ?? ""
+      editingContentRef.current = firstContent
+      setEditingContentState(firstContent)
+    }
     setActiveStep(4)
-    setEditingContent("")
     const bizCount = chapters.filter((c) => isBizPart(c)).length
+    // 回执按「新增了几章 / 补了几章小节 / 有几章大纲已无但保留」分述，
+    // 不再宣称"重建"，也不再需要用户确认后再点一次「将完整材料写入空章节」才能保住已有正文。
+    const keptDone = chapters.filter((c) => (c.content ?? "").trim().length > 0).length
+    const syncParts: string[] = []
+    if (merged.addedTitles.length) syncParts.push(`新增 ${merged.addedTitles.length} 章待生成`)
+    if (merged.refreshedCount) syncParts.push(`${merged.refreshedCount} 章补入新小节`)
+    if (merged.removedTitles.length) {
+      syncParts.push(`另有 ${merged.removedTitles.length} 章大纲已无对应、已按「不删正文」保留（${merged.removedTitles.slice(0, 3).join("、")}${merged.removedTitles.length > 3 ? " 等" : ""}）`)
+    }
     toast.success(
       (bizCount
         ? `大纲已确认（含 ${bizCount} 个商务骨架章，线下填写），可开始逐章生成技术部分正文`
         : "大纲已确认，可开始逐章生成正文") +
+        (keptDone ? `；已有 ${keptDone} 章正文原样保留，未清空` : "") +
+        (syncParts.length ? `；${syncParts.join("；")}` : "") +
         // R297：回执如实报未建章的碎片，否则用户以为确认漏了章而反复确认/重新生成
         (fragmentTitles.length
           ? `；${fragmentTitles.length} 个大纲节点是招标条款原文（如「${fragmentTitles[0]}」），不是章节，未为其建章——请在大纲中手动删除或改名`
@@ -6092,6 +6159,34 @@ export function useBidWorkspace() {
   // 之后——useCallback 的 deps 在定义时求值，直接引用会踩块级 const 的 TDZ（R172 当年正是因此退化成
   // 「跳过 + 提示」）。用 ref 桥接：赋值在能力就绪后的 useEffect 里完成，调用发生在运行时。
   const resumePendingSectionsRef = useRef<((nodeId: string, idx: number, budget: number) => Promise<number>) | null>(null)
+
+  /**
+   * P0-1：删掉一处越界句（只删该句，正文其余部分不动）。
+   *
+   * 放在这里而不是 scopeOverreach 旁边：需要 activeChapterId 与编辑器状态，
+   * 两者都在本章节区域声明；放在前面会踩块级 const 的 TDZ（同 R191 的注释）。
+   * 不做批量自动清洗：招标可能用别的措辞表达同一件事，批量删会误伤正文。
+   */
+  const removeScopeOverreach = useCallback(
+    (flag: OverreachFlag) => {
+      if (blockIfArchived()) return
+      const cur = activeProjectRef.current
+      const ch = (cur?.bid_chapters ?? []).find((c) => c.node_id === flag.chapterId)
+      if (!ch) return
+      const next = removeOverreachSentence(ch.content ?? "", flag.sentence)
+      if (next === (ch.content ?? "")) {
+        toast.info("正文里已找不到这句（可能已手改过），未改动")
+        return
+      }
+      updateChapter(flag.chapterId, { content: next })
+      if (activeChapterId === flag.chapterId) {
+        editingContentRef.current = next
+        setEditingContentState(next)
+      }
+      toast.success("已删除这条疑似越界表述，可继续核对其他条目")
+    },
+    [activeChapterId, blockIfArchived, updateChapter],
+  )
 
   /**
    * 章节生成后的自动补足循环：content.length 不足预算 90% 时自动续写（复用续写 prompt + stripOverlap 合并），
@@ -7395,6 +7490,9 @@ const kbEmptyHintShown = new Set<string>()
         directedKnowledge: chapterOrchOpt?.knowledge?.length ? chapterOrchOpt.knowledge : undefined,
         // R47（B20）：商务模板写作要求（章级 baseOpts 一次取，小节级循环继承同一判断）
         templateRequirements: templateRequirementLines(templateProfileOf(cur.format_settings)),
+        // P0-1：逐条响应台账（带招标原编号 + 禁止扩大范围 + 缺依据写【待填】）。
+        // 只在编号条款非空时注入；空数组时 buildClauseLedgerBlock 返回空串，prompt 与现状一致。
+        clauseLedger: buildClauseLedgerBlock(chapterClauses, { scope: "chapter" }),
       }
       if (budget > SECTION_GEN_MIN_BUDGET && sections.length >= 2) {
         // 小节级串行生成
@@ -7493,6 +7591,12 @@ const kbEmptyHintShown = new Set<string>()
                       sectionIndex: j,
                       sectionCount: k,
                       sectionClauses,
+                      // P0-1：小节台账——只有「归本小节的编号条款」存在时才覆盖章级台账；
+                      // 本节没有专属条款时沿用 baseOpts 的章级台账（它本来就是「本章须逐条响应」的口径），
+                      // 而不是塞一个空串把编号约束整体抹掉。
+                      ...(sectionClauses.length
+                        ? { clauseLedger: buildClauseLedgerBlock(sectionClauses, { scope: "section" }) }
+                        : {}),
                       // R191：已写小节清单始终按「已完成小节」计（不含本小节自己），
                       // 否则同一小节的续块会被提示「该主题已写过」而跑题
                       writtenTitles: writtenSectionTitles(acc),
@@ -11097,6 +11201,13 @@ const kbEmptyHintShown = new Set<string>()
     addUncoveredScoringToOutline,
     // R303 技术条款覆盖自检（正文里的真实落点，缺口点名）
     clauseCoverageStat,
+    // P0-1 越界检查（正文里招标未要求的能力/数值承诺，逐句可删）
+    scopeOverreach,
+    scopeOverreachStat,
+    overreachForChapter,
+    removeScopeOverreach,
+    // P0-1 条款来源说明（编号树优先 / 解析报告兜底），界面据此显示「条款从哪来」
+    generationClauseSource,
     // R304 材料清单台账（要什么 / 我有没有 / 在哪）
     materialLedger,
     materialLedgerStat,

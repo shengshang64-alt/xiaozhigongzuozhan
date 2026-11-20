@@ -17,6 +17,8 @@ import {
   isClauseFragmentTitle,
   pickClauseFragmentNodes,
   pickChaptersToBuild,
+  mergeOutlineIntoChapters,
+  previewOutlineChanges,
 } from "./bidTypes"
 import { hasPendingSections } from "./chapterCompletion"
 import type { Chapter, OutlineNode } from "@/pages/SolutionStudio/solutionTypes"
@@ -292,41 +294,50 @@ describe("评分项补入章节的 description 标注格式（collectResponseAnn
   })
 })
 
-// ---------- R294 确认大纲的破坏性覆盖必须有二次确认（误点一次=清空全部正文） ----------
-
-describe("R294「确认大纲」清空既有正文的二次确认", () => {
+// ---------- R294 / 2026-11-19 复核：「确认大纲」不得清空既有正文 ----------
+//
+// R294 当时的裁定是「确认会清空正文，所以必须二次确认」。2026-11-19 用户改判：
+// 确认只确认大纲，不得删除/重建/清空已有章节清单（否则真实在编项目不敢点）。
+// 所以下面这组测试从「拦破坏性操作」改为「钉死非破坏性语义」。
+describe("确认大纲只确认大纲：不清空、不重建已有章节清单", () => {
   const compose = read("components/bid-workspace/ComposeStep.tsx")
 
-  it("按钮不得直接调confirmOutline（必须先过二次确认闸）", () => {
+  it("按钮不得直接调 confirmOutline（结构有变化时先给变更预览）", () => {
     expect(compose).not.toMatch(/onClick=\{p\.confirmOutline\}/)
   })
 
-  it("闸门口径：按 content 非空统计已成稿章节（无正文的新项目仍一键确认，零打扰）", () => {
-    expect(compose).toContain("confirmOutlineGuard")
-    expect(compose).toMatch(/\(c\.content \?\? ""\)\.trim\(\)\.length > 0/)
-    expect(compose).toContain("setConfirmOutlineGuard({")
+  it("预览口径：用 previewOutlineChanges 算出新增/补小节/大纲已无对应的章", () => {
+    expect(compose).toContain("previewOutlineChanges")
+    expect(compose).toContain("outlineChangePreview")
+    expect(compose).toContain("addedTitles")
+    expect(compose).toContain("refreshedCount")
+    expect(compose).toContain("removedTitles")
   })
 
-  it("弹窗必须如实报出将清空的章数与字数，并给出替代路径（补入/同步不删正文）", () => {
-    expect(compose).toContain("确认大纲会清空已生成正文")
-    expect(compose).toContain("confirmOutlineGuard?.chapters")
-    expect(compose).toContain("confirmOutlineGuard?.words")
-    expect(compose).toContain("一键补入 / 同步章节清单")
+  it("界面文案不再宣称会清空正文，且明说已有章原样保留", () => {
+    expect(compose).not.toContain("确认大纲会清空已生成正文")
+    expect(compose).not.toContain("清空并重建")
+    expect(compose).toContain("已有章节的标题、顺序、正文与配图一律原样保留")
+    expect(compose).toContain("大纲里减少的节点不会自动删章")
   })
 
-  it("确认路径：弹窗二次按钮才真正调 confirmOutline（取消路径不调）", () => {
-    // 两处显式调用：一处是无正文直通、一处是弹窗内「清空并重建」
+  it("预览确认后仍调 confirmOutline，取消路径不调", () => {
     const calls = compose.match(/p\.confirmOutline\(\)/g) ?? []
+    // 两处：无变化直通 + 预览弹窗内确认；取消按钮不调用
     expect(calls.length).toBe(2)
-    expect(compose).toContain("清空并重建")
-    expect(compose).toContain("取消（改用补入）")
+    expect(compose).toContain("按此确认（不删已有正文）")
   })
 
-  it("源码事实守卫：confirmOutline 仍是全量重建（本次只加确认闸，未偷改重建语义）", () => {
+  it("confirmOutline 已改为保守合并，不再用 content 清空整表重建", () => {
     const hook = hookSources()
-    // content: "" + gen_status: "pending" 的重建写法必须仍在（若被改成保留正文，本测试提醒复核口径变更）
-    expect(hook).toMatch(/content: ""/)
-    expect(hook).toMatch(/gen_status: "pending" as const/)
+    const start = hook.indexOf("const confirmOutline = useCallback")
+    const seg = hook.slice(start, hook.indexOf("}, [outlineDraft, setActiveStep, updateProject, writeStageSnapshot]", start))
+    expect(seg).toContain("mergeOutlineIntoChapters")
+    // 旧的整表重建写法必须消失（否则就是事故重演）
+    expect(seg).not.toContain('content: "",')
+    expect(seg).not.toContain('gen_status: "pending" as const')
+    // 不得顺手清偏离表
+    expect(seg).not.toContain("response_map: null")
   })
 })
 
@@ -522,18 +533,18 @@ describe("R297 pickChaptersToBuild（确认大纲出口的建章前置过滤）"
 describe("R297 confirmOutline 接线守卫（堵上确认出口的两个洞：碎片建章 + 批量生成竞态）", () => {
   const hook = hookSources()
   const start = hook.indexOf("const confirmOutline = useCallback")
-  const seg = hook.slice(start, hook.indexOf("}, [outlineDraft, updateProject, writeStageSnapshot]", start))
+  const seg = hook.slice(start, hook.indexOf("}, [outlineDraft, setActiveStep, updateProject, writeStageSnapshot]", start))
 
   it("建章必须走 pickChaptersToBuild，不得再 filled.map 1:1 全建（旧实现把碎片固化成章）", () => {
     expect(seg).toContain("pickChaptersToBuild(filled)")
     expect(seg).not.toContain("const chapters: Chapter[] = filled.map")
   })
 
-  it("过滤后无可建章必须拒写（不写入空章节清单）", () => {
-    expect(seg).toContain("if (!build.length)")
+  it("过滤后无任何可写章必须拒写（不写入空章节清单）", () => {
+    expect(seg).toContain("if (!build.length")
   })
 
-  it("批量生成中拒写：confirmOutline 是 bid_chapters 整数组覆盖，会踩掉在途单章 PATCH（与 applyOutlineWithChapters 同源裁定）", () => {
+  it("批量生成中拒写：确认会写 bid_chapters 整数组，会踩掉在途单章 PATCH（与 applyOutlineWithChapters 同源裁定）", () => {
     expect(seg).toContain("bulkGeneratingRef.current")
   })
 
@@ -542,9 +553,10 @@ describe("R297 confirmOutline 接线守卫（堵上确认出口的两个洞：�
     expect(seg).toContain("不是章节，未为其建章")
   })
 
-  it("确认的全量重建语义不变：content 清空 + gen_status 回 pending（R294 裁定口径未被顺手改）", () => {
-    expect(seg).toContain('content: "",')
-    expect(seg).toContain('gen_status: "pending" as const')
+  it("确认改为保守合并：已有章的正文与 gen_status 不再被清零（2026-11-19 改判）", () => {
+    expect(seg).toContain("mergeOutlineIntoChapters")
+    expect(seg).not.toContain('content: "",')
+    expect(seg).not.toContain('gen_status: "pending" as const')
   })
 
   it("bid_outline 仍写整棵树：碎片节点不删（破坏性清理交人工，既有裁定）", () => {
@@ -630,5 +642,134 @@ describe("R299 源码事实守卫：删除落库 + UI 逐条清理入口", () =>
   it("碎片清理文案必须说清「已生成正文不受影响」（用户最大的顾虑）", () => {
     expect(ui).toContain("已生成的正文不受影响")
     expect(ui).toContain("同名")
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2026-11-19 用户裁定：「确认大纲」只确认当前大纲，不得删除/重建/清空已有章节清单。
+//
+// 事故背景：旧 confirmOutline 用 content:"" + gen_status:"pending" 整表重建 bid_chapters，
+// 已写好的正文（含引用的方案底稿与本地架构图）点一次确认就被清掉，真实在编项目不敢点。
+// 下面用纯函数钉死新的保守合并语义。
+// ---------------------------------------------------------------------------
+
+describe("mergeOutlineIntoChapters · 确认大纲不清空已有章节", () => {
+  const outline: OutlineNode[] = [
+    { id: "a", title: "章A", children: [{ id: "a1", title: "节1", children: [] }, { id: "a2", title: "节2", children: [] }] },
+    { id: "b", title: "章B", children: [], part: "biz" },
+  ]
+
+  const doneChapter: Chapter = {
+    node_id: "a",
+    title: "章A",
+    sections: ["节1"],
+    content: "已写好的正文，含方案底稿与本地架构图引用",
+    gen_status: "done",
+    section_stats: [{ title: "节1", chars: 200 }],
+    figures: [{ type: "image", title: "总体架构图", url: "pb://x" }],
+    draftLocked: true,
+    draftFrom: "方案底稿.docx",
+    selfCheck: { scores: { coverage: 1, logic: 1, evidence: 1, feasibility: 1, writing: 1 }, total: 5, verdict: "direct", issues: [], checked_at: "2026-01-01" },
+  }
+
+  it("已有章的正文、状态、配图、底稿标记、自检结果全部原样保留", () => {
+    const r = mergeOutlineIntoChapters(outline, [doneChapter])
+    const a = r.chapters.find((c) => c.node_id === "a")!
+    expect(a.content).toBe(doneChapter.content)
+    expect(a.gen_status).toBe("done")
+    expect(a.section_stats).toEqual([{ title: "节1", chars: 200 }])
+    expect(a.figures).toEqual(doneChapter.figures)
+    expect(a.draftLocked).toBe(true)
+    expect(a.draftFrom).toBe("方案底稿.docx")
+    expect(a.selfCheck).toEqual(doneChapter.selfCheck)
+  })
+
+  it("已有章顺序被严格保留：新增章追加到末尾，不插到前面也不重排", () => {
+    const chapters: Chapter[] = [
+      { node_id: "z", title: "已有末章", sections: [], content: "正文Z", gen_status: "done" },
+      { node_id: "a", title: "章A", sections: ["节1"], content: "正文A", gen_status: "done" },
+    ]
+    const r = mergeOutlineIntoChapters(outline, chapters)
+    expect(r.chapters.slice(0, 2).map((c) => c.node_id)).toEqual(["z", "a"])
+    // 新增的章B 只能排在已有章之后
+    expect(r.chapters.at(-1)?.title).toBe("章B")
+    expect(r.addedTitles).toEqual(["章B"])
+  })
+
+  it("大纲新增节点只补 pending 空章，不动已有章", () => {
+    const r = mergeOutlineIntoChapters(outline, [doneChapter])
+    const b = r.chapters.find((c) => c.title === "章B")!
+    expect(b.content).toBe("")
+    expect(b.gen_status).toBe("pending")
+    expect(b.part).toBe("biz")
+    expect(r.chapters.find((c) => c.node_id === "a")?.content).toBe(doneChapter.content)
+  })
+
+  it("大纲减少节点时不删已有章，只在 removedTitles 如实报出", () => {
+    const onlyA: OutlineNode[] = [{ id: "a", title: "章A", children: [{ id: "a1", title: "节1", children: [] }] }]
+    const orphan: Chapter = { node_id: "gone", title: "大纲已无的章", sections: [], content: "长正文不能丢", gen_status: "done" }
+    const r = mergeOutlineIntoChapters(onlyA, [doneChapter, orphan])
+    expect(r.chapters.map((c) => c.node_id)).toEqual(["a", "gone"])
+    expect(r.chapters[1].content).toBe("长正文不能丢")
+    expect(r.removedTitles).toEqual(["大纲已无的章"])
+  })
+
+  it("大纲新增小节只追加到 sections 尾部，不重排既有小节（section_stats 按下标对齐）", () => {
+    const r = mergeOutlineIntoChapters(outline, [doneChapter])
+    const a = r.chapters.find((c) => c.node_id === "a")!
+    expect(a.sections).toEqual(["节1", "节2"])
+    expect(r.refreshedCount).toBe(1)
+    // 新增小节后接上既有断点续跑通道
+    expect(hasPendingSections(a)).toBe(true)
+  })
+
+  it("id 漂移但标题唯一时认作同一章，不新建重复章、也不清正文", () => {
+    const drifted: OutlineNode[] = [{ id: "new-a", title: "章A", children: [{ id: "a1", title: "节1", children: [] }] }]
+    const r = mergeOutlineIntoChapters(drifted, [doneChapter])
+    expect(r.chapters).toHaveLength(1)
+    expect(r.chapters[0].node_id).toBe("a")
+    expect(r.chapters[0].content).toBe(doneChapter.content)
+    expect(r.addedTitles).toEqual([])
+  })
+
+  it("条款碎片与空标题不建章（沿用 pickChaptersToBuild 判据，不另立口径）", () => {
+    const dirty: OutlineNode[] = [
+      { id: "a", title: "章A", children: [] },
+      { id: "f", title: "交付地点", children: [] },
+      { id: "e", title: "   ", children: [] },
+    ]
+    const r = mergeOutlineIntoChapters(dirty, [])
+    expect(r.chapters.map((c) => c.title)).toEqual(["章A"])
+    expect(r.fragmentTitles).toEqual(["交付地点"])
+  })
+
+  it("空清单照常建全部章（新项目首次确认不受影响）", () => {
+    const r = mergeOutlineIntoChapters(outline, [])
+    expect(r.chapters.map((c) => c.title)).toEqual(["章A", "章B"])
+    expect(r.addedTitles).toEqual(["章A", "章B"])
+  })
+
+  it("章节总数永不少于已有章数（极端脏大纲也不能把清单打空）", () => {
+    const allFragments: OutlineNode[] = [{ id: "f", title: "验收要求", children: [] }]
+    const r = mergeOutlineIntoChapters(allFragments, [doneChapter])
+    expect(r.chapters.length).toBeGreaterThanOrEqual(1)
+    expect(r.chapters[0].content).toBe(doneChapter.content)
+  })
+
+  it("幂等：连续合并两次，第二次不再新增、章节逐字段相等", () => {
+    const once = mergeOutlineIntoChapters(outline, [doneChapter])
+    const twice = mergeOutlineIntoChapters(outline, once.chapters)
+    expect(twice.addedTitles).toEqual([])
+    expect(twice.refreshedCount).toBe(0)
+    expect(twice.chapters).toEqual(once.chapters)
+  })
+
+  it("previewOutlineChanges 与实际合并同源：预览说新增什么，合并就只做什么", () => {
+    const chapters = [doneChapter]
+    const preview = previewOutlineChanges(outline, chapters)
+    const merged = mergeOutlineIntoChapters(outline, chapters)
+    expect(preview.addedTitles).toEqual(merged.addedTitles)
+    expect(preview.refreshedCount).toBe(merged.refreshedCount)
+    expect(preview.removedTitles).toEqual(merged.removedTitles)
   })
 })

@@ -317,12 +317,14 @@ export function buildBidSectionMessages(
     `【当前要编写的小节】${opts.sectionNo} ${opts.sectionName}`,
     writtenTitles.length ? `【已写小节标题清单（不得重复其主题）】\n${writtenTitles.join("\n")}` : "",
     opts.writtenTail ? `【已写小节内容结尾（仅供衔接，禁止重复或照抄）】\n${opts.writtenTail}` : "",
-    sectionClauses.length
+    // P0-1：本节编号台账优先（一条条款一段响应 + 禁止扩大范围）。
+    (opts.clauseLedger ?? "").trim(),
+    !(opts.clauseLedger ?? "").trim() && sectionClauses.length
       ? `【本小节须响应的招标要求条款（逐条成段响应）】\n${sectionClauses
           .map((c, i) => `${i + 1}. ${c.text}`)
           .join("\n")}`
       : "",
-    clauseList.length && !sectionClauses.length
+    !(opts.clauseLedger ?? "").trim() && clauseList.length && !sectionClauses.length
       ? `【本章须响应的招标要求条款清单（与本小节相关的在本小节落实）】\n${clauseList
           .map((c, i) => `${i + 1}. ${c.text}`)
           .join("\n")}`

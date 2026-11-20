@@ -83,6 +83,13 @@ export type BidChapterPromptOpts = {
    * 每章都注入一次，避免它们从头到尾无人响应。空串/缺省 = 现状不变。
    */
   globalClauses?: string
+  /**
+   * P0-1：逐条响应的条款台账块（clauseAlignment.buildClauseLedgerBlock 产出）。
+   *
+   * 与 `clauses` 的区别：`clauses` 只给条款正文；台账块额外带招标原编号、一条条款一段响应、
+   * 禁止扩大范围、缺依据写【待填】的硬要求。空串/缺省 = 不注入，prompt 与现状逐字一致。
+   */
+  clauseLedger?: string
 }
 
 export function buildBidChapterMessages(
@@ -395,7 +402,9 @@ export function buildBidChapterMessages(
       : "",
     `【当前要编写的章节】第${chapterNo}章 ${ch.title}`,
     sectionLines ? `本章小节：\n${sectionLines}` : "本章无预设小节，请按内容逻辑自行组织 2-4 个小节。",
-    clauseList.length
+    // P0-1：编号台账优先于旧清单（台账非空时不再重复注入同一批条款的自由文本）。
+    (opts.clauseLedger ?? "").trim(),
+    !(opts.clauseLedger ?? "").trim() && clauseList.length
       ? `【本章须响应的招标要求条款清单（逐条成段响应）】\n${clauseList
           .map((c, i) => `${i + 1}. ${c.text}`)
           .join("\n")}`
