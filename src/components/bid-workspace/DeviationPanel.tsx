@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, Plus, Table2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -13,6 +13,8 @@ import {
   type ResponseLevel,
 } from "@/pages/BidWorkspace/bidTypes"
 import { deviationVerbatimReport } from "@/pages/BidWorkspace/deviationVerbatim"
+// P0-1 收口：一行响应是否只对应它自己那条条款（一对一检查，纯本地零 AI）
+import { checkClauseOneToOne, oneToOneIssues, oneToOneSummary } from "@/pages/BidWorkspace/clauseOneToOne"
 import { PARAM_KIND_LABEL } from "@/pages/BidWorkspace/techParamCoverage"
 import {
   DEFAULT_DEVIATION_PREAMBLE,
@@ -127,6 +129,18 @@ export function DeviationPanel(p: DeviationPanelProps) {
   const exportBusyNow = p.exportBusy === "deviation"
   // R52：一一对应（招标条款↔响应材料）与原文响应核对结论，均取自生成时写入的结论 / 纯本地复核
   const alignment = p.deviationTable?.alignment ?? null
+  // P0-1：条款↔响应一对一检查。与「未对上（缺行/重复行）」互补——
+  // 那个查「条条款款有没有行」，这个查「这一行的内容是不是只答了它自己那条」。
+  //
+  // 条款池直接用表里每一行的条款原文：偏离表本身就是「一条条款一行」，
+  // 用它自己的行当候选池，判定的是「这行的响应是不是更像在答另一行那条」——
+  // 不需要再传一份条款数组，也不会因为页码/截断与其它来源不一致而误判。
+  const oneToOne = useMemo(() => {
+    const pool = rows.map((r) => ({ id: r.clause_id, text: r.clause_text, source: r.source, no: r.clause_no ?? "" }))
+    return checkClauseOneToOne(rows, pool)
+  }, [rows])
+  const [oneToOneOpen, setOneToOneOpen] = useState(false)
+  const oneToOneProblem = oneToOne.foreign + oneToOne.weak
   const verbatim = deviationVerbatimReport(rows)
   return (
     <section className="mt-6 rounded-lg border border-border bg-card shadow-md">
@@ -294,19 +308,39 @@ export function DeviationPanel(p: DeviationPanelProps) {
         ) : (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+              {/* 存量数据容错：alignment 可能是旧结构（只有计数、没有 missing/duplicated 数组）。
+                  直接读 alignment.missing.length 会让整块偏离表面板白屏（实测复现），
+                  这里一律回退空数组，缺失就如实说「未记录」。 */}
               {alignment && (
                 <span
                   className={`rounded-full px-2 py-0.5 font-medium ${
-                    alignment.missing.length || alignment.duplicated.length
+                    (alignment.missing?.length ?? 0) || (alignment.duplicated?.length ?? 0)
                       ? "bg-destructive/10 text-destructive"
                       : "bg-primary/10 text-primary"
                   }`}
                 >
-                  招标要求 {alignment.clause_count} 条 ↔ 响应 {alignment.row_count} 行
-                  {alignment.missing.length || alignment.duplicated.length
-                    ? ` · 未对上：缺 ${alignment.missing.length} 行 / 重复 ${alignment.duplicated.length} 行`
+                  招标要求 {alignment.clause_count ?? "-"} 条 ↔ 响应 {alignment.row_count ?? rows.length} 行
+                  {(alignment.missing?.length ?? 0) || (alignment.duplicated?.length ?? 0)
+                    ? ` · 未对上：缺 ${alignment.missing?.length ?? 0} 行 / 重复 ${alignment.duplicated?.length ?? 0} 行`
                     : " · 一一对应"}
                 </span>
+              )}
+              {oneToOne.rows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOneToOneOpen((v) => !v)}
+                  title={oneToOneSummary(oneToOne)}
+                  aria-expanded={oneToOneOpen}
+                  className={`rounded-full px-2 py-0.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    oneToOneProblem
+                      ? "bg-warning/10 text-warning hover:bg-warning/20"
+                      : "bg-primary/10 text-primary hover:bg-primary/20"
+                  }`}
+                >
+                  一对一 {oneToOne.aligned}/{oneToOne.rows.length}
+                  {oneToOne.foreign ? ` · 疑似混入 ${oneToOne.foreign}` : ""}
+                  {oneToOne.weak ? ` · 关系偏弱 ${oneToOne.weak}` : ""}
+                </button>
               )}
               {!isVerbatimTable && (
                 <span
@@ -321,6 +355,33 @@ export function DeviationPanel(p: DeviationPanelProps) {
                 </span>
               )}
             </div>
+            {/* P0-1：一对一问题清单（只列有问题的行，展开才看；不挡表格） */}
+            {oneToOneOpen && oneToOneProblem > 0 && (
+              <div className="mb-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2">
+                <p className="text-xs font-medium text-foreground">{oneToOneSummary(oneToOne)}</p>
+                <ul className="mt-1.5 space-y-1">
+                  {oneToOneIssues(oneToOne).slice(0, 8).map((row) => (
+                    <li key={row.clauseId} className="text-[11px] leading-relaxed text-muted-foreground">
+                      <span className="font-mono text-foreground">{row.no || row.clauseId}</span>
+                      {row.state === "foreign" ? (
+                        <>
+                          ：响应更像在答 <span className="font-mono text-warning">{row.foreignNo}</span>
+                          （本条相关度 {row.ownScore}，那条 {row.foreignScore}）——请拆开或按本条重写
+                        </>
+                      ) : (
+                        <>：响应与本条款关系偏弱（相关度 {row.ownScore}），请补充实质响应</>
+                      )}
+                    </li>
+                  ))}
+                  {oneToOneProblem > 8 && (
+                    <li className="text-[11px] text-muted-foreground">另有 {oneToOneProblem - 8} 行，先在表格里逐条核对。</li>
+                  )}
+                </ul>
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                  只做提示不阻断：条款之间本来常有引用关系，误报请以招标原文为准。不会自动拆分或改写响应。
+                </p>
+              </div>
+            )}
             {!isVerbatimTable && verbatim.not_verbatim > 0 && (
               <p className="mb-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs leading-relaxed text-foreground">
                 <span className="font-medium text-warning">非原文响应 {verbatim.not_verbatim} 条</span>

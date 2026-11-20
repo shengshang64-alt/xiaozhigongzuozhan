@@ -410,3 +410,46 @@ describe("技术偏离表：三种生成方式与前导语", () => {
     expect(updateDeviationRow).toHaveBeenCalledWith("c1", { response_level: "partial" })
   })
 })
+
+describe("P0-1 收口：条款↔响应一对一", () => {
+  it("响应只答自己那条 → 徽标显示全部对上，不出现问题清单", () => {
+    panel([
+      rowOf({
+        clause_id: "c1",
+        clause_no: "2.1.1",
+        clause_text: "系统应支持门诊挂号、收费、退费全流程，挂号与收费数据须实时同步。",
+        response_summary: "我公司系统支持门诊挂号、收费、退费全流程，挂号与收费数据实时同步。",
+      }),
+    ])
+    expect(screen.getByRole("button", { name: /一对一 1\/1/ })).toBeInTheDocument()
+    expect(screen.queryByText(/响应更像在答/)).not.toBeInTheDocument()
+  })
+
+  it("响应写成了别的条款 → 徽标报「疑似混入」，展开后指出更像哪条", () => {
+    panel([
+      rowOf({
+        clause_id: "c1",
+        clause_no: "2.1.1",
+        clause_text: "系统应支持门诊挂号、收费、退费全流程，挂号与收费数据须实时同步。",
+        response_summary: "我公司系统支持住院入出转管理，床位状态实时更新，入出转流程与床位状态保持一致。",
+      }),
+      rowOf({
+        clause_id: "c2",
+        clause_no: "2.1.2",
+        clause_text: "系统应支持住院入出转管理，床位状态应实时更新。",
+        response_summary: "支持住院入出转管理，床位状态实时更新。",
+      }),
+    ])
+    const badge = screen.getByRole("button", { name: /疑似混入 1/ })
+    fireEvent.click(badge)
+    expect(screen.getByText(/响应更像在答/)).toBeInTheDocument()
+    expect(screen.getByText("2.1.2", { selector: "span.font-mono" })).toBeInTheDocument()
+    // 只提示不阻断：明确写出不会自动改写
+    expect(screen.getByText(/不会自动拆分或改写响应/)).toBeInTheDocument()
+  })
+
+  it("没有响应内容时不出徽标（无内容不判断，避免空表刷红）", () => {
+    panel([rowOf({ clause_id: "c1", clause_no: "2.1.1", response_summary: "" })])
+    expect(screen.queryByRole("button", { name: /一对一/ })).not.toBeInTheDocument()
+  })
+})
