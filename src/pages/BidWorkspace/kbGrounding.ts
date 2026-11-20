@@ -47,6 +47,13 @@ export type ChapterKbGrounding = {
   sources: { title: string; headingPath?: string; snippet: string; clauseNos: string[] }[]
   /** 本次要响应但知识库没覆盖的条款编号（无编号时用「第N条」） */
   uncoveredClauseNos: string[]
+  /**
+   * 本次**被来源覆盖到**的条款编号。
+   *
+   * 为什么要落库：原来只存「未覆盖」，界面只能显示「命中 2 条来源、覆盖 1/2 条」这种计数，
+   * 用户无法知道「命中的到底是哪一条条款」。落库后可以和条款树/偏离表按编号对照。
+   */
+  coveredClauseNos: string[]
   /** 一句话结论（界面直接展示） */
   note: string
 }
@@ -237,6 +244,7 @@ export function chapterKbGrounding(ledger: KbGroundingLedger | null | undefined)
       clauseNos: s.clauseNos,
     })),
     uncoveredClauseNos: ledger.uncoveredClauseNos,
+    coveredClauseNos: ledger.coveredClauseNos,
     note: ledger.note,
   }
 }

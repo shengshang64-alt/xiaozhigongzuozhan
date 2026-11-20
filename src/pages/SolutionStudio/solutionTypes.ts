@@ -138,6 +138,8 @@ export type Chapter = {
     status: "hit" | "none" | "empty-library" | "error" | "skipped"
     sources: { title: string; headingPath?: string; snippet: string; clauseNos: string[] }[]
     uncoveredClauseNos: string[]
+    /** 被来源覆盖到的条款编号（与 uncoveredClauseNos 互补；存量数据可缺） */
+    coveredClauseNos?: string[]
     note: string
   }
   /** R-301（2026-10-15）：标书 AI 丢字/孤字本地检测的提示文案（成稿后由 bidTextSanity.detectLostChars 写入；人工修订后随 updateChapter 清空；UI 显示红字徽标） */

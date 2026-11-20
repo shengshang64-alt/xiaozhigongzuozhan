@@ -47,6 +47,7 @@ export function KbGroundingCard({
   const tone = TONE[state]
   const sources = g?.sources ?? []
   const uncovered = g?.uncoveredClauseNos ?? []
+  const covered = g?.coveredClauseNos ?? []
   // 需要重试的状态：检索失败（可复现的瞬时故障）、未覆盖（可能补素材后命中）、未检索（开关打开后可补）
   const needsRetry = state === "error" || state === "none" || state === "skipped" || state === "empty-library"
 
@@ -126,8 +127,15 @@ export function KbGroundingCard({
                   本章没有可引用的知识库来源。缺依据的段落应标【待填】或「需人工补写」，不要用通用套话填满。
                 </p>
               )}
+              {/* 覆盖到的条款编号：原来只显示「覆盖 1/2 条」这种计数，用户无法知道是哪一条。
+                  这里与条款树/偏离表用同一套编号，可逐条对照。 */}
+              {covered.length ? (
+                <p className="mt-1.5 text-[11px] leading-relaxed text-primary">
+                  知识库已覆盖条款：{covered.join("、")}
+                </p>
+              ) : null}
               {uncovered.length ? (
-                <p className="mt-1.5 text-[11px] leading-relaxed text-warning">
+                <p className={`text-[11px] leading-relaxed text-warning ${covered.length ? "mt-0.5" : "mt-1.5"}`}>
                   知识库未覆盖的条款：{uncovered.join("、")}。这些条款的响应需人工补写或标【待填】。
                 </p>
               ) : null}

@@ -199,3 +199,52 @@ describe("P0-3 收口：检索失败可只重试（不改正文）", () => {
     expect(screen.queryByRole("button", { name: "重新检索本章" })).not.toBeInTheDocument()
   })
 })
+
+describe("P0-3 收口：覆盖了哪几条条款要看得出来", () => {
+  it("命中时列出「已覆盖条款」编号，与条款树同一套编号", () => {
+    const ledger = buildKbGroundingLedger({
+      query: "门诊挂号 等保",
+      librarySize: 30,
+      docHits: [
+        { title: "合成-门诊挂号说明", snippet: "门诊挂号、收费、退费全流程，挂号与收费数据实时同步。" },
+        { title: "合成-等保要点", snippet: "按等级保护 2.0 第三级要求设计，接口符合医院信息互联互通标准。" },
+      ],
+      clauses: resolveAlignedClauseSet(SYNTH_TENDER).clauses,
+    })
+    const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+    render(<KbGroundingCard chapter={ch} />)
+    fireEvent.click(screen.getByRole("button", { name: /知识库已命中/ }))
+    // 2.1.1 与 2.2.1 被来源覆盖，应出现在「已覆盖条款」行
+    const covered = screen.getByText(/知识库已覆盖条款/).textContent ?? ""
+    expect(covered).toContain("2.1.1")
+    expect(covered).toContain("2.2.1")
+  })
+
+  it("覆盖清单落库后仍可读（coveredClauseNos 持久化）", () => {
+    const ledger = buildKbGroundingLedger({
+      query: "门诊",
+      librarySize: 10,
+      docHits: [{ title: "合成-甲", snippet: "门诊挂号、收费、退费全流程，挂号与收费数据实时同步。" }],
+      clauses: resolveAlignedClauseSet(SYNTH_TENDER).clauses,
+    })
+    const compact = chapterKbGrounding(ledger)!
+    expect(compact.coveredClauseNos).toBeDefined()
+    expect(compact.coveredClauseNos).toContain("2.1.1")
+    expect(compact.uncoveredClauseNos).not.toContain("2.1.1")
+  })
+
+  it("存量台账没有 coveredClauseNos 时不显示该行（不推断）", () => {
+    const legacy = {
+      status: "hit" as const,
+      sources: [{ title: "合成-旧", snippet: "内容", clauseNos: [] }],
+      uncoveredClauseNos: ["2.1.1"],
+      note: "知识库已命中 1 条来源",
+    }
+    const ch: Chapter = { ...CHAPTER, kb_grounding: legacy }
+    render(<KbGroundingCard chapter={ch} />)
+    fireEvent.click(screen.getByRole("button", { name: /知识库已命中/ }))
+    expect(screen.queryByText(/知识库已覆盖条款/)).not.toBeInTheDocument()
+    // 未覆盖仍要显示（这条本来就有）
+    expect(screen.getByText(/知识库未覆盖的条款/)).toBeInTheDocument()
+  })
+})
