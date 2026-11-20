@@ -234,6 +234,8 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               onMappingChange={p.setLayoutMapping}
               // 2026-10-30 全册视觉计划 + 渲染质检
               visualPlan={p.deckVisualPlan}
+              reshapeSuggestions={p.reshapeSuggestions}
+              onApplyReshapeSuggestions={() => void p.applyReshapeSuggestions()}
               renderReport={p.renderReport}
               renderChecking={p.renderChecking}
               renderCapability={p.renderCapability}

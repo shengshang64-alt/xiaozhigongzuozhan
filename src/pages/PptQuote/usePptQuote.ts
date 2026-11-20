@@ -26,7 +26,7 @@ import {
 import { matchMaterials } from "@/pages/MaterialLibrary/materialCore"
 import type { MaterialItem } from "@/pages/MaterialLibrary/materialTypes"
 import { gateExport, lintSummaryText, type DeckLintIssue } from "./deckLint"
-import { reshapeTextHeavySlides, suggestReshape } from "./deckReshape"
+import { reshapeTextHeavySlides, suggestReshape, type ReshapeSuggestion } from "./deckReshape"
 import { probeRenderCapability, renderCheckDeck } from "./deckRenderClient"
 import { buildDeckVisualPlan } from "./deckVisualPlan"
 // 2026-11-04：AI 插画页真正调用 sidecar 生图（此前 generateAiImage 无任何调用方）
@@ -638,17 +638,43 @@ export function usePptQuote() {
     setEditorTab("edit")
   }, [applyDeckState, flushDeckPersist])
 
+  // -------------------------------------------------------------------------
+  // P0-2 收口：整册「形态优化建议」的读取与一键应用。
+  //
+  // 为什么必须补：生成落库前已有 autoReshapeSlides 自动整形，整形后仍无视觉形态的
+  // 残余页会由 suggestReshape 出可选建议并写入 localStorage
+  // `pp_reshape_suggestions_<deckId>`——但此前全仓没有任何读取/应用入口，
+  // 建议永远落不了地（与 2026-10-30 那次「建议写进去没人读」是同一类断链）。
+  //
+  // 口径：建议只在「检查」页签展示，用户点「应用」才写入——不自动改页面；
+  // patch 由 suggestReshape 生成（只换形态，数字/名词取自原文），应用时不重调模型；
+  // 应用成功即清掉该册的建议键；打开 deck / 生成落库两个事件点同步读取。
+  // -------------------------------------------------------------------------
+  const [reshapeSuggestions, setReshapeSuggestions] = useState<ReshapeSuggestion[]>([])
+  /** 读取某册已存的整形建议（不在这里 setState——由打开/生成两个事件点显式触发，避免 effect 里同步 setState） */
+  const readReshapeSuggestions = useCallback((deckId: string): void => {
+    try {
+      const raw = window.localStorage.getItem(`pp_reshape_suggestions_${deckId}`)
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      setReshapeSuggestions(Array.isArray(parsed) ? (parsed as ReshapeSuggestion[]) : [])
+    } catch {
+      setReshapeSuggestions([])
+    }
+  }, [])
   const openDeck = useCallback(
     (rec: DeckRecord) => {
       flushDeckPersist()
-      applyDeckState(sanitizeDeck(rec))
+      const clean = sanitizeDeck(rec)
+      applyDeckState(clean)
       setCurrentSlideIndex(0)
       setEditorTab("edit")
       setDeckMode("editor")
+      // P0-2 收口：切册时读取该册已存的整形建议（此前全仓无人读取，建议永远落不了地）
+      readReshapeSuggestions(clean.id)
       // B4：切换 PPT 时清除上一份的保存失败横幅态
       setDeckPersistFailed(false)
     },
-    [applyDeckState, flushDeckPersist],
+    [applyDeckState, flushDeckPersist, readReshapeSuggestions],
   )
 
   const deleteDeck = useCallback(
@@ -917,6 +943,7 @@ ${block}` }
       if (reshapeSuggestions.length) {
         try {
           window.localStorage.setItem(`pp_reshape_suggestions_${rec.id}`, JSON.stringify(reshapeSuggestions))
+          setReshapeSuggestions(reshapeSuggestions)
         } catch {
           /* 隐私模式/超配额时静默降级：建议不展示也不影响主流程 */
         }
@@ -1074,6 +1101,7 @@ ${block}` }
       if (reshapeSuggestions.length) {
         try {
           window.localStorage.setItem(`pp_reshape_suggestions_${rec.id}`, JSON.stringify(reshapeSuggestions))
+          setReshapeSuggestions(reshapeSuggestions)
         } catch {
           /* 隐私模式/超配额：建议不展示也不影响主流程 */
         }
@@ -1485,6 +1513,30 @@ ${block}` }
   // 2026-10-30：导出被门禁拦下时的严重问题清单（界面据此展示"页码+问题+去修复"）
   const [exportBlocking, setExportBlocking] = useState<DeckLintIssue[]>([])
   // 2026-10-30 渲染质检：真实把 pptx 渲染成图再检查（结构层 lint 看不见版面问题）
+  const applyReshapeSuggestions = useCallback(() => {
+    const rec = activeDeckRef.current
+    if (!rec || !reshapeSuggestions.length) return
+    const slides = [...(rec.slides ?? [])]
+    let applied = 0
+    for (const sug of reshapeSuggestions) {
+      const idx = sug.slideIndex
+      if (!Number.isInteger(idx) || idx < 0 || idx >= slides.length) continue
+      slides[idx] = { ...slides[idx], ...(sug.patch ?? {}) }
+      applied += 1
+    }
+    if (!applied) {
+      toast.info("建议已过期（页面顺序变了），没有可应用的项")
+      try { window.localStorage.removeItem(`pp_reshape_suggestions_${rec.id}`) } catch { /* 忽略 */ }
+      setReshapeSuggestions([])
+      return
+    }
+    const next = { ...rec, slides }
+    applyDeckState(next)
+    void persistDeck(next, true)
+    try { window.localStorage.removeItem(`pp_reshape_suggestions_${rec.id}`) } catch { /* 忽略 */ }
+    setReshapeSuggestions([])
+    toast.success(`已按建议优化 ${applied} 页形态（架构/流程/对照），可在「页面预览」逐页核对`)
+  }, [reshapeSuggestions, applyDeckState, persistDeck])
   const [renderReport, setRenderReport] = useState<{ report: RenderReport; thumbs: { page: number; dataUrl: string; inkRatio: number }[] } | null>(null)
   const [renderChecking, setRenderChecking] = useState(false)
   const [renderCapability, setRenderCapability] = useState<{ ok: boolean; hint: string } | null>(null)
@@ -3430,6 +3482,8 @@ ${block}` }
     deckVisualPlan,
     // 2026-10-30 渲染质检（真实把 pptx 渲染成图检查）
     renderReport,
+    reshapeSuggestions,
+    applyReshapeSuggestions,
     renderChecking,
     renderCapability,
     checkRenderQuality,

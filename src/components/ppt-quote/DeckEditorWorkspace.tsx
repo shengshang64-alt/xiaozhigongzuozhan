@@ -15,6 +15,8 @@ import { DeckRenderCheckPanel } from "./DeckRenderCheckPanel"
 import { DeckVisualPlanPanel } from "./DeckVisualPlanPanel"
 // P0-2：结构自检面板（架构/流程页配额、纯文字比例、缺图示页 + 确定性修复建议）
 import { DeckStructurePanel } from "./DeckStructurePanel"
+// P0-2 收口：整册「形态优化建议」的展示与一键应用（此前建议写进 localStorage 无人读取）
+import type { ReshapeSuggestion } from "@/pages/PptQuote/deckReshape"
 import type { DeckVisualPlan } from "@/pages/PptQuote/deckVisualPlan"
 import type { RenderReport } from "@/pages/PptQuote/deckRenderCheck"
 import { BookOpen, LayoutTemplate, Image as ImageIcon } from "lucide-react"
@@ -51,6 +53,9 @@ type DeckEditorWorkspaceProps = {
   onUploadDeckTemplate: (file: File) => void
   /** 2026-10-30 补齐：全册视觉计划 */
   visualPlan?: DeckVisualPlan | null
+  /** P0-2 收口：生成后「整形后仍无视觉形态」的残余页的可选建议（空数组=没有建议） */
+  reshapeSuggestions?: ReshapeSuggestion[]
+  onApplyReshapeSuggestions?: () => void
   /** 2026-10-30 补齐：渲染质检（真实把 pptx 渲染成图检查） */
   renderReport?: { report: RenderReport; thumbs: { page: number; dataUrl: string; inkRatio: number }[] } | null
   renderChecking?: boolean
@@ -125,6 +130,8 @@ export function DeckEditorWorkspace({
   layoutMapping,
   onMappingChange,
   visualPlan = null,
+  reshapeSuggestions = [],
+  onApplyReshapeSuggestions,
   renderReport = null,
   renderChecking = false,
   renderCapability = null,
@@ -440,6 +447,45 @@ export function DeckEditorWorkspace({
             />
           </section>
 
+          {/* P0-2 收口：形态优化建议——此前写进 localStorage 后全仓无人读取，建议永远落不了地。
+              用户点「应用」才写入页面（patch 只换形态、数字取自原文，不重调模型）。 */}
+          {reshapeSuggestions.length ? (
+            <section className="rounded-lg border border-primary/40 bg-primary/5 p-4 shadow-sm lg:col-span-2" data-reshape-suggestions>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">形态优化建议</h3>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  {reshapeSuggestions.length} 页可优化
+                </span>
+                <button
+                  type="button"
+                  onClick={onApplyReshapeSuggestions}
+                  className="ml-auto rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  一键应用
+                </button>
+              </div>
+              <p className="mb-2 text-[11px] leading-relaxed text-muted-foreground">
+                这些页生成后仍是纯文字，可确定性转成下方建议的页型（只换形态、数字与名词取自原文，不重调模型、不编内容）；点「应用」才写入。
+              </p>
+              <ul className="space-y-1">
+                {reshapeSuggestions.slice(0, 8).map((s) => (
+                  <li key={`${s.slideIndex}-${s.suggestedKind}`} className="flex items-start gap-1.5 text-[11.5px] leading-relaxed">
+                    <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                      第 {s.slideIndex + 1} 页
+                    </span>
+                    <span className="min-w-0 flex-1 text-muted-foreground">
+                      <span className="font-medium text-foreground">{s.title}</span> → 建议改为
+                      <span className="font-medium text-primary"> {s.suggestedKind}</span>
+                      {s.reason ? `（${s.reason}）` : ""}
+                    </span>
+                  </li>
+                ))}
+                {reshapeSuggestions.length > 8 && (
+                  <li className="text-[11px] text-muted-foreground">另有 {reshapeSuggestions.length - 8} 页，应用后可在页面预览逐页核对。</li>
+                )}
+              </ul>
+            </section>
+          ) : null}
           {/* P0-2：结构自检——有没有架构页/流程页、纯文字比例、缺图示页，逐条给确定性修复建议 */}
           <section className="rounded-lg border border-border bg-card p-4 shadow-sm lg:col-span-2">
             <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
