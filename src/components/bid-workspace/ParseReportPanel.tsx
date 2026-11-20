@@ -254,6 +254,16 @@ export function ParseReportPanel({
           <p className="mt-3 text-sm font-medium text-foreground">还没有解析报告</p>
           <p className="mt-1 text-xs text-muted-foreground">请先在「招标文件」导入内容，配置解析范围后运行解析</p>
         </div>
+        {/* P0-1：编号条款树只吃招标原文、零 AI——解析前/解析降级时也能先看条款结构，
+            不必等解析跑完。没有原文时不渲染（不做空面板）。 */}
+        {tenderText?.trim() ? (
+          <div className="mt-4">
+            <ParseClauseTreePane tenderText={tenderText} set={alignedClauses} />
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              上方条款树直接从招标原文抽取（零 AI、不花额度），解析前后都可用；正式解析后这里的其余分组才会有逐项确认与核对。
+            </p>
+          </div>
+        ) : null}
       </div>
     )
   }
