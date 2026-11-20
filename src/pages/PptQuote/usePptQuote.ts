@@ -814,10 +814,26 @@ export function usePptQuote() {
       }
 
       if (pageCount <= SINGLE_CALL_MAX_PAGES) {
+        // 2026-11-21 修：单发路径（≤10 页，最常见）此前**完全丢掉按页知识原子**——
+        // fetchMaterialParts 已经把 atoms 取回来了，但只有逐页路径用 withPageAtoms 消费，
+        // 单发路径只把 base 塞进 ctx.materialText，于是这一档 PPT 从来不带知识库依据，
+        // 页面上也没有来源标记（用户看到的就是"像通用作文"）。
+        const singleCallAtoms = [...pageAtoms.values()].flat()
+        const singleCtx = singleCallAtoms.length
+          ? (() => {
+              const block = atomsToMaterialBlock(singleCallAtoms)
+              return block
+                ? { ...ctx, materialText: `${baseMaterial}
+
+【本册可用知识原子（我方真实能力，优先引用）】
+${block}` }
+                : ctx
+            })()
+          : ctx
         const singleGot = await withGenerationRetry(
           async (attempt) => {
             setDeckProgress(attempt === 0 ? `正在生成 ${pageCount} 页内容…` : "生成未完成，正在自动重试…")
-            const text = await llmGenerate(buildDeckSingleMessages(ctx, pageCount), MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current)
+            const text = await llmGenerate(buildDeckSingleMessages(singleCtx, pageCount), MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current)
             // R149：单发路径按目标页数收敛，防模型自行加页（保留开场/致谢、裁中间正文）
             return normalizeSlides(parseJsonLoose(text), null, pageCount)
           },
@@ -852,6 +868,21 @@ export function usePptQuote() {
             toast.warning(
               `AI 本次只生成了 ${verdict.got} 页（目标 ${pageCount} 页），已补齐 ${verdict.missing} 页占位页，可在编辑器逐页「AI 补全」`,
             )
+          }
+          // ② 按页标题回填来源：单发一次生成全册，模型不会逐页报 refs，
+          // 这里用同一份按页原子映射按标题补上（与逐页路径同源），让来源仍可追溯。
+          // 没有对应原子的页不加、不编来源。
+          if (pageAtoms.size) {
+            slides = slides.map((sl) => {
+              const refs = atomSourceRefsForPage(pageAtoms, sl.title)
+              if (!refs.length) return sl
+              const existing = sl.sourceRefs ?? []
+              const merged = [
+                ...existing,
+                ...refs.filter((a) => !existing.some((r) => r.chunkId === a.chunkId || r.materialName === a.materialName)),
+              ].slice(0, 4)
+              return merged.length ? { ...sl, sourceRefs: merged } : sl
+            })
           }
         }
       } else {
