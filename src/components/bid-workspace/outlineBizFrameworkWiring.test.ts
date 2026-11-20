@@ -1,12 +1,10 @@
 // 大纲编制页：生成范围、商务骨架与导入入口的接线守卫（合成夹具，不含项目信息）
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { sourceText } from "@/testing/hookSources"
+import { HOOK_PATH, sourceText } from "@/testing/hookSources"
 
-const COMPOSE = readFileSync(fileURLToPath(new URL("./ComposeStep.tsx", import.meta.url)), "utf-8")
-const PANEL = readFileSync(fileURLToPath(new URL("./BizFrameworkPanel.tsx", import.meta.url)), "utf-8")
-const HOOK = sourceText("src/pages/BidWorkspace/useBidWorkspace.ts")
+const COMPOSE = sourceText("src/components/bid-workspace/ComposeStep.tsx")
+const PANEL = sourceText("src/components/bid-workspace/BizFrameworkPanel.tsx")
+const HOOK = sourceText(HOOK_PATH)
 const SKELETON = sourceText("src/pages/BidWorkspace/bidBizSkeleton.ts")
 
 describe("生成范围接线", () => {

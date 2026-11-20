@@ -2,10 +2,10 @@
 //
 // 断在源码上（hookSources 单一入口）的原因：本仓反复出现「纯函数写好了、调用链没接」，
 // 这类缺失运行时测试抓不到（生成要走真实模型），但源码里缺一行就永久失效。
-import { sourceText } from "@/testing/hookSources"
+import { HOOK_PATH, sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
 
-const HOOK = sourceText("src/pages/BidWorkspace/useBidWorkspace.ts")
+const HOOK = sourceText(HOOK_PATH)
 const CHAPTER_PROMPT = sourceText("src/pages/BidWorkspace/prompts/bidChapter.ts")
 const SECTION_PROMPT = sourceText("src/pages/BidWorkspace/prompts/bidSection.ts")
 const COMPOSE = sourceText("src/components/bid-workspace/ComposeStep.tsx")

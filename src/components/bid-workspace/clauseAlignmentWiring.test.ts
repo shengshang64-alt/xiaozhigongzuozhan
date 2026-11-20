@@ -8,12 +8,12 @@
 //   · 页面必须显式把 5 个新字段传给 ComposeStep（两屏各一处：③ 大纲屏 / ④ 正文屏）；
 //   · ComposeStep 必须把越界条渲染出来，并接上删除回调；
 //   · 提示词构造器必须把 clauseLedger 注入章/节两条生成路径（否则生成仍不受编号约束）。
-import { sourceText } from "@/testing/hookSources"
+import { HOOK_PATH, sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
 
 const PAGE = sourceText("src/pages/BidWorkspace/BidWorkspacePage.tsx")
 const COMPOSE = sourceText("src/components/bid-workspace/ComposeStep.tsx")
-const HOOK = sourceText("src/pages/BidWorkspace/useBidWorkspace.ts")
+const HOOK = sourceText(HOOK_PATH)
 const CHAPTER_PROMPT = sourceText("src/pages/BidWorkspace/prompts/bidChapter.ts")
 const SECTION_PROMPT = sourceText("src/pages/BidWorkspace/prompts/bidSection.ts")
 const OVERREACH_BAR = sourceText("src/components/bid-workspace/OverreachCheckBar.tsx")

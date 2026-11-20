@@ -5,11 +5,11 @@
 //
 // 断在源码上（与仓内其它 wiring 守卫同口径）：ComposeStep 依赖链太重，
 // 为一行交互挂整页渲染成本过高；这里锁住「数据 → 渲染 → 回调」三段都在。
-import { sourceText } from "@/testing/hookSources"
+import { HOOK_PATH, sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
 
 const COMPOSE = sourceText("src/components/bid-workspace/ComposeStep.tsx")
-const HOOK = sourceText("src/pages/BidWorkspace/useBidWorkspace.ts")
+const HOOK = sourceText(HOOK_PATH)
 
 describe("大纲页 · 未落点条款可查看可补入", () => {
   it("点得开：条款覆盖行在有条款未落点时是按钮，不是静态文字", () => {
