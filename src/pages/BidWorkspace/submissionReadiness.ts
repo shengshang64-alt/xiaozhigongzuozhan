@@ -24,6 +24,8 @@ import { checkChapterIntegrity, reconcileChaptersWithOutline } from "./chapterIn
 import { reconcileStarClauses, scanTenderText } from "./tenderTextQuality"
 import { checkCaptionNumbering } from "./bidWritingRules"
 import { countUnconfirmedSubjective } from "./subjectiveScores"
+// P0-3 收口：知识库未覆盖却写长的人工确认提示（nice 级，不进废标闸门）
+import { scanKbGapRisks } from "./kbGapRisk"
 
 /** 严重度：blocking＝不解决就不能交（废标级/门禁阻断）；must＝应交未交；nice＝建议做但不阻断 */
 export type ReadinessLevel = "blocking" | "must" | "nice"
@@ -183,6 +185,33 @@ export function buildSubmissionReadiness(rec: Partial<BidProjectRecord> | null):
   } else {
     items.push({ id: "chapter-integrity", title: "正文落库一致性", status: "done", detail: integ.summary, step: 3, level: "must" })
   }
+
+  // ③d 知识库未覆盖却写长（P0-3 收口）：只做「交卷前请人工确认」，不阻断
+  //
+  // 为什么放 nice 级而不是 blocking：台账「未覆盖」不等于「内容不实」——正文完全可能是
+  // 人工补写的有依据内容。【待填】是建议标记而不是强制格式，拿它当废标条件会误伤正常交付。
+  // 但也必须露出来：否则「知识库未覆盖」只出现在正文页那张折叠卡里，用户交卷前容易漏看。
+  const kbGap = scanKbGapRisks(chapters)
+  if (kbGap.chapters.length) {
+    items.push({
+      id: "kb-gap-risk",
+      title: "知识库未覆盖的章需人工确认",
+      status: "todo",
+      detail: `${kbGap.summary}。这些章建议逐条核对依据；确无依据的段落标【待填】或「需人工补写」`,
+      step: 4,
+      level: "nice",
+    })
+  } else if (kbGap.evaluatedCount > 0) {
+    items.push({
+      id: "kb-gap-risk",
+      title: "知识库覆盖情况",
+      status: "done",
+      detail: kbGap.summary,
+      step: 4,
+      level: "nice",
+    })
+  }
+  // 完全没有台账时不生成这一项（既不报问题，也不假装查过）
 
   // ④ 编制门禁（A1-A6 阻断级）
   const gates = runComposeGates(outline, chapters, rec.parse_report ?? null, rec.gen_options?.scope ?? "both")
