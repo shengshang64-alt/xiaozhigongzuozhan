@@ -32,6 +32,8 @@ export type PageGenOptions = {
   maxAttempts?: number
   /** 构造单页提示词 */
   buildMessages: (plan: SlidePlan) => LlmMessage[]
+  /** P0-3：该页注入过的知识原子（用于把来源写进 sourceRefs，PPT 里能追溯） */
+  atomRefsFor?: (plan: SlidePlan) => Slide["sourceRefs"] | undefined
   /** 调用模型（由调用方注入，便于测试替身） */
   callLlm: (messages: LlmMessage[]) => Promise<string>
   /** 进度回调：done=已完成页数；retrying=本次是否为重试 */
@@ -61,7 +63,7 @@ async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T,
  * 如果模型返回的 kind 与大纲不一致，以大纲为准并记录到 pendingFields，
  * 这样用户能在页面上看到"这页模型想改类型但被拦下了"。
  */
-export function contentToSlide(content: SlideContentZ, plan: SlidePlan): Slide {
+export function contentToSlide(content: SlideContentZ, plan: SlidePlan, atomRefs?: Slide["sourceRefs"]): Slide {
   const kindMismatch = content.kind !== plan.kind
   // 组装成 normalizeSlides 认识的结构（保持单一转换入口，避免两套映射逻辑）
   const raw = {
@@ -112,7 +114,18 @@ export function contentToSlide(content: SlideContentZ, plan: SlidePlan): Slide {
     // 用大纲的 kind 推导布局（renderContent 侧按 layout 分流）
     layout: layoutOfKind(plan.kind),
     ...(resolvedImageHint ? { imageHint: resolvedImageHint.slice(0, 60) } : {}),
-    ...(plan.sourceRefs?.length ? { sourceRefs: plan.sourceRefs } : {}),
+    // 来源引用：用户上传素材（plan.sourceRefs）+ 知识库原子（atomRefs）合并去重；
+    // 前者优先（用户上传的资料更贴近本项目），后者补充团队沉淀。
+    ...((plan.sourceRefs?.length || atomRefs?.length)
+      ? {
+          sourceRefs: [
+            ...(plan.sourceRefs ?? []),
+            ...(atomRefs ?? []).filter(
+              (a) => !(plan.sourceRefs ?? []).some((r) => r.chunkId === a.chunkId || r.materialName === a.materialName),
+            ),
+          ].slice(0, 4),
+        }
+      : {}),
     ...(content.pendingFields?.length || extraPending.length
       ? { pendingFields: [...(content.pendingFields ?? []), ...extraPending].slice(0, 10) }
       : {}),
@@ -204,7 +217,7 @@ export async function generateSlidesByPage(opts: PageGenOptions): Promise<PageGe
         const got = extractContent(text)
         if (got.ok) {
           done += 1
-          return { plan, slide: contentToSlide(got.data, plan), attempts: attempt + 1 }
+          return { plan, slide: contentToSlide(got.data, plan, opts.atomRefsFor?.(plan)), attempts: attempt + 1 }
         }
         lastError = got.message
       } catch (e) {

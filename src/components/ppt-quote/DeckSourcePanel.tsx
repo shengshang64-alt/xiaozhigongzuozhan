@@ -36,7 +36,7 @@ export function DeckSourcePanel({
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
           整册没有任何素材引用。这说明生成时没有使用参考素材，内容来自 AI 通用行业知识
           ——<span className="font-medium text-foreground">涉及数据、客户名称、政策条款的段落请人工核对</span>。
-          建议下次新建时在第 2 步上传可研报告 / 历史方案 / 标书。
+          建议下次新建时在第 2 步上传可研报告 / 历史方案 / 标书；已接本地知识库的账号，也可以在生成前确认「知识库检索」确实命中（未命中会标「知识库未覆盖」，不会自动补通用套话）。
         </p>
       </div>
     )

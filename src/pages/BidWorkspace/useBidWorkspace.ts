@@ -434,6 +434,14 @@ import {
   resolveGenerationClauses,
   type OverreachFlag,
 } from "./clauseAlignment"
+// P0-3：知识库覆盖台账（命中来源 / 未覆盖条款 / 诚实写作规则），纯本地零 AI
+import {
+  buildKbGroundingLedger,
+  chapterKbGrounding,
+  kbGroundingPromptBlock,
+  mergeKbGrounding,
+  type KbGroundingLedger,
+} from "./kbGrounding"
 // R304：主观分/材料型评分项的材料清单台账（要什么 / 我有没有 / 在哪）
 import { buildMaterialLedger, materialLedgerSummary } from "./materialLedger"
 import { applyMustWrite, judgeMustWrite } from "./bidMustWrite"
@@ -7357,7 +7365,7 @@ export function useBidWorkspace() {
 const kbEmptyHintShown = new Set<string>()
 
   const generateChapterContent = useCallback(
-    async (nodeId: string, idx: number, opts?: { fresh?: boolean }): Promise<{ content: string; figures: FigureSpec[]; budget: number; title: string; sectionStats?: { title: string; chars: number }[]; cancelledMid?: boolean }> => {
+    async (nodeId: string, idx: number, opts?: { fresh?: boolean }): Promise<{ content: string; figures: FigureSpec[]; budget: number; title: string; sectionStats?: { title: string; chars: number }[]; cancelledMid?: boolean; kbGrounding?: KbGroundingLedger | null }> => {
       const cur = activeProjectRef.current
       if (!cur) throw new Error("项目未加载")
       const chaptersNow = cur.bid_chapters
@@ -7407,9 +7415,31 @@ const kbEmptyHintShown = new Set<string>()
       const projectTrack = deriveTrack(
         [cur.project_name, cur.hospital, (cur.tender_text ?? "").slice(0, 2000)].filter(Boolean).join(" "),
       )
-      const kbMaterialFor = async (queryParts: string[]): Promise<string> => {
-        if (!kbDocs.length) return ""
+      /**
+       * P0-3：知识库检索 + 覆盖台账（同一次检索同时产出「注入块」与「台账」）。
+       *
+       * 为什么合成一次：旧实现只返回注入块，检索到没检索到、命中了哪几条条款
+       * 在界面上完全看不见，用户只能从「写得像不像作文」猜。
+       * 现在每次检索都同时产出台账（来源标题/小节/片段 + 覆盖/未覆盖条款），
+       * 台账随章节落库，正文页与生成回执都能如实显示。
+       *
+       * 状态口径（不假装检索过）：
+       *   · 素材注入关闭 / 知识库不可用 → skipped
+       *   · 库为空 → empty-library
+       *   · 检索抛错 → error（不当成未覆盖）
+       *   · 命中 0 条 → none（知识库未覆盖）
+       */
+      const kbGroundingFor = async (
+        queryParts: string[],
+        clauses: readonly RequirementClause[],
+      ): Promise<{ material: string; ledger: KbGroundingLedger }> => {
         const query = queryParts.filter(Boolean).join(" ").slice(0, 600)
+        if (!boost) {
+          return { material: "", ledger: buildKbGroundingLedger({ query, librarySize: null, clauses }) }
+        }
+        if (!kbDocs.length) {
+          return { material: "", ledger: buildKbGroundingLedger({ query, librarySize: 0, clauses }) }
+        }
         // 2026-10-31：按本章 query 补正文（只补候选，通常 5-40 篇，不是全量 7000 篇）
         let working = kbDocs
         try {
@@ -7430,6 +7460,11 @@ const kbEmptyHintShown = new Set<string>()
               .map((h) => `（来源文档：《${h.doc.title}》${h.headingPath ? ` · ${h.headingPath}` : ""}）\n${h.snippet}`)
               .join("\n\n")
           : ""
+        const docLedgerHits = hits.map((h) => ({
+          title: h.doc.title,
+          ...(h.headingPath ? { headingPath: h.headingPath } : {}),
+          snippet: h.snippet,
+        }))
 
         // 2026-10-31 P0-7：追加**知识原子通道**。
         // 与文档通道的差别：
@@ -7439,6 +7474,8 @@ const kbEmptyHintShown = new Set<string>()
         // 文档通道保留不动 —— 原子是**补充**，不是替代（原子偏产品能力/政策，
         // 文档偏完整章节，两者互补）。
         let atomBlock = ""
+        let atomHitsForLedger: { title: string; body: string; sourceQuote?: string }[] = []
+        let kbError: string | null = null
         try {
           const { assembleAtomContext, atomsToPromptBlock } = await import("@/lib/kbAtomAssemble")
           const atomRes = await assembleAtomContext(userId, {
@@ -7449,12 +7486,28 @@ const kbEmptyHintShown = new Set<string>()
           })
           if (atomRes.hits.length) {
             atomBlock = `【已审核知识原子（可直接引用的产品能力/政策/指标）】\n${atomsToPromptBlock(atomRes.hits)}`
+            atomHitsForLedger = atomRes.hits.map((h) => ({
+              title: h.title,
+              body: h.body,
+              ...(h.sourceQuote ? { sourceQuote: h.sourceQuote } : {}),
+            }))
           }
-        } catch {
-          /* 原子检索失败不阻断（与文档通道同口径降级） */
+        } catch (e) {
+          /* 原子检索失败不阻断（与文档通道同口径降级），但台账如实记失败 */
+          kbError = e instanceof Error ? e.message : String(e)
         }
 
-        return [atomBlock, docBlock].filter(Boolean).join("\n\n")
+        return {
+          material: [atomBlock, docBlock].filter(Boolean).join("\n\n"),
+          ledger: buildKbGroundingLedger({
+            query,
+            librarySize: kbDocs.length,
+            docHits: docLedgerHits,
+            atomHits: atomHitsForLedger,
+            clauses,
+            ...(kbError ? { error: kbError } : {}),
+          }),
+        }
       }
       // 第十六轮 B2 改造 2.2：预编排消费——章级视图合并该章下所有叶子的编排（figure 取章内优先级最高的选中 1 张、
       // table 取章内首个建议）；covered=false（未编排 / 编排后重生成过大纲）回退现状 figures_enabled 逻辑，老项目行为不变
@@ -7513,6 +7566,8 @@ const kbEmptyHintShown = new Set<string>()
         // 有保留小节（pendingSet.size<k）时续跑不丢已落盘配图（最终 updateChapter 全量覆盖 figures，不种子必丢）
         if (pendingSet.size < k) figs.push(...(ch.figures ?? []))
         let cancelledMid = false
+        // P0-3：逐小节台账累积（章级台账 + 各小节台账合并后随本章落库）
+        const secKbLedgers: KbGroundingLedger[] = []
         for (let j = 0; j < k; j++) {
           if (!pendingSet.has(j)) continue // R276：已产出小节（含空洞之后的成品）不重新生成，种子已在 pieces 中
           if (cancelBulkRef.current) { cancelledMid = true; break }
@@ -7556,7 +7611,9 @@ const kbEmptyHintShown = new Set<string>()
             }
             const chunkChars = secPlan[ci]
             // 2026-10-31：kbMaterialFor 改为 async（按 query 补正文），必须在同步回调外先 await
-            const secKbMaterial = await kbMaterialFor([ch.title, sectionName, ...sectionClauses.map((c) => c.text)])
+            // P0-3：同一次检索同时产出台账（命中来源/未覆盖条款），供正文页与生成回执展示
+            const secKb = await kbGroundingFor([ch.title, sectionName, ...sectionClauses.map((c) => c.text)], sectionClauses.length ? sectionClauses : chapterClauses)
+            secKbLedgers.push(secKb.ledger)
             const raw = await withTransientRetry(
               () =>
                 llmGenerate(
@@ -7579,7 +7636,9 @@ const kbEmptyHintShown = new Set<string>()
                       wordBudget: chunkChars,
                       figures: false,
                       tenderFragments: fragments,
-                      kbMaterial: secKbMaterial,
+                      kbMaterial: secKb.material,
+                      // P0-3：诚实写作规则（命中只响应已列条款 / 未命中必须标【待填】）
+                      kbGrounding: kbGroundingPromptBlock(secKb.ledger),
                       // 第十七轮 17D：节级资料检索 query 覆盖章级（章标题+当前小节名+归本小节的条款）
                       refMaterials: refMaterialsFor(cur, {
                         title: ch.title,
@@ -7649,7 +7708,17 @@ const kbEmptyHintShown = new Set<string>()
         if (!finalContent.trim()) throw new Error("小节生成未产出有效内容，请重试")
         // T16：mermaid 配图校验修复（渲染错误回传模型一次；修复失败弃图）
         const fixedFigs = await repairMermaidFigures(figs)
-        return { content: finalContent, figures: fixedFigs, budget, title: ch.title, sectionStats: accStats, cancelledMid }
+        return {
+          content: finalContent,
+          figures: fixedFigs,
+          budget,
+          title: ch.title,
+          sectionStats: accStats,
+          cancelledMid,
+          // 小节路径只合并各小节台账：每个小节都按自己的条款检索过，
+          // 不再额外做一次章级检索（省一次费用，覆盖口径也更准）。
+          kbGrounding: mergeKbGrounding(secKbLedgers),
+        }
       }
       // 现状单次生成 + 招标原文相关段注入
       const fragments = retrieveTenderFragments(
@@ -7663,7 +7732,8 @@ const kbEmptyHintShown = new Set<string>()
         fragParas,
       )
       // 2026-10-31：kbMaterialFor 改为 async，提前取好再传入
-      const chapterKbMaterial = await kbMaterialFor([ch.title, ...sections, ...chapterClauses.map((c) => c.text)])
+      // P0-3：章级检索同样出台账；小节循环产出的台账在返回时合并进来
+      const chapterKb = await kbGroundingFor([ch.title, ...sections, ...chapterClauses.map((c) => c.text)], chapterClauses)
       const rawText = await llmGenerate(
         buildBidChapterMessages(
           cur.project_name,
@@ -7679,7 +7749,9 @@ const kbEmptyHintShown = new Set<string>()
             // B2 改造 2.2：已编排覆盖时配图开关由「本章是否有选中图」决定（选中→开、未选中→关）；未覆盖回退 figures_enabled
             figures: chapterFiguresOn,
             tenderFragments: fragments,
-            kbMaterial: chapterKbMaterial,
+            kbMaterial: chapterKb.material,
+            // P0-3：诚实写作规则（命中只响应已列条款 / 未命中必须标【待填】）
+            kbGrounding: kbGroundingPromptBlock(chapterKb.ledger),
             // R301：已确认的主观分应对策略按章注入（此前该字段全仓无人读取）
             subjectiveStrategy: subjectiveStrategyPromptBlock(cur, ch.title),
             // R303：招标通用约束条款（4.x 技术响应要求这类无法归章、但全篇必须遵守的要求）
@@ -7693,7 +7765,13 @@ const kbEmptyHintShown = new Set<string>()
       // T16：整章路径同样做 mermaid 配图校验修复
       const fixedFigs = await repairMermaidFigures(out.figures)
       // 循环 2 批 2-1：章级编排图注挂接（标题精确匹配优先；仅一张图时直接挂）
-      return { content: out.content, figures: attachFigureCaptions(fixedFigs, chapterOrchOpt?.figure), budget, title: ch.title }
+      return {
+        content: out.content,
+        figures: attachFigureCaptions(fixedFigs, chapterOrchOpt?.figure),
+        budget,
+        title: ch.title,
+        kbGrounding: chapterKb.ledger,
+      }
     },
     [activeChapterId, figuresEnabled, outlineClauses, outlineCoverage, targetPages, updateChapter, userId],
   )
@@ -7717,6 +7795,8 @@ const kbEmptyHintShown = new Set<string>()
         gen_status: sectionGenStatus({ cancelledMid: !!out.cancelledMid }),
         figures: out.figures,
         section_stats: out.sectionStats ?? [],
+        // P0-3：断点续跑同样刷新知识库覆盖台账
+        ...(chapterKbGrounding(out.kbGrounding) ? { kb_grounding: chapterKbGrounding(out.kbGrounding)! } : {}),
       })
       if (activeChapterId === nodeId) {
         editingContentRef.current = out.content
@@ -7780,7 +7860,14 @@ const kbEmptyHintShown = new Set<string>()
           return
         }
         // 第十五轮改造 2：小节串行分支随章持久化 section_stats；单次生成分支置空防陈旧统计误启用条级重写
-        updateChapter(nodeId, { content: out.content, gen_status: sectionGenStatus({ cancelledMid: !!out.cancelledMid }), figures: out.figures, section_stats: out.sectionStats ?? [] })
+        updateChapter(nodeId, {
+          content: out.content,
+          gen_status: sectionGenStatus({ cancelledMid: !!out.cancelledMid }),
+          figures: out.figures,
+          section_stats: out.sectionStats ?? [],
+          // P0-3：知识库覆盖台账随章节落库（来源/未覆盖条款在正文页可见）
+          ...(chapterKbGrounding(out.kbGrounding) ? { kb_grounding: chapterKbGrounding(out.kbGrounding)! } : {}),
+        })
         if (activeChapterId === nodeId) {
           editingContentRef.current = out.content
           setEditingContentState(out.content)
@@ -8459,7 +8546,14 @@ const kbEmptyHintShown = new Set<string>()
           failedNodes.push({ nodeId: ch.node_id, idx: i, title: ch.title, reason: "已中断（可断点续跑）" })
           continue
         }
-        updateChapter(ch.node_id, { content: out.content, gen_status: sectionGenStatus({ cancelledMid: !!out.cancelledMid }), figures: out.figures, section_stats: out.sectionStats ?? [] })
+        updateChapter(ch.node_id, {
+          content: out.content,
+          gen_status: sectionGenStatus({ cancelledMid: !!out.cancelledMid }),
+          figures: out.figures,
+          section_stats: out.sectionStats ?? [],
+          // P0-3：批量生成同样把知识库覆盖台账随章落库
+          ...(chapterKbGrounding(out.kbGrounding) ? { kb_grounding: chapterKbGrounding(out.kbGrounding)! } : {}),
+        })
         if (activeChapterId === ch.node_id) {
           editingContentRef.current = out.content
           setEditingContentState(out.content)

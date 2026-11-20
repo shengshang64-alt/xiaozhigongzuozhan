@@ -19,6 +19,7 @@
 // ---------------------------------------------------------------------------
 
 import { searchAtoms, type AtomHit } from "@/pages/Knowledge/kbAtomSearch"
+import type { SourceRefZ } from "./deckSchema"
 
 /** 页面规划的最小字段（与 SlidePlan 兼容） */
 export type PageForAtom = {
@@ -197,6 +198,25 @@ export function withPageAtoms<T extends { materialText: string }>(
     ...ctx,
     materialText: `${baseMaterial}\n\n【本页可用知识原子（我方真实能力，优先引用）】\n${block}`,
   }
+}
+
+/**
+ * P0-3：把某页注入过的知识原子翻成 sourceRefs（来源在 PPT 预览/检查页可追溯）。
+ *
+ * 为什么复用 sourceRefs 而不是新开字段：DeckSourcePanel / SlideEditor 已经在读 sourceRefs，
+ * 写进同一个槽位就同时获得「来源可见 + 无来源页如实标注」，不用再维护第二套展示链路。
+ * chunkId 用原子 id 前缀标明来源类型，避免与用户上传素材的块 id 混淆。
+ */
+export function atomSourceRefsForPage(atoms: PageAtomMap, pageTitle: string): SourceRefZ[] {
+  const own = atoms.get(pageTitle)
+  if (!own?.length) return []
+  return own.slice(0, 2).map((h, i) => ({
+    chunkId: `kb-atom:${h.atomId || `${pageTitle}-${i}`}`.slice(0, 120),
+    // 标题带文档名（原子自带 docName），用户点开就知道来自哪篇笔记
+    materialName: `知识库 · ${h.title || "知识原子"}${h.docName ? `（${h.docName}）` : ""}`.slice(0, 200),
+    excerpt: String(h.body || h.sourceQuote || "").slice(0, 240),
+    kind: "content" as const,
+  }))
 }
 
 /** 简易 bigram 集合（与校验脚本同口径） */

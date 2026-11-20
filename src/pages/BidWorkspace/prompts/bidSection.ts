@@ -306,6 +306,8 @@ export function buildBidSectionMessages(
     libraryBaseline
       ? `【公司优质素材库·${libraryKindLabel || "通用"}标准件（公司较优标书该主题的结构与写法基线，须按招标要求与全局事实改写，禁止照抄、禁止沿用占位）】\n${libraryBaseline}`
       : "",
+    // P0-3：知识库命中/未命中口径（与章级同源文案，节级再强调「未覆盖就标待填」）
+    (opts.kbGrounding ?? "").trim(),
     // 第十七轮 17B：清单文本仅目标章的小节注入（节级继承章判断）
     opts.compilationBasis?.listText
       ? `【编制依据与规范清单（本小节列示编制依据时以此为准，禁止编造编号）】\n${opts.compilationBasis.listText}`

@@ -93,6 +93,7 @@ import { recommendFromHistory, type QuoteDimensions } from "./quoteRecommend"
 import { withGenerationRetry } from "./deckBatchRecovery"
 import { generateSlidesByPage } from "./deckPageGen"
 import {
+  atomSourceRefsForPage,
   atomsToMaterialBlock,
   fetchAtomsForProject,
   withPageAtoms,
@@ -783,6 +784,8 @@ export function usePptQuote() {
           concurrency: 2,
           maxAttempts: 2,
           buildMessages: (one) => buildSlideContentMessages(withPageAtoms(ctx, baseMaterial, pageAtoms, one.title), one, allTitles),
+          // P0-3：把该页注入过的知识原子写进 sourceRefs（PPT 预览/检查页可追溯来源）
+          atomRefsFor: (one) => atomSourceRefsForPage(pageAtoms, one.title),
           callLlm: (msgs) => llmGenerate(msgs, MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current),
           onProgress: (done, total, title, retrying) =>
             setDeckProgress(
@@ -983,6 +986,8 @@ export function usePptQuote() {
         concurrency: 2,
         maxAttempts: 2,
         buildMessages: (one) => buildSlideContentMessages(withPageAtoms(ctx, baseMaterial, pageAtoms, one.title), one, allTitles),
+        // P0-3：与一键直出同口径，把该页知识原子写进 sourceRefs
+        atomRefsFor: (one) => atomSourceRefsForPage(pageAtoms, one.title),
         callLlm: (msgs) => llmGenerate(msgs, MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current),
         onProgress: (done, total, title, retrying) =>
           setDeckProgress(

@@ -90,6 +90,12 @@ export type BidChapterPromptOpts = {
    * 禁止扩大范围、缺依据写【待填】的硬要求。空串/缺省 = 不注入，prompt 与现状逐字一致。
    */
   clauseLedger?: string
+  /**
+   * P0-3：知识库覆盖台账的诚实写作规则块（kbGrounding.kbGroundingPromptBlock 产出）。
+   * 命中时要求「来源只用于响应已列条款」；未命中/空库/失败时要求标【待填】或「需人工补写」，
+   * 禁止用通用套话填满。空串/缺省 = 不注入，prompt 与现状逐字一致。
+   */
+  kbGrounding?: string
 }
 
 export function buildBidChapterMessages(
@@ -397,6 +403,8 @@ export function buildBidChapterMessages(
     // R303：招标通用约束条款（4.x 技术响应要求这类无法归章、但全篇必须遵守的要求）。
     // 不注入的话它们会对不上任何章、也进不了任何章的 prompt，从头到尾没人响应。
     (opts.globalClauses ?? "").trim(),
+    // P0-3：知识库命中/未命中口径（明确「只用于响应已列条款」与「未命中必须标待填」）
+    (opts.kbGrounding ?? "").trim(),
     prevSummaries.length
       ? `【相邻章上下文（仅供语气衔接与避免重复，禁止照抄其内容）】\n${prevSummaries.map((s) => `${s.title}\n${s.summary}`).join("\n\n")}`
       : "",

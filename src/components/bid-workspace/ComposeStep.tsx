@@ -11,6 +11,7 @@ import { ChapterBudgetBar } from "@/components/bid-workspace/ChapterBudgetBar"
 import { BidChapterNavTree } from "@/components/bid-workspace/BidChapterNavTree"
 import { ComposeCheckDock, ConsistencyRail, ProseCheckRail, VoidRiskRail } from "@/components/bid-workspace/ComposeRightRail"
 import { OverreachCheckBar } from "@/components/bid-workspace/OverreachCheckBar"
+import { KbGroundingCard } from "@/components/bid-workspace/KbGroundingCard"
 import { ScoreCoverageRail } from "@/components/bid-workspace/ScoreCoverageRail"
 import { OutlineNodeEditor } from "@/components/bid-workspace/OutlineNodeEditor"
 import { DeviationPanel } from "@/components/bid-workspace/DeviationPanel"
@@ -1761,6 +1762,8 @@ export function ComposeStep(p: ComposeStepProps) {
                   onRemove={p.removeScopeOverreach}
                 />
               )}
+              {/* P0-3：知识库依据——命中来源 / 未覆盖条款逐条可见，未命中不冒充已覆盖 */}
+              <KbGroundingCard chapter={p.activeChapter} />
               {p.activeChapter && p.activeChapter.part !== "biz" && (
                 <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5">
                   <ImportChapterDraftButton

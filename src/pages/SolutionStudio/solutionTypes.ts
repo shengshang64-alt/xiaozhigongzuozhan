@@ -128,6 +128,18 @@ export type Chapter = {
   /** R280：最近一次生成失败的真实原因（一行内，随 chapters json 持久化；重新生成成功即清空。存量记录无此字段=修复前失败未留痕） */
 
   genError?: string
+  /**
+   * P0-3（2026-11-20）：本章最近一次生成的知识库覆盖台账——命中来源、覆盖/未覆盖的条款编号、
+   * 一句话结论。随 chapters json 持久化（零 collection 变更），正文页据此如实显示
+   * 「哪段有知识库依据、哪条条款还没覆盖」；未命中时不允许用通用套话冒充已覆盖。
+   * 存量章节无此字段 = 生成时还没接台账，界面按「未记录」处理，不推断成「已覆盖」。
+   */
+  kb_grounding?: {
+    status: "hit" | "none" | "empty-library" | "error" | "skipped"
+    sources: { title: string; headingPath?: string; snippet: string; clauseNos: string[] }[]
+    uncoveredClauseNos: string[]
+    note: string
+  }
   /** R-301（2026-10-15）：标书 AI 丢字/孤字本地检测的提示文案（成稿后由 bidTextSanity.detectLostChars 写入；人工修订后随 updateChapter 清空；UI 显示红字徽标） */
   sanityWarning?: string
   /** R55（2026-10-16）跳转锚点：丢字检测命中的首条（按置信度排序，offset+excerpt），让"丢字?"徽标可点击跳到编辑器对应位置 */
