@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, Plus, Table2 } from "lucide-react"
+import { ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, MapPin, Plus, Table2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { SkillPickerFor } from "@/components/common/SkillPicker"
@@ -13,6 +13,8 @@ import {
   type ResponseLevel,
 } from "@/pages/BidWorkspace/bidTypes"
 import { deviationVerbatimReport } from "@/pages/BidWorkspace/deviationVerbatim"
+// P0-1 收口：条款行回招标原文对读（本地检索定位，不联网）
+import { ParseOriginalDialog } from "./parse-report/ParseOriginalDialog"
 // P0-1 收口：一行响应是否只对应它自己那条条款（一对一检查，纯本地零 AI）
 import { checkClauseOneToOne, oneToOneIssues, oneToOneSummary } from "@/pages/BidWorkspace/clauseOneToOne"
 import { PARAM_KIND_LABEL } from "@/pages/BidWorkspace/techParamCoverage"
@@ -65,7 +67,13 @@ type DeviationPanelProps = Pick<
   | "deviationPreamble"
   | "applyDeviationPreamble"
   | "updateDeviationRow"
->
+> & {
+  /**
+   * P0-1 收口：招标原文全文（用于「看原文」回读对核）。
+   * 不传则不显示看原文入口——不渲染一个点了没反应的按钮。
+   */
+  tenderText?: string
+}
 
 const LEVEL_BADGE: Record<Exclude<ResponseLevel, "">, string> = {
   full: "bg-primary/10 text-primary",
@@ -141,6 +149,8 @@ export function DeviationPanel(p: DeviationPanelProps) {
   }, [rows])
   const [oneToOneOpen, setOneToOneOpen] = useState(false)
   const oneToOneProblem = oneToOne.foreign + oneToOne.weak
+  // P0-1：条款行「看原文」弹窗状态（只读，不改任何数据）
+  const [locate, setLocate] = useState<{ title: string; excerpt: string } | null>(null)
   const verbatim = deviationVerbatimReport(rows)
   return (
     <section className="mt-6 rounded-lg border border-border bg-card shadow-md">
@@ -360,7 +370,9 @@ export function DeviationPanel(p: DeviationPanelProps) {
               <div className="mb-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2">
                 <p className="text-xs font-medium text-foreground">{oneToOneSummary(oneToOne)}</p>
                 <ul className="mt-1.5 space-y-1">
-                  {oneToOneIssues(oneToOne).slice(0, 8).map((row) => (
+                  {oneToOneIssues(oneToOne).slice(0, 8).map((row) => {
+                    const src = rows.find((x) => x.clause_id === row.clauseId)
+                    return (
                     <li key={row.clauseId} className="text-[11px] leading-relaxed text-muted-foreground">
                       <span className="font-mono text-foreground">{row.no || row.clauseId}</span>
                       {row.state === "foreign" ? (
@@ -371,8 +383,24 @@ export function DeviationPanel(p: DeviationPanelProps) {
                       ) : (
                         <>：响应与本条款关系偏弱（相关度 {row.ownScore}），请补充实质响应</>
                       )}
+                      {p.tenderText?.trim() && src ? (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLocate({ title: `${row.no || row.clauseId}`, excerpt: src.clause_text })
+                            }
+                            className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            <MapPin className="inline h-3 w-3" />
+                            看原文
+                          </button>
+                        </>
+                      ) : null}
                     </li>
-                  ))}
+                    )
+                  })}
                   {oneToOneProblem > 8 && (
                     <li className="text-[11px] text-muted-foreground">另有 {oneToOneProblem - 8} 行，先在表格里逐条核对。</li>
                   )}
@@ -478,6 +506,19 @@ export function DeviationPanel(p: DeviationPanelProps) {
                                   )}
                                   <span className={expanded ? "" : "line-clamp-2"}>{r.clause_text}</span>
                                 </button>
+                                {p.tenderText?.trim() ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setLocate({ title: `${r.clause_no || r.clause_id} ${r.clause_text.slice(0, 24)}`, excerpt: r.clause_text })
+                                    }
+                                    title="回招标原文核对这一条（本地检索，不联网）"
+                                    className="mt-1 inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                  >
+                                    <MapPin className="h-3 w-3" />
+                                    看原文
+                                  </button>
+                                ) : null}
                               </td>
                               <td className="px-2 py-2">
                                 <div className="flex flex-wrap items-center gap-1">
@@ -636,6 +677,15 @@ export function DeviationPanel(p: DeviationPanelProps) {
           </>
         )}
       </div>
+      {p.tenderText?.trim() ? (
+        <ParseOriginalDialog
+          open={!!locate}
+          onClose={() => setLocate(null)}
+          tenderText={p.tenderText}
+          title={locate?.title ?? ""}
+          excerpt={locate?.excerpt ?? ""}
+        />
+      ) : null}
     </section>
   )
 }
