@@ -120,9 +120,10 @@ export function clampOp(op: NativeOp): NativeOp {
   }
 }
 
-/** 文本按可用宽度估算一行能放多少字（中文按 1 字、西文按 0.55 字宽折算） */
+/** 文本按可用宽度估算一行能放多少字（中文按 1 字、西文按 0.56 字宽折算） */
 export function fitFontSize(text: string, boxW: number, boxH: number, max: number, min: number): number {
-  const chars = [...String(text ?? "")].reduce((n, ch) => n + (/[\x00-\x7F]/.test(ch) ? 0.56 : 1), 0)
+  // 西文按 0.56 字宽折算、中文按 1；用码点判断（不在正则里写控制字符区间）
+  const chars = [...String(text ?? "")].reduce((n, ch) => n + ((ch.codePointAt(0) ?? 0) < 0x80 ? 0.56 : 1), 0)
   if (chars <= 0) return max
   // 一行字数 ≈ boxW(英寸) * 72 / (字号 * 1.05)；可容行数 ≈ boxH * 72 / (字号 * 1.35)
   for (let size = max; size > min; size -= 1) {

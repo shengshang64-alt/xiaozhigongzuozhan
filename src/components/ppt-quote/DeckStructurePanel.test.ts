@@ -3,7 +3,7 @@
 // 用户口径：生成后结构自检要「能看见、能就地改」——缺架构页/流程页、纯文字超比例、
 // 声明结构化却没画出来，都要逐页点名并给出下一步，而不是只弹一句"不达标"。
 import { describe, expect, it } from "vitest"
-import { buildStructureFixSuggestions } from "./DeckStructurePanel"
+import { buildStructureFixSuggestions } from "@/pages/PptQuote/deckStructureFixes"
 import type { Slide } from "@/pages/PptQuote/pptQuoteTypes"
 
 function slide(patch: Partial<Slide> & { id: string; title: string }): Slide {

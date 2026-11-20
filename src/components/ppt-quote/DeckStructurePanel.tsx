@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { AlertTriangle, CheckCircle2, Layers, Lightbulb } from "lucide-react"
 import type { Slide } from "@/pages/PptQuote/pptQuoteTypes"
 import { buildStructureReport, type StructureReport } from "@/pages/PptQuote/deckStructureReport"
-import { canRenderNativeFigure } from "@/pages/PptQuote/deckNativeFigures"
+import { buildStructureFixSuggestions } from "@/pages/PptQuote/deckStructureFixes"
 
 // ---------------------------------------------------------------------------
 // PPT 结构自检面板（P0-2）
@@ -17,57 +17,6 @@ import { canRenderNativeFigure } from "@/pages/PptQuote/deckNativeFigures"
 //   · 标了「缺本地架构图」→ 说明没有配图，但若图示能原生绘制则不算缺。
 // 不给「自动生成内容」按钮——补内容要走逐页生成/人工编辑，避免本面板成为第二套生成链路。
 // ---------------------------------------------------------------------------
-
-export type StructureFixSuggestion = {
-  page: number
-  kind: "missingFigure" | "textOnly" | "missingLocalImage"
-  label: string
-  hint: string
-}
-
-/** 该页能否用原生形状补出图示（决定「缺图」是真缺还是可以用形状画） */
-function canDrawNative(s: Slide): boolean {
-  return (s.figures ?? []).some((f) => canRenderNativeFigure(f))
-}
-
-/** 逐页给出确定性修复建议（纯函数，便于单测） */
-export function buildStructureFixSuggestions(slides: Slide[]): StructureFixSuggestion[] {
-  const report: StructureReport = buildStructureReport(slides)
-  const out: StructureFixSuggestion[] = []
-  const noFigure = new Set(report.noFigurePages)
-  const empty = new Set(report.emptyPages)
-  slides.forEach((s, i) => {
-    const page = i + 1
-    const kind = s.kind ?? ""
-    if (noFigure.has(page)) {
-      out.push({
-        page,
-        kind: "missingFigure",
-        label: `${kind === "architecture" ? "架构页" : kind === "flow" ? "流程页" : "对照表页"}没有图示`,
-        hint: canDrawNative(s)
-          ? "这页已有结构化图示数据，可用原生形状绘制（导出即成可编辑形状）；若仍空白，检查 figures 数据是否为空层/空步骤。"
-          : "这页声明了结构化页型却没有图示数据。补 figures（architecture/flow/table）后会按原生形状绘制；没有可靠内容就改回纯文字或换成对照表。",
-      })
-    } else if (empty.has(page)) {
-      out.push({
-        page,
-        kind: "textOnly",
-        label: "空白页",
-        hint: "既无要点也无图示。补 2-4 条要点，或按该页主题改成架构/流程/对照页。",
-      })
-    }
-    const missingLocal = (s.pendingFields ?? []).some((f) => f.includes("缺本地架构图"))
-    if (missingLocal && !s.image && !canDrawNative(s)) {
-      out.push({
-        page,
-        kind: "missingLocalImage",
-        label: "缺本地架构图",
-        hint: "素材库「01_架构图」里没有匹配图。可补一张本地架构图，或给这页补 architecture 图示数据（原生形状绘制，不用网图）。",
-      })
-    }
-  })
-  return out
-}
 
 /** 页型分布徽标（架构 / 流程 / 对照 / KPI / 纯文字） */
 function kindChips(report: StructureReport): { label: string; count: number; tone: string }[] {
