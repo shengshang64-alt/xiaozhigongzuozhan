@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 import { CircleAlert, Download, FileUp, Loader2, ShieldCheck } from "lucide-react"
-import * as XLSX from "xlsx"
 import { Button } from "@/components/ui/button"
 import {
   LEAN_IMPORT_COLUMNS,
@@ -40,6 +39,9 @@ async function parseImportFile(file: File): Promise<{ rows: LeanImportRow[]; err
     return parseLeanImportCsv(await file.text())
   }
   if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
+    // 动态 import：xlsx 约 860KB，只有用户真的上传 Excel 时才需要。
+    // 静态引入会把它打进客户管理路由壳的首载图（R124 门禁会报红，首屏也白背这份体积）。
+    const XLSX = await import("xlsx")
     const buf = await file.arrayBuffer()
     const wb = XLSX.read(buf, { type: "array" })
     const first = wb.SheetNames[0]
