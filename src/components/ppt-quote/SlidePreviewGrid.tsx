@@ -76,6 +76,36 @@ function visualBadge(slide: Slide): { text: string; tone: string } | null {
   return null
 }
 
+/**
+ * 该页的来源标记（知识库 / 本地架构图 / 用户素材）。没有任何来源时返回 null——不编一条「AI 生成」充数。
+ *
+ * 为什么在预览卡片上显示：任务书要求「PPT 预览里页型、缺图、知识库/本地图来源要看得出」。
+ * 用户扫一遍缩略图就能知道「哪几页有本地依据、哪几页是空的」，不必逐页点开。
+ */
+function sourceTagOf(slide: Slide): { text: string; tone: string; title: string } | null {
+  const refs = slide.sourceRefs ?? []
+  const kb = refs.find((r) => (r.chunkId ?? "").startsWith("kb-atom:") || (r.materialName ?? "").startsWith("知识库"))
+  if (kb) {
+    return {
+      text: "知识库",
+      tone: "border-primary/40 bg-primary/10 text-primary",
+      title: kb.materialName || "知识库命中",
+    }
+  }
+  const local = refs.find((r) => /01_架构图|本地架构图/.test(`${r.materialName ?? ""} ${r.chunkId ?? ""}`))
+  if (local) {
+    return {
+      text: "本地架构图",
+      tone: "border-primary/40 bg-primary/10 text-primary",
+      title: local.materialName || "本地 01_架构图",
+    }
+  }
+  if (refs.length) {
+    return { text: "素材", tone: "border-border bg-muted text-muted-foreground", title: refs[0]?.materialName || "已上传素材" }
+  }
+  return null
+}
+
 export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridProps) {
   return (
     <section className="space-y-4">
@@ -92,6 +122,8 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {slides.map((slide, index) => {
           const badge = visualBadge(slide)
+          const sourceTag = sourceTagOf(slide)
+          const missingLocal = (slide.pendingFields ?? []).some((f) => f.includes("缺本地架构图")) && !slide.image
           return (
           <button
             key={slide.id}
@@ -126,6 +158,24 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
                 {slide.kind && ["architecture", "flow", "table"].includes(slide.kind) && !hasEditableFigure(slide) ? (
                   <span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
                     缺图示
+                  </span>
+                ) : null}
+                {/* 来源与缺图：任务书要求「页型、缺图、知识库/本地图来源要看得出」。
+                    来源分三类显示——知识库、本地架构图、用户素材；没有来源就不显示（不编）。 */}
+                {sourceTag ? (
+                  <span
+                    className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${sourceTag.tone}`}
+                    title={sourceTag.title}
+                  >
+                    {sourceTag.text}
+                  </span>
+                ) : null}
+                {missingLocal ? (
+                  <span
+                    className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                    title="素材库「01_架构图」里没有匹配图；可补本地图或改用原生形状绘制"
+                  >
+                    缺本地架构图
                   </span>
                 ) : null}
                 <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-background px-2 py-0.5 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
