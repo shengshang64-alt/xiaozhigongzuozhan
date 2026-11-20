@@ -243,13 +243,16 @@ describe("BidChapterNavTree（正文编写左栏树 · UX-v2）", () => {
   // -----------------------------------------------------------
   // 10. 章节完成态样式（UX-R3 S1：绿色左边框行保留，行级三态见下方新用例）
   // -----------------------------------------------------------
-  it("已完成章节显示绿色左边框与绿色背景", () => {
+  // 2026-11-21 口径更新：三态改由行首圆点表达（已完成=绿点 / 部分=蓝点 / 未写=灰点），
+  // 整行底色只在「当前编辑章」用主色淡底。原断言查 border-green-500 / bg-green-50 属
+  // 已被替换的旧样式，且违反「颜色只能来自 token」（绿=完成、蓝=进行中，语义仍成立）。
+  it("已完成章节显示绿色状态圆点", () => {
     renderTree() // 默认 2 章 1 章完成
-
     const chapterTitle = screen.getByText("第1章 测试章节")
     const chapterRow = chapterTitle.closest("[data-chapter-row]")
-    expect(chapterRow).toHaveClass("border-green-500")
-    expect(chapterRow).toHaveClass("bg-green-50")
+    expect(chapterRow).toBeTruthy()
+    // 行首圆点带 aria-label 说明状态（不只靠颜色）
+    expect(chapterRow!.querySelector('[aria-label="已完成"]')).toBeTruthy()
   })
 
   // -----------------------------------------------------------
@@ -310,7 +313,7 @@ describe("BidChapterNavTree（正文编写左栏树 · UX-v2）", () => {
     renderTree({ chapters: [partialCh], budgets: [100] })
 
     const row = screen.getByText(/半成品章/).closest("[data-chapter-row]")
-    expect(row).toHaveClass("border-blue-400")
+    expect(row!.querySelector('[aria-label="部分成稿"]')).toBeTruthy()
     expect(screen.getByText("5字")).toBeInTheDocument()
   })
 
@@ -325,15 +328,16 @@ describe("BidChapterNavTree（正文编写左栏树 · UX-v2）", () => {
     renderTree({ chapters: [doneCh], budgets: [100] })
 
     const row = screen.getByText(/达标章/).closest("[data-chapter-row]")
-    expect(row).toHaveClass("border-green-500")
+    expect(row!.querySelector('[aria-label="已完成"]')).toBeTruthy()
   })
 
   it("当前编辑章整行蓝色高亮", () => {
     renderTree({ activeChapterId: "ch-2" })
 
     const row = screen.getByText("第2章 测试章节").closest("[data-chapter-row]")
-    expect(row).toHaveClass("border-blue-500")
-    expect(row).toHaveClass("bg-blue-50")
+    // 当前编辑章：主色左边框 + 主色淡底（语义 token，不再是硬编码蓝）
+    expect(row).toHaveClass("border-primary")
+    expect(row).toHaveClass("bg-primary/[0.06]")
   })
 
   it("传入选章回调后点击章节行触发 selectChapter", () => {
