@@ -159,18 +159,12 @@ describe("planNativeFigure：几何与文本都来自图示本身", () => {
   })
 })
 
-describe("applyNativeFigure：单形状失败不影响其余，返回值是真实落下数", () => {  it("全部成功时返回操作数", () => {
-    let n = 0
+describe("applyNativeFigure：单形状失败不影响其余，返回值是真实落下数", () => {
+  it("全部成功时返回操作数", () => {
     const slide = {
-      addShape: () => {
-        n += 1
-      },
-      addText: () => {
-        n += 1
-      },
-      addTable: () => {
-        n += 1
-      },
+      addShape: () => {},
+      addText: () => {},
+      addTable: () => {},
     }
     const ops = planNativeFigure(SYNTH_FLOW, PALETTE)
     expect(applyNativeFigure(slide, ops, { roundRect: "rr", rect: "r", line: "l" })).toBe(ops.length)
@@ -196,7 +190,11 @@ describe("applyNativeFigure：单形状失败不影响其余，返回值是真�
   })
 })
 
-describe("真实导出：架构页/流程页在 PPTX 里是原生形状，不是一张位图", () => {  it("导出的 slide xml 含模块盒、连线箭头与真实模块名（含「有要点的架构页」右半栏）", async () => {
+// 真实导出走完整 pptxgenjs 打包（含 ZIP 压缩），单跑约 1–2s；与其它 PPT 测试并行时
+// 首跑要等模块转译，实测会顶到 vitest 默认 5s 上限（与本断言内容无关，纯机器时间）。
+// 显式给 20s 上限——只放宽超时，断言一字不改。
+describe("真实导出：架构页/流程页在 PPTX 里是原生形状，不是一张位图", () => {
+  it("导出的 slide xml 含模块盒、连线箭头与真实模块名（含「有要点的架构页」右半栏）", { timeout: 20000 }, async () => {
     const { exportDeckPptx } = await import("./deckExports")
     let bytes: Uint8Array | null = null
     await exportDeckPptx(

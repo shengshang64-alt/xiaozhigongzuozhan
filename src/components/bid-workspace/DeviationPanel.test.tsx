@@ -288,7 +288,9 @@ describe("技术偏离表：长列表分页（R81）", () => {
     expect(firstCell?.textContent).toContain("101")
   })
 
-  it("末页禁用下一页/末页，首页禁用上一页/首页", () => {
+  // 200 行 × 多列在 jsdom 里渲染本身就慢（单跑 1–2s）；与全量测试并行时首跑还要等
+  // 模块转译，实测会顶到默认 5s 上限。只放宽超时，断言不变。
+  it("末页禁用下一页/末页，首页禁用上一页/首页", { timeout: 20000 }, () => {
     renderWith(manyRows(200))
     expect(screen.getByRole("button", { name: "上一页" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "首页" })).toBeDisabled()

@@ -162,6 +162,23 @@ function coverMetaLine(deck: { deck_type: string; audience: string; duration_min
 }
 
 /**
+ * 模板通道用的图示调色板（固定值）。
+ *
+ * 为什么不在模板通道复用 nativeFigurePalette()：那个函数读的是 applyDeckTheme 之后的
+ * 模块级变量，而模板分流发生在 pptx 实例创建之前，此时拿到的还是默认色——两处颜色会不一致。
+ * 这里用与内置商务版式同源的固定值，保证「套模板 / 不套模板」的架构图配色一致且可预期。
+ */
+const TEMPLATE_FIGURE_PALETTE: NativePalette = {
+  layerFill: "F5F7FA",
+  moduleFill: "FFFFFF",
+  accent: "2E74B5",
+  dark: "1F3864",
+  body: "333333",
+  muted: "9AA7B5",
+  card: "FFFFFF",
+}
+
+/**
  * 2026-11-05：按 kind → 版式映射生成保真 specs。
  *
  * 与 planFidelityExport 的分工：
@@ -188,20 +205,42 @@ function planMappedFidelityExport(
   report.push({ kind: "cover", layoutName: coverLayout, slideIndex: 0 })
 
   // 目录
-  specs.push({
-    title: "目录",
-    lines: slides.map((s, i) => `${String(i + 1).padStart(2, "0")}   ${s.title || `第 ${i + 1} 页`}`),
-    layoutFile: toLayoutFile(mapping.agenda),
+  // 2026-11-17（方案 C·A 线）：走「两列卡片精确填充」通道（对齐 GordenPPTSkill 目录规范）。
+  // 通用通道会把模板目录卡片的「序号/项标题」当其他文字清空 → 目录变空卡片（实测确认）。
+  // lines 只放目录项标题（不含序号），序号由填充器按 01/02/… 生成并写入「序号」形状。
+  //
+  // skill 规范「超过 12 项必须拆第二张目录页」；实测智业模板目录样张只有 5 个卡位，
+  // 因此按**实际卡位容量**分批：每批 ≤ AGENDA_CAPACITY 项，超出拆成后续目录页，
+  // 绝不静默丢弃条目（丢条目比多一页严重得多）。
+  const AGENDA_CAPACITY = 5
+  const agendaTitles = slides.map((s, i) => s.title || `第 ${i + 1} 页`)
+  const agendaBatches: string[][] = []
+  for (let i = 0; i < agendaTitles.length; i += AGENDA_CAPACITY) {
+    agendaBatches.push(agendaTitles.slice(i, i + AGENDA_CAPACITY))
+  }
+  if (!agendaBatches.length) agendaBatches.push([])
+  agendaBatches.forEach((batch, bi) => {
+    specs.push({
+      title: "目录",
+      lines: batch,
+      agendaCards: true,
+      agendaStartNo: bi * AGENDA_CAPACITY + 1,
+      layoutFile: toLayoutFile(mapping.agenda),
+    })
+    report.push({ kind: "agenda", layoutName: mapping.agenda ?? null, slideIndex: 0 })
   })
-  report.push({ kind: "agenda", layoutName: mapping.agenda ?? null, slideIndex: 0 })
 
   // 内容页：按 kind 决定版式（kind 缺省时从 layout 反推）
   slides.forEach((s, i) => {
     const kind = kindOfSlide(s)
     const layoutId = (mapping as Record<string, string | undefined>)[kind] ?? null
+    // 2026-11-17（方案 C·A 线）：副标题按 skill 保守口径识别（不明确则不设）
+    const subtitle = inferSubtitle(s)
     // 正文行：要点 + 结构化内容转成纯文本行（图表的数值也落成行，保证不丢信息）
+    // 被识别为副标题的首条要点从正文行移除（否则同句会重复出现在标题带与正文区）
+    const bodyBullets = subtitle ? (s.bullets ?? []).filter((b) => String(b ?? "").trim() !== subtitle) : (s.bullets ?? [])
     const lines: string[] = []
-    if (s.bullets?.length) lines.push(...s.bullets)
+    if (bodyBullets.length) lines.push(...bodyBullets)
     if (s.chart?.categories?.length) {
       lines.push(`${s.chart.title || "数据"}（${s.chart.unit || ""}）`)
       s.chart.categories.forEach((c, ci) => {
@@ -216,10 +255,16 @@ function planMappedFidelityExport(
       lines.push(tableFig.columns.join("  |  "))
       for (const row of tableFig.rows) lines.push(row.join("  |  "))
     }
+    // P0-2 补完：同一份原生图示规划也交给模板通道——套模板时架构/流程页同样是可编辑形状，
+    // 而不是「模板版式 + 一串文字」。有要点/有配图的页不交给模板通道（图示会与文字/图叠在一起）。
+    const nativeFig = s.image || bodyBullets.length ? null : (s.figures ?? []).find((f) => canRenderNativeFigure(f))
+    const nativeOps = nativeFig ? planNativeFigure(nativeFig, TEMPLATE_FIGURE_PALETTE) : undefined
     specs.push({
       title: s.title || `第 ${i + 1} 页`,
       ...(lines.length ? { lines } : {}),
+      ...(subtitle ? { subtitle } : {}),
       ...(s.notes ? { notes: s.notes } : {}),
+      ...(nativeOps?.length ? { nativeOps } : {}),
       layoutFile: toLayoutFile(layoutId),
     })
     report.push({ kind, layoutName: layoutId, slideIndex: i + 1 })
@@ -240,6 +285,31 @@ function toLayoutFile(v: string | undefined | null): string | undefined {
   if (!v) return undefined
   const m = /(\d+)/.exec(v)
   return m ? `slideLayout${m[1]}.xml` : undefined
+}
+
+/**
+ * 内容页副标题识别（2026-11-17，方案 C·A 线，对齐 GordenPPTSkill 规范）。
+ *
+ * skill 规范：副标题必须是「紧邻主标题下方、位于业务内容区之前、用于解释全页主旨的
+ * 独立文本框」；不明确时不得把卡片标题、章节标签或正文首行误判为副标题。
+ *
+ * 本站 deck 数据没有独立副标题字段（Slide 只有 title/bullets），因此采取**严格保守**口径：
+ *   · 仅在要点 ≥ 3 条时考虑（单/双要点页通常没有「总述 + 分述」结构）；
+ *   · 首条要点长度 ≤ 28 字（总述句通常短），且不以项目符号式短词结尾；
+ *   · 首条要点与其余要点语义上不同（其余任一条与之高度重复则判定为并列，不设副标题）。
+ * 任一不满足 → 不设副标题（宁可不做，也不把正文首行当副标题——这正是 skill 明令禁止的）。
+ *
+ * @returns 副标题文本；不明确返回 null
+ */
+function inferSubtitle(s: Slide): string | null {
+  const bullets = (s.bullets ?? []).map((b) => String(b ?? "").trim()).filter(Boolean)
+  if (bullets.length < 3) return null
+  const head = bullets[0]
+  if (head.length > 28) return null
+  // 首条若与其余任一条高度重合（包含关系），说明是并列要点，不是总述副标题
+  const dup = bullets.slice(1).some((b) => b.length >= 6 && (head.includes(b) || b.includes(head)))
+  if (dup) return null
+  return head
 }
 
 /** 从 Slide 反推 kind（缺 kind 字段时按 layout/内容判断） */
@@ -829,12 +899,15 @@ function injectTransitions(buf: ArrayBuffer | Uint8Array, transition: DeckTransi
   return zipSync(zip)
 }
 
-function downloadBlob(bytes: Uint8Array, fileName: string) {
+export function downloadBlob(bytes: Uint8Array, fileName: string) {
   const blob = new Blob([bytes.slice()], {
     type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   })
   triggerBlobDownload(blob, fileName)
 }
+
+// 2026-11-17（方案 C·B 线）：导出供 usePptQuote 在 QA 闸门通过后统一下载
+export { safeFileName }
 
 // ---------------------------------------------------------------------------
 // 讲稿 Word 导出

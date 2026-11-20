@@ -1,5 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate"
 import { detectQuadrantSlots, fitsQuadrant, splitQuadrantText, type ShapeInfo } from "./deckQuadrant"
+// P0-2 补完：把原生图示规划写成可注入 spTree 的形状 XML（模板通道也能出可编辑图示）
+import type { NativeOp } from "./deckNativeFigures"
+import { nativeFigureToXml } from "./deckNativeFigureXml"
 
 // ---------------------------------------------------------------------------
 // R182（r169 三切片计划·切片一）：公司模板母版/版式级保真引擎。
@@ -18,6 +21,14 @@ import { detectQuadrantSlots, fitsQuadrant, splitQuadrantText, type ShapeInfo } 
 export type FidelitySlideSpec = {
   /** 标题文本（必填） */
   title: string
+  /**
+   * P0-2 补完（2026-11-21）：本页结构化图示规划（planNativeFigure 的结果）。
+   *
+   * 为什么放在 spec 上、而不是在引擎里重新规划：标准通道与保真通道必须用同一份规划，
+   * 否则「套模板」与「不套模板」会得到两个样子的架构图。导出侧规划一次、两条通道共用。
+   * 缺省 = 该页无原生图示，行为与旧版逐字一致。
+   */
+  nativeOps?: NativeOp[]
   /** 正文行；为空/省略时该页使用标题样张页 */
   lines?: string[]
   /** R189：演讲者备注；逐行成段写入 notesSlide，备注非空要求模板含 notesMaster */
@@ -737,6 +748,29 @@ export function buildFidelityDeck(template: Uint8Array, specs: FidelitySlideSpec
         `<p:spPr><a:xfrm><a:off x="${px}" y="${py}"/><a:ext cx="${pw}" cy="${ph}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`
       // 正文形状加右内边距避让图片（EMU）
       xml = withBodyRightInset(xml, Math.round(pw * 0.92))
+    }
+    // P0-2 补完：结构化图示 → 可编辑形状，注入同一 spTree。
+    //
+    // 为什么不复用配图通道：配图是位图（<p:pic>），客户改不了里面的模块名；
+    // 这里写的是真形状（<p:sp> / <p:cxnSp> / 表格），在 PowerPoint/WPS 里可直接改字、挪盒子。
+    // 几何：规划按 13.333×7.5 英寸版心产出，这里按模板实际版心等比缩放并居中留边，
+    // 避免 4:3 或窄版心模板上溢出到页面外。
+    if (spec.nativeOps?.length) {
+      const szm2 = /<p:sldSz cx="(\d+)" cy="(\d+)"/.exec(ctx.pres)
+      const CW2 = Number(szm2?.[1]) || 12192000
+      const CH2 = Number(szm2?.[2]) || 6858000
+      const IN2EMU = 914400
+      const scale = Math.min((CW2 * 0.94) / (12.03 * IN2EMU), (CH2 * 0.72) / (5.45 * IN2EMU))
+      const dx = Math.round((CW2 - 12.03 * IN2EMU * scale) / 2) / IN2EMU
+      const scaled = spec.nativeOps.map((op) => {
+        if (op.op === "table") return { ...op, x: op.x * scale + dx, y: op.y * scale, w: op.w * scale }
+        return { ...op, x: op.x * scale + dx, y: op.y * scale, w: op.w * scale, h: op.h * scale }
+      })
+      const { xml: figXml, count } = nativeFigureToXml(scaled, 1200 + specs.indexOf(spec) * 400)
+      if (count > 0 && figXml) {
+        const close = xml.lastIndexOf("</p:spTree>")
+        if (close >= 0) xml = xml.slice(0, close) + figXml + xml.slice(close)
+      }
     }
     generated.push({ xml, rels, notes: spec.notes })
   }
