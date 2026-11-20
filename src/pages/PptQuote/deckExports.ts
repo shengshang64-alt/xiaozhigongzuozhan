@@ -15,6 +15,17 @@ import { effectiveLayout, planFidelityExport } from "./deckFidelityPlan"
 import type { TemplateMappingZ } from "./deckSchema"
 import type { FigureSpec } from "@/pages/SolutionStudio/solutionTypes"
 import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/BidFigure"
+// P0-2：结构化图示优先用原生可编辑形状（架构/流程/表格/要点矩阵），不再整张栅格化
+import {
+  NATIVE_AREA,
+  NATIVE_AREA_RIGHT,
+  applyNativeFigure,
+  canRenderNativeFigure,
+  planNativeFigure,
+  type NativeArea,
+  type NativePalette,
+  type NativeSlideLike,
+} from "./deckNativeFigures"
 import { triggerBlobDownload } from "@/lib/download"
 import { buildSafeFileName } from "@/lib/fileName"
 
@@ -368,7 +379,21 @@ export async function exportDeckPptx(deck: DeckRecord, opts: ExportDeckOptions =
   slides.forEach((s) => {
     const sl = pptx.addSlide()
     sl.background = { color: "FFFFFF" }
-    renderContentSlide(pptx, sl, s, bodyFontSize, s.image || figureImg.get(s.id), !s.image && figureImg.has(s.id))
+    // P0-2：架构/流程/表格/要点矩阵优先用**原生可编辑形状**画（PowerPoint/WPS 里可直接改文字、
+    // 挪盒子、改连线），不再整张图栅格化成位图。画不出（形状数为 0）才退回位图通道。
+    //
+    // 有要点的页：图示让出左半栏、要点照写在左侧（等价原「左文右图」版式，但图是可编辑形状）。
+    const hasBullets = (s.bullets ?? []).some((b) => String(b ?? "").trim())
+    const nativeOk = !s.image && drawNativeFigure(pptx, sl, s, hasBullets ? NATIVE_AREA_RIGHT : NATIVE_AREA)
+    renderContentSlide(
+      pptx,
+      sl,
+      s,
+      bodyFontSize,
+      s.image || figureImg.get(s.id),
+      !s.image && !nativeOk && figureImg.has(s.id),
+      nativeOk,
+    )
     sl.addText(`${deck.deck_name}`, { x: 0.7, y: 7.02, w: 6, h: 0.35, fontSize: 9, color: MUTED })
     if (s.notes?.trim()) sl.addNotes(s.notes.trim())
     sl.slideNumber = { ...pageNumber }
@@ -412,6 +437,43 @@ export async function exportDeckPptx(deck: DeckRecord, opts: ExportDeckOptions =
 
 type SlideCtx = ReturnType<PptxGenJS["addSlide"]>
 
+/** 把当前主题色翻成原生图示调色板（与内置商务版式同一套色，不引入新设计体系） */
+function nativeFigurePalette(): NativePalette {
+  return {
+    layerFill: LIGHT_BG,
+    moduleFill: "FFFFFF",
+    accent: ACCENT,
+    dark: NAVY,
+    body: BODY,
+    muted: MUTED,
+    card: "FFFFFF",
+  }
+}
+
+/**
+ * P0-2：用原生可编辑形状画结构化图示。
+ *
+ * 两种几何：
+ *   · 整页无要点 → 占满版心（NATIVE_AREA）；
+ *   · 页上有要点 → 图示让出左半栏（NATIVE_AREA_RIGHT），要点照写在左侧，
+ *     等价于原「左文右图」版式，但右半栏是可编辑形状而不是位图。
+ *
+ * 返回 true 表示本页图示已用原生形状画好（调用方不再叠位图）。
+ */
+function drawNativeFigure(pptx: PptxGenJS, sl: SlideCtx, s: Slide, area: NativeArea): boolean {
+  const fig = s.figures?.find((f) => canRenderNativeFigure(f))
+  if (!fig) return false
+  const ops = planNativeFigure(fig, nativeFigurePalette(), area)
+  if (!ops.length) return false
+  const applied = applyNativeFigure(sl as unknown as NativeSlideLike, ops, {
+    roundRect: pptx.ShapeType.roundRect,
+    rect: pptx.ShapeType.rect,
+    line: pptx.ShapeType.line,
+  })
+  // 至少一半操作落下才认为「这页画出来了」；否则当作失败，交给原通道兜底
+  return applied >= Math.ceil(ops.length / 2)
+}
+
 /**
  * 标题排版：纯文字层级（NAVY 粗体 + 字号），不再画「标题下装饰短线」与「顶部色条」。
  * 依据 Anthropic pptx skill 设计规范：accent underline / decorative color bar 是典型 "AI 生成幻灯片" 痕迹，
@@ -424,14 +486,36 @@ function addSlideTitle(sl: SlideCtx, title: string, opts?: { x?: number; w?: num
   })
 }
 
-function renderContentSlide(pptx: PptxGenJS, sl: SlideCtx, s: Slide, bodyFontSize: number, resolvedImg?: string, isFigure = false) {
-  const layout = effectiveLayout(s, Boolean(resolvedImg))
+function renderContentSlide(pptx: PptxGenJS, sl: SlideCtx, s: Slide, bodyFontSize: number, resolvedImg?: string, isFigure = false, nativeFigure = false) {
+  const layout = effectiveLayout(s, Boolean(resolvedImg) || nativeFigure)
 
   if (layout === "section") {
     sl.addShape(pptx.ShapeType.rect, { x: 0, y: 2.55, w: PAGE_W, h: 2.4, fill: { color: NAVY } })
     sl.addText(s.title || "", { x: 0.9, y: 2.9, w: 11.53, h: 1.0, fontSize: 30, bold: true, color: "FFFFFF", valign: "bottom", fit: "shrink" })
     const sub = (s.bullets ?? []).join("　·　")
     if (sub) sl.addText(sub, { x: 0.9, y: 4.15, w: 11.53, h: 0.7, fontSize: 14, color: SUBTLE, valign: "top", fit: "shrink" })
+    return
+  }
+
+  // P0-2：原生图示已画好——补标题；若这页还有要点，按「左文右图」把要点写在左侧。
+  if (nativeFigure) {
+    addSlideTitle(sl, s.title)
+    const side = (s.bullets ?? []).map((b) => String(b ?? "").trim()).filter(Boolean)
+    if (side.length) {
+      sl.addText(
+        side.map((t) => ({
+          text: t,
+          options: {
+            bullet: { code: "2022", indent: 14 },
+            breakLine: true,
+            fontSize: side.length > 5 ? 12 : 14,
+            color: BODY,
+            paraSpaceAfter: 10,
+          },
+        })),
+        { x: 0.7, y: 1.55, w: 5.9, h: 5.0, valign: "top", fit: "shrink" },
+      )
+    }
     return
   }
 

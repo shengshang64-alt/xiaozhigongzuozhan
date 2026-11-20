@@ -30,6 +30,29 @@ const LAYOUT_LABEL: Record<string, string> = {
   kpi: "数字亮点",
 }
 
+/**
+ * P0-2：页型徽标。大纲阶段定的 kind 必须在这张卡片上看得见——
+ * 用户要能一眼扫出「这册有几个架构页/流程页、多少纯文字页」，而不是点进去才知道。
+ * 只认 kind（不按 layout 猜）；没有 kind 时退回既有视觉载体徽标。
+ */
+const KIND_BADGE: Record<string, { text: string; tone: string }> = {
+  architecture: { text: "分层架构", tone: "border-primary/40 bg-primary/10 text-primary" },
+  flow: { text: "流程/分期", tone: "border-primary/40 bg-primary/10 text-primary" },
+  table: { text: "对照表", tone: "border-sky-500/40 bg-sky-500/10 text-sky-600" },
+  kpi: { text: "指标页", tone: "border-violet-500/40 bg-violet-500/10 text-violet-600" },
+  chart: { text: "图表", tone: "border-sky-500/40 bg-sky-500/10 text-sky-600" },
+  bullets: { text: "纯文字", tone: "border-border bg-muted text-muted-foreground" },
+  section: { text: "章节页", tone: "border-border bg-muted text-muted-foreground" },
+  cover: { text: "封面", tone: "border-border bg-muted text-muted-foreground" },
+  agenda: { text: "目录", tone: "border-border bg-muted text-muted-foreground" },
+  summary: { text: "结尾", tone: "border-border bg-muted text-muted-foreground" },
+}
+
+/** 该页有没有可编辑图示载体（原生形状 / 图表 / KPI / 表格都算，位图不算） */
+function hasEditableFigure(slide: Slide): boolean {
+  return Boolean(slide.figures?.some((f) => f.type !== "image") || slide.chart || slide.kpi?.length)
+}
+
 /** 叙事角色徽章配色（与导出色语义一致：痛点赭石/主张蓝/价值绿/计划紫） */
 const ROLE_TONE: Record<SlideRole, string> = {
   context: "border-slate-400/40 bg-slate-500/10 text-slate-600",
@@ -92,6 +115,18 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
                 ) : null}
                 {badge ? (
                   <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${badge.tone}`}>{badge.text}</span>
+                ) : null}
+                {/* P0-2：大纲页型徽标（与结构自检同源，用户一眼看出这册的页型分布） */}
+                {slide.kind && KIND_BADGE[slide.kind] ? (
+                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${KIND_BADGE[slide.kind]!.tone}`}>
+                    {KIND_BADGE[slide.kind]!.text}
+                  </span>
+                ) : null}
+                {/* P0-2：声明结构化页型却没有可编辑图示 → 直接标缺，不靠用户点进去才发现 */}
+                {slide.kind && ["architecture", "flow", "table"].includes(slide.kind) && !hasEditableFigure(slide) ? (
+                  <span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
+                    缺图示
+                  </span>
                 ) : null}
                 <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-background px-2 py-0.5 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   <Pencil className="h-3 w-3" />

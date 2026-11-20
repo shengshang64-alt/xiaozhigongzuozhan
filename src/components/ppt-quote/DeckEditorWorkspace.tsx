@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowLeft, Download, Eye, FileText, Images, Loader2, Palette, Pencil, Play, Sparkles, Upload , ShieldCheck } from "lucide-react"
+import { ArrowLeft, Download, Eye, FileText, Images, Layers, Loader2, Palette, Pencil, Play, Sparkles, Upload , ShieldCheck } from "lucide-react"
 import { MaterialPickerDialog } from "./MaterialPickerDialog"
 import { deckTypeLabel, TRANSITION_LABEL, type DeckRecord, type DeckTransition, type RefineKind, type Slide } from "@/pages/PptQuote/pptQuoteTypes"
 import type { ImageSearchProvider } from "@/pages/PptQuote/imageSearch"
@@ -13,6 +13,8 @@ import { DeckSourcePanel } from "./DeckSourcePanel"
 import { DeckTemplateMappingPanel } from "./DeckTemplateMappingPanel"
 import { DeckRenderCheckPanel } from "./DeckRenderCheckPanel"
 import { DeckVisualPlanPanel } from "./DeckVisualPlanPanel"
+// P0-2：结构自检面板（架构/流程页配额、纯文字比例、缺图示页 + 确定性修复建议）
+import { DeckStructurePanel } from "./DeckStructurePanel"
 import type { DeckVisualPlan } from "@/pages/PptQuote/deckVisualPlan"
 import type { RenderReport } from "@/pages/PptQuote/deckRenderCheck"
 import { BookOpen, LayoutTemplate, Image as ImageIcon } from "lucide-react"
@@ -431,6 +433,24 @@ export function DeckEditorWorkspace({
             </h3>
             <DeckVisualPlanPanel
               plan={visualPlan}
+              onJumpToPage={(index) => {
+                setCurrentSlideIndex(index)
+                setEditorTab("edit")
+              }}
+            />
+          </section>
+
+          {/* P0-2：结构自检——有没有架构页/流程页、纯文字比例、缺图示页，逐条给确定性修复建议 */}
+          <section className="rounded-lg border border-border bg-card p-4 shadow-sm lg:col-span-2">
+            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <Layers className="h-4 w-4 text-primary" />
+              结构自检
+              <span className="text-[10px] font-normal text-muted-foreground">
+                （架构页 / 流程页 / 纯文字比例 / 缺图示）
+              </span>
+            </h3>
+            <DeckStructurePanel
+              slides={deck.slides ?? []}
               onJumpToPage={(index) => {
                 setCurrentSlideIndex(index)
                 setEditorTab("edit")
