@@ -2077,6 +2077,7 @@ export function ComposeStep(p: ComposeStepProps) {
             deviationSkills={p.deviationSkills}
             techParamCoverage={p.techParamCoverage}
             addUncoveredTechParamsToOutline={p.addUncoveredTechParamsToOutline}
+            tenderText={proj.tender_text ?? ""}
           />
           {/* R55：技术参数响应表——与偏离表同 Tab；数据只需 activeProject 的
               tender_text / parse_report，面板内部自算，不动 useBidWorkspace 返回面；key 绑项目 id 防「章节描述」串项目 */}

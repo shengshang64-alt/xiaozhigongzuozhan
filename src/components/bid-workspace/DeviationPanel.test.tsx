@@ -32,7 +32,7 @@ const rowOf = (over: Partial<DeviationRow> = {}): DeviationRow =>
     ...over,
   }) as DeviationRow
 
-function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"]) {
+function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"], tenderText?: string) {
   const table = { split_dim: "system", rows, generated_at: "2026-10-15T00:00:00.000Z", ...(alignment ? { alignment } : {}) } as DeviationTable
   const st: DeviationStats = {
     total: rows.length,
@@ -57,6 +57,7 @@ function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"]) {
     deviationSkills: {},
     techParamCoverage: { hasParams: false },
     addUncoveredTechParamsToOutline: () => {},
+    ...(tenderText !== undefined ? { tenderText } : {}),
     deviationGenMode: "verbatim",
     setDeviationGenMode: () => {},
     deviationPreamble: "完全响应招标文件内容，具体如下：",
@@ -452,5 +453,35 @@ describe("P0-1 收口：条款↔响应一对一", () => {
   it("没有响应内容时不出徽标（无内容不判断，避免空表刷红）", () => {
     panel([rowOf({ clause_id: "c1", clause_no: "2.1.1", response_summary: "" })])
     expect(screen.queryByRole("button", { name: /一对一/ })).not.toBeInTheDocument()
+  })
+})
+
+describe("P0-1 收口：偏离表回招标原文对读", () => {
+  const TENDER = [
+    "第五章 采购内容及要求",
+    "二、技术和服务要求",
+    "2.1.1 系统应支持门诊挂号、收费、退费全流程，挂号与收费数据须实时同步。",
+    "2.1.2 系统应支持住院入出转管理，床位状态应实时更新。",
+  ].join("\n")
+
+  it("传了招标原文 → 每行条款有「看原文」，点开定位到原文行", () => {
+    panel(
+      [
+        rowOf({
+          clause_id: "c1",
+          clause_no: "2.1.1",
+          clause_text: "系统应支持门诊挂号、收费、退费全流程，挂号与收费数据须实时同步。",
+        }),
+      ],
+      undefined,
+      TENDER,
+    )
+    fireEvent.click(screen.getAllByRole("button", { name: /看原文/ })[0])
+    expect(screen.getByText(/回招标原文核对/)).toBeInTheDocument()
+  })
+
+  it("没传招标原文 → 不渲染「看原文」（不做点了没反应的按钮）", () => {
+    panel([rowOf({ clause_id: "c1" })])
+    expect(screen.queryByRole("button", { name: /看原文/ })).not.toBeInTheDocument()
   })
 })

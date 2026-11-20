@@ -1130,6 +1130,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
                 deviationSkills={p.deviationSkills}
                 techParamCoverage={p.techParamCoverage}
                 addUncoveredTechParamsToOutline={p.addUncoveredTechParamsToOutline}
+                tenderText={p.activeProject.tender_text ?? ""}
               />
               <TechParamResponsePanel
                 key={p.activeProject.id}
