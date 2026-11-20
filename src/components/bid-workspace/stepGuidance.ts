@@ -96,8 +96,8 @@ export function stepGuidance(step: number, proj: BidProjectRecord | null): StepG
         stepLabel,
         doing: total ? `逐章生成与编辑正文（已完成 ${done}/${total} 章）` : "确认大纲后才会有章节清单",
         next: partial
-          ? `先把剩余 ${total - done} 章写完；每章生成后看越界检查与知识库依据`
-          : `去「${labelOf(5)}」核对偏离表（默认按编号树原文响应）`,
+          ? `先把剩余 ${total - done} 章写完；每章生成后看越界检查、知识库依据与条款覆盖`
+          : `去「${labelOf(5)}」核对偏离表（默认按编号树原文响应）与条款一对一`,
         tone: !total ? "action" : partial ? "action" : "ok",
       }
     }
