@@ -82,6 +82,24 @@ describe("buildAvailableModels", () => {
     expect(r.platformRef?.modelId).toBe("gpt-5.5")
   })
 
+  it("无任何 default_model 声明时默认回落个人接入点，平台只殿底（2026-11-21）", () => {
+    // 渲染冒烟/E2E 复验实测：工作站登录失效 → 记住的模型选择随用户丢失 →
+    // 旧逻辑 defaultRef 直接落 platformRef → 用户莫名打到 Key 失效的平台通道。
+    const plat = mkCfg({ id: "plat", is_platform: true, models: [en("gpt-5.5")] })
+    const personal = mkCfg({ id: "p1", config_name: "myacct", models: [en("deepseek-chat")] })
+    const r = buildAvailableModels([plat, personal])
+    expect(r.defaultRef?.source).toBe("personal")
+    expect(r.defaultRef?.modelId).toBe("deepseek-chat")
+    expect(r.platformRef?.modelId).toBe("gpt-5.5")
+  })
+
+  it("只有平台可用时仍回退平台（不误伤最后兜底）", () => {
+    const cfg = mkCfg({ id: "plat", is_platform: true, models: [en("gpt-5.5")] })
+    const r = buildAvailableModels([cfg])
+    expect(r.defaultRef?.modelId).toBe("gpt-5.5")
+    expect(r.defaultRef).toEqual(r.platformRef)
+  })
+
   it("默认模型未启用则不入选（defaultRef 与 models 皆空）", () => {
     const cfg = mkCfg({ id: "p1", default_model: "off", models: [{ id: "off", enabled: false }] })
     const r = buildAvailableModels([cfg])

@@ -225,7 +225,12 @@ export function buildAvailableModels(configs: GatewayConfig[]): Omit<AvailableMo
       if (cfg.default_model === m.id) defaultRef = ref
     }
   }
-  return { models, defaultRef: defaultRef ?? platformRef, platformRef }
+  // 2026-11-21：无任何配置声明 default_model 时，默认回落**个人接入点优先**——
+  // 平台内置（RunningHub 中转）只在个人通道全缺时殿底。此前直接落 platformRef，
+  // 工作站登录失效（记住的模型选择随用户丢失）场景下会莫名打到 Key 失效的平台通道。
+  // 显式声明过 default_model 的配置不受影响；平台仍可作为手动选择与最后兜底。
+  const firstPersonal = models.find((m) => m.source === "personal") ?? null
+  return { models, defaultRef: defaultRef ?? firstPersonal ?? platformRef, platformRef }
 }
 
 export async function resolveAvailableModels(): Promise<AvailableModels> {
@@ -245,7 +250,12 @@ export async function resolveAvailableModels(): Promise<AvailableModels> {
   const isUnhealthy = (m: ModelRef | null): boolean => !!m && modelRefKey(m) in health
   let defaultRef = preferred ?? built.defaultRef
   if (isUnhealthy(defaultRef)) {
-    defaultRef = built.models.find((m) => !isUnhealthy(m)) ?? built.platformRef ?? defaultRef
+    // 健康顺位同样个人优先（2026-11-21 同口径）：个人健康模型 → 任意健康模型 → 平台殿底
+    defaultRef =
+      built.models.find((m) => m.source === "personal" && !isUnhealthy(m)) ??
+      built.models.find((m) => !isUnhealthy(m)) ??
+      built.platformRef ??
+      defaultRef
   }
   return { configs: res.items, ...built, defaultRef }
 }
