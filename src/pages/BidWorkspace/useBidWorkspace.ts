@@ -4758,7 +4758,10 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     [outlineDraft, activeProject],
   )
   const uncoveredClauses = useMemo(() => {
-    if (!coverageNodes.length || !outlineClauses.length) return [] as RequirementClause[]
+    if (!outlineClauses.length) return [] as RequirementClause[]
+    // 空纲 ≠ 全覆盖（2026-11-21 E2E F1 实测假绿）：旧实现对空纲提前返回 []，
+    // coveredClauseCount = 26/26 且徽标「条款全覆盖」——空纲时所有条款都未覆盖，如实全量返回。
+    if (!coverageNodes.length) return outlineClauses
     // 第十三轮改造 2：条款覆盖只按技术章叶子核验（商务骨架章不背条款覆盖）
     const leaves = collectLeafTitles(techOutlineNodes(coverageNodes))
     return outlineClauses.filter((cl) => !leaves.some((t) => clauseMatchesTitle(cl.text, t)))
