@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button"
 import { KIND_LABEL, SLIDE_KINDS, type SlideKindZ } from "@/pages/PptQuote/deckSchema"
 import { ROLE_LABEL_CN } from "@/pages/PptQuote/deckSchema"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
+// P0-2：大纲确认时预览页型配额达标情况（与 enforceOutlineKindQuota 同源口径，改一处生效）
+import { kindQuotaFor } from "@/pages/PptQuote/deckOutlineQuota"
 
 export function DeckOutlineStep({
   outline,
@@ -44,6 +46,45 @@ export function DeckOutlineStep({
     // 名词短语标题（缺结论感）——给个轻提示，不阻断
     const nounish = outline.filter((p) => /(背景|概述|简介|介绍|方案|架构|总结|说明|现状|需求)$/.test(p.title)).length
     return { kinds: Array.from(kinds.entries()), withRefs, nounish }
+  }, [outline])
+
+  // P0-2：页型配额预览——与 enforceOutlineKindQuota / kindQuotaRuleText 同源（kindQuotaFor）。
+  // 口径：内容页 = 总页数扣掉封面/目录/章节/结尾；data = kpi/table/chart 合并计数。
+  // 让用户在确认大纲时就看到「架构/流程/对照还差几页、纯文字超了几页」，而不是生成后才发现。
+  const quota = useMemo(() => {
+    const q = kindQuotaFor(outline.length)
+    let architecture = 0
+    let flow = 0
+    let data = 0
+    let bullets = 0
+    for (const p of outline) {
+      switch (p.kind) {
+        case "architecture":
+          architecture += 1
+          break
+        case "flow":
+          flow += 1
+          break
+        case "kpi":
+        case "table":
+        case "chart":
+          data += 1
+          break
+        case "bullets":
+          bullets += 1
+          break
+        default:
+          break
+      }
+    }
+    const items = [
+      { label: "分层架构", have: architecture, need: q.architectureMin },
+      { label: "流程/分期", have: flow, need: q.flowMin },
+      { label: "KPI/对照", have: data, need: q.dataMin },
+      { label: "纯文字", have: bullets, need: q.bulletsMax, isMax: true },
+    ]
+    const unmet = items.filter((x) => (x.isMax ? x.have > x.need : x.have < x.need))
+    return { items, unmet, allOk: unmet.length === 0 }
   }, [outline])
 
   function move(i: number, dir: -1 | 1) {
@@ -88,6 +129,37 @@ export function DeckOutlineStep({
           </span>
         )}
       </div>
+
+      {/* P0-2：页型配额预览——确认大纲时就知道还差什么页型，可就地用页型下拉调整。
+          与生成后的确定性校正（enforceOutlineKindQuota）同一套配额口径。 */}
+      {outline.length > 0 && (
+        <div
+          data-quota-preview
+          className={`rounded-md border px-3 py-2 text-[11px] leading-relaxed ${
+            quota.allOk ? "border-primary/40 bg-primary/5" : "border-warning/40 bg-warning/5"
+          }`}
+        >
+          <p className="font-medium text-foreground">
+            页型配额{quota.allOk ? "：达标，可生成" : "：未达标，建议就地调整页型下拉"}
+          </p>
+          <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
+            {quota.items.map((x) => (
+              <span key={x.label}>
+                {x.label}{" "}
+                <span className={x.isMax ? (x.have > x.need ? "text-warning" : "") : x.have < x.need ? "text-warning" : ""}>
+                  {x.have}/{x.isMax ? `≤${x.need}` : `≥${x.need}`}
+                </span>
+              </span>
+            ))}
+          </p>
+          {quota.unmet.length ? (
+            <p className="mt-0.5 text-muted-foreground">
+              缺口：{quota.unmet.map((x) => `${x.label}（${x.isMax ? `超 ${x.have - x.need} 页` : `差 ${x.need - x.have} 页`}）`).join("、")}。
+              架构/流程页可在下方把对应页的页型下拉改成 architecture / flow；没有素材依据的数字不要硬凑。
+            </p>
+          ) : null}
+        </div>
+      )}
 
       {stats.nounish > 0 && (
         <p className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-[11px] text-warning">
