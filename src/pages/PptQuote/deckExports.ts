@@ -272,9 +272,12 @@ export function planMappedFidelityExport(
     report.push({ kind, layoutName: layoutId, slideIndex: i + 1 })
   })
 
-  // 结束页
-  specs.push({ title: "谢谢聆听", lines: ["欢迎交流指正"], layoutFile: toLayoutFile(mapping.summary) })
-  report.push({ kind: "summary", layoutName: mapping.summary ?? null, slideIndex: slides.length + 1 })
+  // 结束页：册子最后一页已是 summary（用户自带谢幕页）时不再补第二张——
+  // 渲染冒烟实测连续两张「谢谢聆听」封底冗余（2026-11-21 第十四场 p10/p11）。
+  if (kindOfSlide(slides[slides.length - 1]) !== "summary") {
+    specs.push({ title: "谢谢聆听", lines: ["欢迎交流指正"], layoutFile: toLayoutFile(mapping.summary) })
+    report.push({ kind: "summary", layoutName: mapping.summary ?? null, slideIndex: slides.length + 1 })
+  }
 
   return { specs, report }
 }
@@ -311,6 +314,12 @@ function inferSubtitle(s: Slide): string | null {
   // 首条若与其余任一条高度重合（包含关系），说明是并列要点，不是总述副标题
   const dup = bullets.slice(1).some((b) => b.length >= 6 && (head.includes(b) || b.includes(head)))
   if (dup) return null
+  // 并列性守卫（2026-11-21 渲染冒烟 p9 实测）：各条长度彼此相近（与首条差 ≤5 字）时
+  // 是「并列清单」，不存在「总述 + 分述」结构——首条提升为副标题会顶进模板装饰区
+  // （实测遮挡），还把首条从正文里抽走。宁可不做。
+  const headLen = head.length
+  const homogeneous = bullets.slice(1).every((b) => Math.abs(b.length - headLen) <= 5)
+  if (homogeneous) return null
   return head
 }
 

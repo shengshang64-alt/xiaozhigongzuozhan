@@ -116,4 +116,77 @@ describe("映射通道表格页：原生图形与文本行不并存（渲染冒�
     expect(spec.nativeOps ?? []).toHaveLength(0)
     expect(spec.lines).toContain("全程留痕")
   })
+
+  it("并列清单（各条长度相近）不提升副标题——首条留在正文（渲染冒烟 p9 回归）", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [
+        slide({
+          id: "p1",
+          title: "质量保障：三道闸门",
+          kind: "bullets",
+          bullets: ["解析、生成、导出全程留痕可回溯", "条款逐条响应，禁止扩大范围", "知识库未覆盖如实标注"],
+        }),
+      ],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    const spec = planned!.specs.find((s) => s.title === "质量保障：三道闸门")!
+    // 首条不再被抽走当副标题：三条并列要点全部留在正文行
+    expect(spec.subtitle).toBeUndefined()
+    expect(spec.lines).toContain("解析、生成、导出全程留痕可回溯")
+    expect(spec.lines).toHaveLength(3)
+  })
+
+  it("总述+分述（首条与其余长度差异大）仍设副标题（不误伤真副标题）", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [
+        slide({
+          id: "p2",
+          title: "实施方案",
+          kind: "bullets",
+          bullets: ["四阶段推进保障按期上线", "第一阶段完成现状调研与蓝图设计并输出确认文档", "第二阶段完成平台部署与接口联调测试", "第三阶段试点科室上线并双轨运行一个月"],
+        }),
+      ],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    const spec = planned!.specs.find((s) => s.title === "实施方案")!
+    expect(spec.subtitle).toBe("四阶段推进保障按期上线")
+    expect(spec.lines).not.toContain("四阶段推进保障按期上线")
+  })
+
+  it("末页已是 summary 时不再追加第二张封底（渲染冒烟 p10/p11 双封底回归）", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [
+        slide({ id: "c1", title: "要点页", kind: "bullets", bullets: ["一条要点"] }),
+        slide({ id: "s7", title: "谢谢聆听", kind: "summary" }),
+      ],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    const summaries = planned!.specs.filter((s) => s.title === "谢谢聆听")
+    expect(summaries).toHaveLength(1)
+  })
+
+  it("末页非 summary 时仍补自动封底（不误伤）", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [slide({ id: "c2", title: "要点页", kind: "bullets", bullets: ["一条要点"] })],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    const summaries = planned!.specs.filter((s) => s.title === "谢谢聆听")
+    expect(summaries).toHaveLength(1)
+  })
 })
