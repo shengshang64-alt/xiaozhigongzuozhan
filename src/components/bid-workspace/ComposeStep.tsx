@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Download, Eye, FileUp, FolderInput, LayoutGrid, Loader2, PenLine, Play, RefreshCw, Sparkles, Square, Undo2, Wand2 } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Download, Eye, FileUp, FolderInput, LayoutGrid, Loader2, MapPin, PenLine, Play, RefreshCw, Sparkles, Square, Undo2, Wand2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -11,6 +11,8 @@ import { ChapterBudgetBar } from "@/components/bid-workspace/ChapterBudgetBar"
 import { BidChapterNavTree } from "@/components/bid-workspace/BidChapterNavTree"
 import { ComposeCheckDock, ConsistencyRail, ProseCheckRail, VoidRiskRail } from "@/components/bid-workspace/ComposeRightRail"
 import { OverreachCheckBar } from "@/components/bid-workspace/OverreachCheckBar"
+// P0-1 收口：大纲页未落点条款回招标原文对读（本地检索定位，不联网）
+import { ParseOriginalDialog } from "./parse-report/ParseOriginalDialog"
 import { KbGroundingCard } from "@/components/bid-workspace/KbGroundingCard"
 import { ScoreCoverageRail } from "@/components/bid-workspace/ScoreCoverageRail"
 import { OutlineNodeEditor } from "@/components/bid-workspace/OutlineNodeEditor"
@@ -399,6 +401,8 @@ export function ComposeStep(p: ComposeStepProps) {
   // 因此弹窗从「警告会清空」改成「变更预览」——只在结构确有变化时展示，让用户先看清再落库。
   // P0-1：大纲页「未落点条款」清单展开态（纯 UI，不改大纲数据）
   const [uncoveredOpen, setUncoveredOpen] = useState(false)
+  // P0-1：未落点条款「看原文」弹窗（只读，不改大纲数据）
+  const [clauseLocate, setClauseLocate] = useState<{ title: string; excerpt: string } | null>(null)
   const [outlineChangePreview, setOutlineChangePreview] = useState<null | {
     addedTitles: string[]
     refreshedCount: number
@@ -1122,6 +1126,17 @@ export function ComposeStep(p: ComposeStepProps) {
                             {c.text.replace(/\s+/g, " ").slice(0, 42)}
                             {c.text.length > 42 ? "…" : ""}
                           </span>
+                          {proj.tender_text?.trim() ? (
+                            <button
+                              type="button"
+                              onClick={() => setClauseLocate({ title: `${c.no || c.id}`, excerpt: c.text })}
+                              title="回招标原文核对这一条（本地检索，不联网）"
+                              className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              <MapPin className="h-3 w-3" />
+                              看原文
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => p.addClauseToOutline(c.id)}
@@ -1158,6 +1173,15 @@ export function ComposeStep(p: ComposeStepProps) {
                   </span>
                 </li>
               </ul>
+              {clauseLocate ? (
+                <ParseOriginalDialog
+                  open
+                  onClose={() => setClauseLocate(null)}
+                  tenderText={proj.tender_text}
+                  title={clauseLocate.title}
+                  excerpt={clauseLocate.excerpt}
+                />
+              ) : null}
             </section>
             {/* 生成方式如实说明：AI 生成技术大纲、导入商务框架、手工增删改。不做假的「从模板」分段控件。 */}
             <section className="rounded-lg border border-border bg-card shadow-sm">

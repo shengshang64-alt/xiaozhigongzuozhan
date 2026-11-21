@@ -44,3 +44,19 @@ describe("大纲页 · 未落点条款可查看可补入", () => {
     expect(body).not.toContain("content: \"\"")
   })
 })
+
+describe("大纲页 · 未落点条款可回原文对读", () => {
+  it("每行带「看原文」，用 ParseOriginalDialog 本地定位", () => {
+    expect(COMPOSE).toContain("setClauseLocate({ title: `${c.no || c.id}`, excerpt: c.text })")
+    expect(COMPOSE).toContain("<ParseOriginalDialog")
+    expect(COMPOSE).toContain("tenderText={proj.tender_text}")
+  })
+
+  it("没传招标原文时不渲染入口（不做点了没反应的按钮）", () => {
+    expect(COMPOSE).toContain("proj.tender_text?.trim() ? (")
+  })
+
+  it("看原文与补入并存（先核对原文再决定补入）", () => {
+    expect(COMPOSE).toContain("p.addClauseToOutline(c.id)")
+  })
+})
