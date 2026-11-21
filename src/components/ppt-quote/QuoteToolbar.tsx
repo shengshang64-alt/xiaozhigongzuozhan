@@ -9,6 +9,7 @@ type QuoteToolbarProps = {
   detailLabel: string
   onBackToList: () => void
   modelOptions: ModelRef[]
+  modelsLoading?: boolean
   selectedModelKey: string
   onSelectModel: (key: string) => void
 }
@@ -25,6 +26,7 @@ export function QuoteToolbar({
   detailLabel,
   onBackToList,
   modelOptions,
+  modelsLoading,
   selectedModelKey,
   onSelectModel,
 }: QuoteToolbarProps) {
@@ -58,7 +60,7 @@ export function QuoteToolbar({
         ))}
       </nav>
       <div className="ml-auto">
-        <ModelSelect models={modelOptions} valueKey={selectedModelKey} onChange={onSelectModel} />
+        <ModelSelect models={modelOptions} valueKey={selectedModelKey} onChange={onSelectModel} loading={modelsLoading} />
       </div>
     </div>
   )

@@ -13,6 +13,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
+import { MemoryRouter } from "react-router-dom"
 import { ModelSelect } from "./ModelSelect"
 import type { ModelRef } from "@/lib/modelGateway"
 
@@ -47,5 +48,22 @@ describe("ModelSelect（自动档下线后）", () => {
     target!.selected = true
     select.dispatchEvent(new Event("change", { bubbles: true }))
     expect(onChange).toHaveBeenCalledWith("personal:opencode:glm-5.3")
+  })
+})
+
+describe("ModelSelect 加载态（T1：加载期不给「未配置」假结论）", () => {
+  it("loading=true 时显示加载中占位并 aria-busy，不出现「未配置任何可用模型」", () => {
+    const { container } = render(<MemoryRouter><ModelSelect models={[]} valueKey="" onChange={() => {}} loading /></MemoryRouter>)
+    expect(container.textContent).toContain("正在加载可用模型…")
+    expect(container.textContent).not.toContain("未配置任何可用模型")
+    const select = container.querySelector("select")
+    expect(select).toHaveAttribute("aria-busy", "true")
+    expect(select).toBeDisabled()
+  })
+
+  it("loading=false 且无模型时，仍如实显示「未配置任何可用模型」（真空态不吞）", () => {
+    const { container } = render(<MemoryRouter><ModelSelect models={[]} valueKey="" onChange={() => {}} /></MemoryRouter>)
+    expect(container.textContent).toContain("未配置任何可用模型")
+    expect(container.querySelector("select")).not.toHaveAttribute("aria-busy")
   })
 })

@@ -717,14 +717,21 @@ export function useHome() {
   // watch = 90 天内（观察），line 逐档明细与台账分档标签逐字一致。
   // 拉取失败静默为 0（资质台账未建时不打扰首页），有风险才提示。
   const [qualRisk, setQualRisk] = useState<QualRiskView>({ urgent: 0, watch: 0, total: 0, line: "" })
+  // T1（2026-11-22）：资质汇总加载中——首页资质卡不给「暂无」假结论
+  const [qualLoading, setQualLoading] = useState(true)
   useEffect(() => {
     let alive = true
+    setQualLoading(true)
     apiFetch<{ buckets?: { expired?: number; critical?: number; warning?: number } }>("/api/qual_certs/summary")
       .then((data) => {
-        if (alive) setQualRisk(qualRiskView(data.buckets))
+        if (alive) {
+          setQualRisk(qualRiskView(data.buckets))
+          setQualLoading(false)
+        }
       })
       .catch(() => {
         /* 资质台账未建或未登录：静默 */
+        if (alive) setQualLoading(false)
       })
     return () => {
       alive = false
@@ -948,6 +955,7 @@ export function useHome() {
     intelItems,
     intelPendingCount,
     qualRisk,
+    qualLoading,
     intelLoading,
     expandedIntelId,
     toggleIntel,

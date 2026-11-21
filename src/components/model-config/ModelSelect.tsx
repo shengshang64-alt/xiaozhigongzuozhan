@@ -16,7 +16,12 @@ type ModelSelectProps = {
   models: ModelRef[]
   valueKey: string
   onChange: (key: string) => void
+  /** T1（2026-11-22）：可用模型清单尚在加载——此时不渲染「未配置任何可用模型」结论（假空），改显加载中 */
+  loading?: boolean
 }
+
+/** 加载期占位文案（与「未配置」结论严格区分：加载中不给结论） */
+export const MODELS_LOADING_TEXT = "正在加载可用模型…"
 
 // 注：原「通道冷却」只读徽标与下拉后缀（R233）已按用户裁定停用（2026-10-15）——
 // 实测无任何真实失败也会显示「冷却中 · 约 115s ×2」并盖住整条配置下的所有模型，误导大于收益。
@@ -42,7 +47,7 @@ function useModelHealth(): Record<string, ModelHealthEntry> {
 export const NO_MODEL_CONFIGURED_TEXT = "未配置任何可用模型"
 export const NO_MODEL_CONFIGURED_HINT = "请到「模型配置」添加一条可用通道（接口地址 + API Key）并启用模型后再使用 AI 功能"
 
-export function ModelSelect({ models, valueKey, onChange }: ModelSelectProps) {
+export function ModelSelect({ models, valueKey, onChange, loading = false }: ModelSelectProps) {
   const personalModels = models.filter((m) => m.source === "personal")
   const health = useModelHealth()
   // 阶段 1 · 包 1（AI 可靠性）：**没有任何已配置/已启用模型**时，绝不渲染「平台内置 gpt-5.5」
@@ -95,11 +100,13 @@ export function ModelSelect({ models, valueKey, onChange }: ModelSelectProps) {
         onChange={(e) => onChange(e.target.value)}
         aria-label="选择本次生成使用的模型"
         aria-invalid={noModelConfigured || undefined}
-        disabled={noModelConfigured}
+        aria-busy={loading || undefined}
+        disabled={noModelConfigured || loading}
         title={selectedLabel}
         className="h-7 max-w-44 cursor-pointer rounded-md border-0 bg-transparent text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:text-muted-foreground"
       >
-        {noModelConfigured && <option value="">{NO_MODEL_CONFIGURED_TEXT}</option>}
+        {loading && <option value="">{MODELS_LOADING_TEXT}</option>}
+        {!loading && noModelConfigured && <option value="">{NO_MODEL_CONFIGURED_TEXT}</option>}
         {groups.map((g) => (
           <optgroup
             key={g.key}

@@ -772,21 +772,25 @@ export function BidProjectList(p: BidProjectListProps) {
         </header>
 
         {/* 与原型 bid/list.html 对齐：页头下方先是一条数据条 */}
-        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs shadow-sm">
+        <div
+          className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs shadow-sm"
+          aria-busy={p.listLoading || undefined}
+        >
+          {/* T1（2026-11-22）：加载期计数一律「—」——数据未到齐不给「0」结论 */}
           <span className="text-info">
-            进行中 <b className="ml-1 font-mono text-sm font-semibold">{activeCount}</b>
+            进行中 <b className="ml-1 font-mono text-sm font-semibold">{p.listLoading ? "—" : activeCount}</b>
           </span>
           <span className="text-muted-foreground">
-            已归档 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{archivedCount}</b>
+            已归档 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : archivedCount}</b>
           </span>
           <span className="text-muted-foreground">
-            回收站 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{trashCount}</b>
+            回收站 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : trashCount}</b>
           </span>
-          <span className={weekOpeningCount > 0 ? "text-destructive" : "text-muted-foreground"}>
-            本周需开标 <b className="ml-1 font-mono text-sm font-semibold">{weekOpeningCount}</b>
+          <span className={weekOpeningCount > 0 && !p.listLoading ? "text-destructive" : "text-muted-foreground"}>
+            本周需开标 <b className="ml-1 font-mono text-sm font-semibold">{p.listLoading ? "—" : weekOpeningCount}</b>
           </span>
           <span className="ml-auto text-muted-foreground">
-            共 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{all.length}</b> 个项目
+            共 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : all.length}</b> 个项目
           </span>
         </div>
 

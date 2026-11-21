@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { AlertTriangle, ChevronDown, ChevronRight, ListChecks, PenLine, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/common/DataStates"
 import { lintProse, type LintKind } from "@/pages/BidWorkspace/bidProseLinter"
 import { detectNumberConflicts, type NumberConflict } from "@/pages/BidWorkspace/composeGates"
 import { effectiveVoidStatus, VOID_STATUS_LABEL, type VoidItem } from "@/pages/BidWorkspace/bidTypes"
@@ -58,9 +59,13 @@ export function VoidRiskRail({
       </div>
 
       {items.length === 0 ? (
-        <p className="mt-2.5 rounded-md border border-dashed border-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">
-          还没有废标项检查结果。到第 ⑤ 步「废标项检查」跑一遍，逐条判定会出现在这里。
-        </p>
+        /* T1（2026-11-22）：空态统一走 EmptyState（compact）——引导语义不变，组件口径统一 */
+        <EmptyState
+          tone="compact"
+          className="mt-2.5 border-dashed"
+          title="还没有废标项检查结果"
+          hint="到第 ⑤ 步「废标项检查」跑一遍，逐条判定会出现在这里。"
+        />
       ) : risky.length === 0 ? (
         <p className="mt-2.5 rounded-md border border-primary/25 bg-primary/5 px-3 py-3 text-xs leading-relaxed text-primary">
           {items.length} 条废标条款全部判为合规。
@@ -215,9 +220,13 @@ export function ProseCheckRail({
       </div>
 
       {!report ? (
-        <p className="mt-2.5 rounded-md border border-dashed border-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">
-          {chapter ? "本章还没有正文，成稿后这里会自动体检（零 AI、零费用）。" : "先在左侧选一章，这里给该章的文风体检。"}
-        </p>
+        /* T1（2026-11-22）：空态统一走 EmptyState（compact）——指路语义不变 */
+        <EmptyState
+          tone="compact"
+          className="mt-2.5 border-dashed"
+          title={chapter ? "本章还没有正文" : "先在左侧选一章"}
+          hint={chapter ? "成稿后这里会自动体检（零 AI、零费用）。" : "选中后这里给该章的文风体检。"}
+        />
       ) : (
         <>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">

@@ -114,6 +114,8 @@ export function keyMetricsOf(
   qualRisk: QualRiskView,
   intelPendingCount: number,
   deadline: DeadlineInfo | null,
+  /** T1（2026-11-22）：资质台账汇总尚在加载——detail 不给「暂无」假结论，改显加载中 */
+  opts?: { qualLoading?: boolean },
 ): KeyMetricSpec[] {
   const qualSeverity: KeyMetricSeverity =
     qualRisk.urgent > 0 ? "danger" : qualRisk.watch > 0 ? "warning" : "info"
@@ -123,7 +125,11 @@ export function keyMetricsOf(
       title: "资质预警",
       value: qualRisk.urgent,
       unit: "项",
-      detail: qualRisk.total > 0 ? qualRisk.line : "暂无过期或临期证书",
+      detail: opts?.qualLoading
+        ? "资质台账汇总加载中…"
+        : qualRisk.total > 0
+          ? qualRisk.line
+          : "暂无过期或临期证书",
       severity: qualSeverity,
       actionLabel: qualRisk.urgent > 0 ? "立即核实" : "查看资质台账",
     },

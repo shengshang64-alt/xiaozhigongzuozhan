@@ -70,7 +70,10 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
   // 不在渲染期直接调 Date.now()（react-hooks/purity 约束，且与待办分桶的口径同源）
   const { nowTick } = p
   const deadline = useMemo(() => nearestDeadlineOf(p.projects, todayStartMs(nowTick)), [p.projects, nowTick])
-  const metrics = useMemo(() => keyMetricsOf(p.qualRisk, p.intelPendingCount, deadline), [p.qualRisk, p.intelPendingCount, deadline])
+  const metrics = useMemo(
+    () => keyMetricsOf(p.qualRisk, p.intelPendingCount, deadline, { qualLoading: p.qualLoading }),
+    [p.qualRisk, p.intelPendingCount, deadline, p.qualLoading],
+  )
   const priorityTasks = useMemo(() => priorityTasksOf(p.mustSee, 3), [p.mustSee])
   const todayEvents = useMemo(() => eventsTodayOf(p.activityEvents, nowTick), [p.activityEvents, nowTick])
 
@@ -91,7 +94,7 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
 
       <NewKeyMetrics
         metrics={metrics}
-        loading={p.crmLoading && p.intelLoading}
+        loading={p.qualLoading || (p.crmLoading && p.intelLoading)}
         onOpenDeadlineProject={() => {
           if (deadline) {
             const project = p.projects.find((pr) => pr.id === deadline.projectId)
