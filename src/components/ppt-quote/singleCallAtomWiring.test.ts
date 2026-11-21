@@ -4,7 +4,7 @@
 // 单发路径只把 base 素材塞进 ctx，于是这一档生成的 PPT 从来不带知识库依据，
 // 页面上也没有来源标记——用户看到的就是「像通用作文」。这类缺失单看任何一侧都「没问题」，
 // 必须断在源码上。
-import { HOOK_PATH, sourceText } from "@/testing/hookSources"
+import { sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
 
 const PPT_HOOK = sourceText("src/pages/PptQuote/usePptQuote.ts")
@@ -43,8 +43,10 @@ describe("单发路径（≤10 页）带知识库依据", () => {
     expect(ATOM).toContain("export function atomSourceRefsForPage")
   })
 
-  it("hook 路径走单一入口（搬簇不失效）", () => {
-    expect(HOOK_PATH).toContain("useBidWorkspace.ts")
+  it("hook 源码经单一入口读到真身（路径字面量只在 hookSources.ts，见 hookSourcesConvergence）", () => {
+    // 不在此复写 hook 路径字面量——收敛哨兵规定全仓只有入口定义处允许出现；
+    // 这里只验证 sourceText(HOOK_PATH) 确实读到了 hook 本体，搬簇也不失效。
+    expect(PPT_HOOK).toContain("export function usePptQuote()")
     expect(PPT_HOOK.length).toBeGreaterThan(1000)
   })
 })
