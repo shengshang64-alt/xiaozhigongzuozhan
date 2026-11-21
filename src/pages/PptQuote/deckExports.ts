@@ -651,7 +651,11 @@ function renderContentSlide(pptx: PptxGenJS, sl: SlideCtx, s: Slide, bodyFontSiz
   // 超过 6 条才回退为紧凑列表（此时确实需要列全，不再强行卡片化）。
   // ---------------------------------------------------------------------------
   addSlideTitle(sl, s.title)
-  const list = (bullets.length ? bullets : ["—"]).slice(0, 6)
+  // 无正文页（章节分隔、封面/谢幕复用等）：只留标题，不画「01 —」占位卡——
+  // 渲染冒烟实测占位卡让这类页看起来像「坏掉的空页」（2026-11-21 第十四场）。
+  // 干净的纯标题页本身就是合法的分隔页版式。
+  if (!bullets.length) return
+  const list = bullets.slice(0, 6)
   const roleAccent = roleAccentColor(s.role)
 
   if (list.length > 6) {
