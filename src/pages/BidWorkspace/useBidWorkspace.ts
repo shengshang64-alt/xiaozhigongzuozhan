@@ -187,7 +187,6 @@ import {
   mergeLotsScopeOnReparse,
   reqStructureSectionFrom,
   factSettingsSourceText,
-  findGateRecord,
   // R31（prompt-matrix-02）：评分细项编号大纲承接对账（纯本地零 AI）
   findUncoveredScoringIds,
   numberScoringItems,
@@ -210,7 +209,6 @@ import {
   submissionGatesConfirmed,
   submissionGatesUnconfirmedCount,
   daysUntilLocalDay,
-  GATE_KINDS,
   GATE_LABEL,
   hasAnySection,
   hasBidComposition,
@@ -4643,7 +4641,8 @@ export function useBidWorkspace() {
   const outlineDraftBackupRef = useRef<OutlineNode[] | null>(null)
   const [canUndoOutlineDraft, setCanUndoOutlineDraft] = useState(false)
   const materialPackRef = useRef<MaterialPack | null>(null)
-  const chaptersBackupRef = useRef<{ node_id: string; title: string; content?: string; part?: string; gen_status?: string; sections?: string[] }[] | null>(null)
+  // 备份存整章（Chapter[]）：撤销时原样写回 bid_chapters，窄化字面量类型会在撤销时丢字段
+  const chaptersBackupRef = useRef<Chapter[] | null>(null)
   const [canUndoMaterialBodies, setCanUndoMaterialBodies] = useState(false)
   const [materialPreview, setMaterialPreview] = useState<MaterialPackPreview | null>(null)
   const stashMaterialPack = useCallback((pack: MaterialPack) => {
@@ -5194,7 +5193,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       // 第十六轮 B2 改造 2.3：长标书（目标叶子数 >40）自动分步——call1 只出顶层章，
       // 逐技术章 call2 展开节/条（注入其余章标题防重复 + 叶子配额=leafGoal/技术章数 ±2），
       // 程序拼装后走既有 trim/validate/fix 流程；≤40 走现状单次生成，行为不变。
-      const staged = outlineScope !== "biz" && leafGoal > STAGED_OUTLINE_LEAF_GOAL
+      // biz 分支已在上方整体 return（商务骨架走本地 bidBizOutline），此处 scope 只剩 both/tech
+      const staged = leafGoal > STAGED_OUTLINE_LEAF_GOAL
       diagStaged = staged
       diagLeafGoal = leafGoal
       const stagedFailed: string[] = []
@@ -5329,7 +5329,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         requiredKeywords: readRequiredTechKeywords(),
       }
       // 用户反馈轮项 3 防御：关闭商务标时过滤模型违例/存量缓存产出的商务节点（开启时不过滤）
-      if (outlineScope !== "both") nodes = nodes.filter((n) => (outlineScope === "biz" ? isBizPart(n) : !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite))
+      if (outlineScope !== "both") nodes = nodes.filter((n) => !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite)
       // R290：大纲为空属生成失败，绝不能落到「大纲为空，点右上角「添加章」手动搭建」的文案上 ——
       // 那会让用户以为是正常使用状态，而实际是大纲生成失败（且失败原因已由 withJsonRepair 抛出）。
       // 此处兜底仍需抛出，且文案要能被 handleLlmError 直接透出（含中文即不被降级）。
@@ -5406,7 +5406,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
           // Q28 切片D：门禁重写同样整树替换，缩水即视为截断残缺——保留现状并终止门禁轮次
           if (!gateFixed.length || !acceptRewrittenOutline(nodes, gateFixed)) break
           nodes = gateFixed
-          if (outlineScope !== "both") nodes = nodes.filter((n) => (outlineScope === "biz" ? isBizPart(n) : !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite))
+          if (outlineScope !== "both") nodes = nodes.filter((n) => !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite)
         }
       } catch (e) {
         if (e instanceof AuthRequiredError) throw e
@@ -5428,7 +5428,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         setOutlineCoverage([])
       }
       // 用户反馈轮项 3 防御（兜底）：结构修复路径可能重新引入商务节点，setOutlineDraft 前再过滤一次
-      if (outlineScope !== "both") nodes = nodes.filter((n) => (outlineScope === "biz" ? isBizPart(n) : !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite))
+      if (outlineScope !== "both") nodes = nodes.filter((n) => !isBizPart(n) || judgeMustWrite(n, mwCtx).mustWrite)
       // R-021 残句治理（本地零 AI）：命中显式特征表的残句标题并入规范父章、术语类冗余兄弟章合并，叶子文本一律保留不删除，仅调整挂载层级与清洗标题；留痕供页面「原→新」对照
       // R-020：持久化 mustWrite 标记并回收误标商务的必写技术章（供导出闸门与页面纠偏）
       const mw = applyMustWrite(nodes, mwCtx)

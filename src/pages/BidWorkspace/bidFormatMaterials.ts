@@ -70,8 +70,10 @@ export type ChapterLike = {
   sections?: string[]
 }
 
-export type ApplyMaterialsResult = {
-  chapters: ChapterLike[]
+// 泛型化（2026-11-21 tsc 收敛）：调用方传 Chapter[] 时 chapters 应原样返回 Chapter[]——
+// 函数体只返回原对象或 {...ch} 扩展，不重建窄化对象，T 直通安全。
+export type ApplyMaterialsResult<T extends ChapterLike = ChapterLike> = {
+  chapters: T[]
   applied: string[]
   keptBiz: string[]
   keptTech: string[]
@@ -570,11 +572,11 @@ function findDraftContent(drafts: DraftChapter[], title: string): string {
 /**
  * 把完整材料写入已建章节：商务已有正文永不覆盖；技术空章写入，已有技术正文仅在 replace 时替换。
  */
-export function applyMaterialsToChapters(
-  chapters: ChapterLike[],
+export function applyMaterialsToChapters<T extends ChapterLike>(
+  chapters: T[],
   materials: MaterialChapter[],
   opts?: { techMode?: ApplyBodyMode },
-): ApplyMaterialsResult {
+): ApplyMaterialsResult<T> {
   const techMode: ApplyBodyMode = opts?.techMode ?? "keep"
   const byKey = new Map<string, MaterialChapter>()
   for (const m of materials) byKey.set(normalizeTitle(m.title), m)

@@ -72,9 +72,11 @@ export function moduleTitleOf(line: Pick<ChecklistLine, "product_name" | "module
   return p || m || "未命名模块"
 }
 
-export function moduleQueryOf(line: Pick<ChecklistLine, "product_name" | "module_name" | "module_func">): string {
+// 参数放宽为可选 module_func（2026-11-21 tsc 收敛）：draftFromSources 的行 Pick 不含
+// module_func，但查询词拼接本就容忍缺项（compactText+filter(Boolean)），行为不变。
+export function moduleQueryOf(line: { product_name?: string; module_name?: string; module_func?: string }): string {
   const parts = [line.product_name, line.module_name, line.module_func]
-    .map((x) => compactText(x))
+    .map((x) => compactText(x ?? ""))
     .filter(Boolean)
   const uniq: string[] = []
   const seen = new Set<string>()

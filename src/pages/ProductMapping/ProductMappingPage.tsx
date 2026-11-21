@@ -630,30 +630,36 @@ function ResultExportSection({ p }: { p: UseProductMapping }) {
             }}
           />
           {p.lastSavedId ? (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => navigate(`/solution-studio?tab=checklist&checklist=${encodeURIComponent(p.lastSavedId)}`)}
-              >
-                带到方案建设清单
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => navigate(`/solution-studio?checklist=${encodeURIComponent(p.lastSavedId)}&startSolution=1`)}
-              >
-                生成方案
-              </Button>
-              <Button
-                variant="outline"
-                data-testid="generate-quote-mapping"
-                onClick={() => {
-                  stashChecklistQuote({ checklistId: p.lastSavedId, quoteName: p.name.trim() || "建设清单报价" })
-                  navigate(checklistQuotePath())
-                }}
-              >
-                生成报价
-              </Button>
-            </>
+            (() => {
+              // 守卫收窄不进回调闭包（p.lastSavedId 可能随渲染变化）——捕获为常量后再用
+              const savedId = p.lastSavedId
+              return (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate(`/solution-studio?tab=checklist&checklist=${encodeURIComponent(savedId)}`)}
+                  >
+                    带到方案建设清单
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate(`/solution-studio?checklist=${encodeURIComponent(savedId)}&startSolution=1`)}
+                  >
+                    生成方案
+                  </Button>
+                  <Button
+                    variant="outline"
+                    data-testid="generate-quote-mapping"
+                    onClick={() => {
+                      stashChecklistQuote({ checklistId: savedId, quoteName: p.name.trim() || "建设清单报价" })
+                      navigate(checklistQuotePath())
+                    }}
+                  >
+                    生成报价
+                  </Button>
+                </>
+              )
+            })()
           ) : null}
         </div>
       </CardContent>

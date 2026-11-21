@@ -79,6 +79,7 @@ import {
   type SolutionComplianceMode,
   type SolutionRecord,
   type SolutionTypeKey,
+  toSolutionTypeKey,
 } from "./solutionTypes"
 
 // ---------------------------------------------------------------------------
@@ -1007,7 +1008,7 @@ export function useSolutionStudio() {
     if (!incoming) return
     chaptersSolutionLinkRef.current = incoming.solutionName || "standard-chapters"
     openNewWizard()
-    setFormTypeKey(incoming.preview.typeKey || "standard")
+    setFormTypeKey(toSolutionTypeKey(incoming.preview.typeKey))
     setFormSolutionName(incoming.solutionName)
     setFormHospital(incoming.hospital || incoming.solutionName)
     if (incoming.checklistId) {

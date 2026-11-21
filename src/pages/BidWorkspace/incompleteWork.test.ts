@@ -14,7 +14,8 @@ const emptyScore: ScoreCheckup = {
 }
 
 function ch(title: string, content: string): Chapter {
-  return { id: title, node_id: title, title, content } as Chapter
+  // 夹具只承载被测函数统计的字段（id/node_id/title/content），显式 double-cast 表达「其余字段与本测试无关」
+  return { id: title, node_id: title, title, content } as unknown as Chapter
 }
 
 describe("placeholderLeftoverCount / buildIncompleteWorkSummary", () => {

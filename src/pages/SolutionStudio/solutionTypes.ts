@@ -14,6 +14,12 @@ import { extractJsonCandidate, parseJsonTolerant } from "@/lib/jsonTolerant"
 
 export type SolutionTypeKey = "planning" | "feasibility" | "preliminary" | "custom" | "standard"
 
+/** 外部来源（建设清单预览/标准章交接）的 typeKey 是宽松 string——消费侧显式收敛到合法枚举，
+ * 非法值落回 "standard"（与旧 `|| "standard"` 空值兜底同向，但不再放过非法非空值）。 */
+export function toSolutionTypeKey(raw: string | undefined | null): SolutionTypeKey {
+  return raw === "planning" || raw === "feasibility" || raw === "preliminary" || raw === "custom" ? raw : "standard"
+}
+
 
 
 /**

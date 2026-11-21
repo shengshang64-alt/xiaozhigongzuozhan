@@ -479,7 +479,9 @@ export function useProductMapping() {
   const upsertMappingRef = useRef<
     ((norm: string, productName: string, productId: string) => Promise<void>) | null
   >(null)
-  const loadMappingsRef = useRef<(() => Promise<void>) | null>(null)
+  // loadMappings 实际返回 Promise<CheckMapping[]>（650 行消费返回值）；ref 只做调度不消费结果，
+  // 放宽为 Promise<unknown>——赋值处不再类型不符。
+  const loadMappingsRef = useRef<(() => Promise<unknown>) | null>(null)
   /** 2026-10-29：自定义模块名沉淀（写入 check_mappings.custom_name，product_id 留空） */
   const syncCustomNamesRef = useRef<((norm: string, names: string[]) => Promise<void>) | null>(null)
 

@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react"
 import { primaryTopicBadge, type HeadlineColumnKey } from "@/pages/IntelCenter/intelTopics"
 import type { IntelItemRow } from "@/pages/IntelCenter/useIntelCenter"
 

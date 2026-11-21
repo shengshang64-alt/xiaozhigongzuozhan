@@ -21,6 +21,7 @@ import { SolutionListPanel } from "@/components/solution-studio/SolutionListPane
 import { SolutionSubtabs } from "@/components/solution-studio/SolutionSubtabs"
 import { SolutionToKbWizard } from "@/components/solution-studio/SolutionToKbWizard"
 import { StudioToolbar } from "@/components/solution-studio/StudioToolbar"
+import { toSolutionTypeKey } from "@/pages/SolutionStudio/solutionTypes"
 import type { useSolutionStudio } from "./useSolutionStudio"
 
 export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
@@ -50,7 +51,7 @@ export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
             onStartSolutionWithChapters={(id, preview) => {
               p.startSolutionFromChecklist(id)
               const rec = p.checklist.myChecklists.find((c) => c.id === id)
-              p.setFormTypeKey(preview.typeKey || "standard")
+              p.setFormTypeKey(toSolutionTypeKey(preview.typeKey))
               p.setFormSolutionName(rec?.checklist_name || "建设清单方案")
               if (rec?.hospital) p.setFormHospital(rec.hospital)
               p.applyStandardChapterPreview(preview)
@@ -207,6 +208,8 @@ export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
         outlineAddChild={p.outlineAddChild}
         outlineAddRoot={p.outlineAddRoot}
         outlineMove={p.outlineMove}
+        // 此前漏传——NewSolutionWizard 内部 onStartSolutionWithChapters 路径调用它会 undefined 崩溃（真 bug）
+        applyStandardChapterPreview={p.applyStandardChapterPreview}
         outlineSkills={p.outlineSkills}
         productNames={productNames}
       />

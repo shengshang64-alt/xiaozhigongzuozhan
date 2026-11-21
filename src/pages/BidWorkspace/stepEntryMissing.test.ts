@@ -5,6 +5,7 @@ import {
   stepEntryMissing,
   submissionGatesConfirmed,
   submissionGatesUnconfirmedCount,
+  type BidProjectRecord,
   type ParseReport,
 } from "./bidTypes"
 
@@ -60,12 +61,23 @@ describe("stepEntryMissing 新七步准入", () => {
   })
 
   it("第 6 步仅有偏离表也可以进入", () => {
-    const proj = {
+    // 夹具按 DeviationTable 完整形状给最小合法行（stepEntryMissing 只看行数存在性）
+    const proj: Partial<BidProjectRecord> = {
       bid_chapters: [],
       response_map: {
         split_dim: "system",
         generated_at: "2026-11-14T00:00:00.000Z",
-        rows: [{ clause_text: "支持国产数据库", response_level: "full" }],
+        rows: [
+          {
+            clause_id: "1",
+            clause_text: "支持国产数据库",
+            source: "招标文件",
+            response_node: "技术方案",
+            response_level: "full",
+            response_summary: "",
+            bid_ref: "",
+          },
+        ],
       },
     }
     expect(stepEntryMissing(6, proj)).toBe("")

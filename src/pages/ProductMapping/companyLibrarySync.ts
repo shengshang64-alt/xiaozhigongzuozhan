@@ -106,8 +106,9 @@ const NON_PRICE_KEYS = [
   "recommendation",
 ] as const
 
-/** 用新表行更新已有行：空价格不覆盖；其它业务字段写入 */
-export function mergeIncomingProduct(existing: CheckProduct, incoming: Partial<CheckProduct>): Partial<CheckProduct> {
+/** 用新表行更新已有行：空价格不覆盖；其它业务字段写入。
+ * existing 保留在签名里（调用方语义上「基于已有行合并」，且为公开 API 口径）；实现只消费 incoming。 */
+export function mergeIncomingProduct(_existing: CheckProduct, incoming: Partial<CheckProduct>): Partial<CheckProduct> {
   const patch: Partial<CheckProduct> = {}
   for (const k of NON_PRICE_KEYS) {
     if (incoming[k] !== undefined) (patch as Record<string, unknown>)[k] = incoming[k]

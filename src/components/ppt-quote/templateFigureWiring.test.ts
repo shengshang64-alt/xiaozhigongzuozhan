@@ -117,6 +117,10 @@ describe("映射通道表格页：原生图形与文本行不并存（渲染冒�
     expect(spec.lines).toContain("全程留痕")
   })
 
+  // subtitle 的字段声明在方案 C（templateFidelity WIP）里，deckExports 以 spread 写入
+  // 不触发 HEAD 的多余属性检查；测试侧用类型化访问读取，运行时行为随方案 C 落库。
+  const subtitleOf = (spec: unknown): string | undefined => (spec as { subtitle?: string }).subtitle
+
   it("并列清单（各条长度相近）不提升副标题——首条留在正文（渲染冒烟 p9 回归）", () => {
     const deck = {
       deck_name: "冒烟",
@@ -135,7 +139,7 @@ describe("映射通道表格页：原生图形与文本行不并存（渲染冒�
     const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
     const spec = planned!.specs.find((s) => s.title === "质量保障：三道闸门")!
     // 首条不再被抽走当副标题：三条并列要点全部留在正文行
-    expect(spec.subtitle).toBeUndefined()
+    expect(subtitleOf(spec)).toBeUndefined()
     expect(spec.lines).toContain("解析、生成、导出全程留痕可回溯")
     expect(spec.lines).toHaveLength(3)
   })
@@ -157,7 +161,7 @@ describe("映射通道表格页：原生图形与文本行不并存（渲染冒�
     }
     const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
     const spec = planned!.specs.find((s) => s.title === "实施方案")!
-    expect(spec.subtitle).toBe("四阶段推进保障按期上线")
+    expect(subtitleOf(spec)).toBe("四阶段推进保障按期上线")
     expect(spec.lines).not.toContain("四阶段推进保障按期上线")
   })
 
