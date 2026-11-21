@@ -268,6 +268,21 @@ export function locateTechRequirementSection(
       how: "heading",
     }
   }
+  // F3 定性（2026-11-21 E2E）：主循环全失败时，先区分「没找到标题」与「标题命中但正文过短」——
+  // 合成夹具技术章仅 168 字时就是后者。把原因讲清（章节名 + 实际字数 + 阈值），失败才可解释：
+  // 用户能判断该补原文、还是该走人工确认，而不是面对笼统的「未找到」。
+  for (const key of TECH_CHAPTER_HINTS) {
+    const hit = locateNamedSection(tender, key)
+    if (!hit || !hit.body.trim() || isRejectedHeading(hit.heading)) continue
+    if (hit.body.trim().length < DEVIATION_MIN_SECTION_CHARS) {
+      return {
+        heading: "",
+        body: "",
+        label: `已按标题定位到「${hit.heading}」，但该章正文仅 ${hit.body.trim().length} 字（低于 ${DEVIATION_MIN_SECTION_CHARS} 字可信阈值）——请核对原文是否确为技术要求章节，或走人工确认条款`,
+        how: "none",
+      }
+    }
+  }
   return {
     heading: "",
     body: "",
