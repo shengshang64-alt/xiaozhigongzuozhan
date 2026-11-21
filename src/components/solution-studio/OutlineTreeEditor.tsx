@@ -1,21 +1,7 @@
 import { useState } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
-import type { OutlineNode, OutlinePart } from "@/pages/SolutionStudio/solutionTypes"
-
-function countOutlineTree(nodes: OutlineNode[] | null | undefined): { chapters: number; sections: number } {
-  const list = nodes ?? []
-  let sections = 0
-  const walk = (items: OutlineNode[]) => {
-    for (const n of items) {
-      const kids = n.children ?? []
-      sections += kids.length
-      if (kids.length) walk(kids)
-    }
-  }
-  walk(list)
-  return { chapters: list.length, sections }
-}
+import { countOutlineTree, type OutlineNode, type OutlinePart } from "@/pages/SolutionStudio/solutionTypes"
 
 function groupOutlineByPart(nodes: OutlineNode[] | null | undefined): { biz: OutlineNode[]; tech: OutlineNode[] } {
   const biz: OutlineNode[] = []

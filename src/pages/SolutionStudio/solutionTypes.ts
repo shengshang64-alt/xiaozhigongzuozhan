@@ -36,6 +36,22 @@ export type OutlinePart = "biz" | "tech"
 
 export type OutlineNode = { id: string; title: string; children: OutlineNode[]; part?: OutlinePart; /** R31：叶节点承接评分编号，如 "[响应:R1,R3]" */ description?: string; /** R-020：与 part 解耦的必写标记（评分办法/技术关键词/★▲/要求性表述命中即必写） */ mustWrite?: boolean; /** R-023：章节来源（tender=招标目录原文命中 / scoring=技术评分项派生） */ origin?: "tender" | "scoring" }
 
+/** F2 统一口径（2026-11-21）：章=顶层节点数，节=递归全部下级。此前大纲树头递归计数、
+ * 全纲校验列表只数直接子节点——同一大纲一处 3 节一处 17 节。纯函数放此供两处复用。 */
+export function countOutlineTree(nodes: OutlineNode[] | null | undefined): { chapters: number; sections: number } {
+  const list = nodes ?? []
+  let sections = 0
+  const walk = (items: OutlineNode[]) => {
+    for (const n of items) {
+      const kids = n.children ?? []
+      sections += kids.length
+      if (kids.length) walk(kids)
+    }
+  }
+  walk(list)
+  return { chapters: list.length, sections }
+}
+
 
 
 export type ChapterGenStatus = "pending" | "generating" | "done" | "failed"

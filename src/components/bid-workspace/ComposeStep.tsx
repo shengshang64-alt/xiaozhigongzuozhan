@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { ChapterEditor } from "@/components/solution-studio/ChapterEditor"
+import { countOutlineTree } from "@/pages/SolutionStudio/solutionTypes"
 import { OutlineTreeEditor } from "@/components/solution-studio/OutlineTreeEditor"
 import { ChapterBudgetBar } from "@/components/bid-workspace/ChapterBudgetBar"
 import { BidChapterNavTree } from "@/components/bid-workspace/BidChapterNavTree"
@@ -1078,7 +1079,11 @@ export function ComposeStep(p: ComposeStepProps) {
                   </span>
                   <span className="min-w-0 flex-1 text-card-foreground">大纲层级</span>
                   <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {outlineTree.length} 章 · {outlineTree.reduce((s, n) => s + (n.children?.length ?? 0), 0)} 节
+                    {(() => {
+                      // F2（2026-11-21）：与大纲树头共用同一递归口径（countOutlineTree），不再一处 3 节一处 17 节
+                      const c = countOutlineTree(outlineTree)
+                      return `${c.chapters} 章 · ${c.sections} 节`
+                    })()}
                   </span>
                 </li>
                 <li className="flex items-center gap-2 px-3.5 py-2 text-[12px]">
