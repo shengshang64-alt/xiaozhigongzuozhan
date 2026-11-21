@@ -84,7 +84,6 @@ describe("大纲确认步 · 同主题页合并建议", () => {
       title: t,
       intent: "同一论点被拆成两页",
       kind: "bullets",
-      bullets: ["各系统数据分散，口径不一致", "跨系统共享困难"],
     })
     renderOutline([
       plan("封面", "cover"),
