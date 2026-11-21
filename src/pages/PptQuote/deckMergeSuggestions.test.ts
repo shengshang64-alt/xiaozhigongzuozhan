@@ -108,3 +108,29 @@ describe("suggestMergeCandidates：同主题相邻纯文字页", () => {
     expect(mergeSuggestionsSummary([])).toBe("")
   })
 })
+
+describe("大纲确认步的 plan 形态（无 bullets，有 intent）", () => {
+  it("同题+同意图两页 → 报候选（大纲步的合并建议真实可用，不因缺 bullets 变死代码）", () => {
+    // 真实形态：normalizeSlidePlan 白名单归一化，SlidePlan 只有 title/intent/kind
+    const mk = (t: string) => ({ title: t, intent: "同一论点被拆成两页", kind: "bullets" })
+    const r = suggestMergeCandidates([mk("现状：数据孤岛制约业务协同"), mk("现状：数据孤岛制约业务协同")])
+    expect(r).toHaveLength(1)
+    expect(r[0].score).toBeGreaterThanOrEqual(MERGE_SIMILARITY_MIN)
+  })
+
+  it("光秃标题（无 bullets 无 intent）不参与——通用标题撞车不误报", () => {
+    const r = suggestMergeCandidates([
+      { title: "总结", kind: "bullets" },
+      { title: "总结", kind: "bullets" },
+    ])
+    expect(r).toHaveLength(0)
+  })
+
+  it("intent 不同且标题不同 → 不报（plan 形态的负例）", () => {
+    const r = suggestMergeCandidates([
+      { title: "现状：数据孤岛制约业务协同", intent: "描述系统割裂现状", kind: "bullets" },
+      { title: "平台分三层承载全部业务", intent: "介绍总体架构", kind: "bullets" },
+    ])
+    expect(r).toHaveLength(0)
+  })
+})

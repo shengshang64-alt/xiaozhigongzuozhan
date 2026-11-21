@@ -22,6 +22,8 @@ import { bigramScore } from "@/pages/BidWorkspace/deviationClauseTree"
  */
 export type MergeablePage = {
   title?: string
+  /** 大纲确认步的 SlidePlan 只有意图说明没有正文要点（normalizeSlidePlan 白名单式归一化） */
+  intent?: string
   bullets?: readonly string[]
   notes?: string
   kind?: string
@@ -53,14 +55,18 @@ function isMergeable(s: MergeablePage): boolean {
   const kind = s.kind ?? "bullets"
   if (kind !== "bullets") return false
   if (s.figures?.length || s.chart || s.kpi?.length || s.image) return false
-  const text = `${s.notes ?? ""}${(s.bullets ?? []).join("")}`
+  const text = `${s.notes ?? ""}${(s.bullets ?? []).join("")}${s.intent ?? ""}`
   if (text.includes(GAP_BODY_HEAD)) return false
-  return (s.bullets ?? []).some((b) => (b ?? "").trim())
+  // deck 侧的 Slide 靠 bullets 判「有实质内容」；大纲确认步的 SlidePlan 没有 bullets
+  // （normalizeSlidePlan 白名单式归一化），靠 intent 说明参与——否则合并建议在大纲步永远不触发。
+  const hasBullet = (s.bullets ?? []).some((b) => (b ?? "").trim())
+  const hasIntent = (s.intent ?? "").trim() !== ""
+  return hasBullet || hasIntent
 }
 
-/** 参与相似度比对的页面文本（标题 + 要点，压空白） */
+/** 参与相似度比对的页面文本（标题 + 意图 + 要点，压空白） */
 function pageText(s: MergeablePage): string {
-  return [s.title ?? "", ...(s.bullets ?? [])].filter(Boolean).join(" ").replace(/\s+/g, " ").trim()
+  return [s.title ?? "", s.intent ?? "", ...(s.bullets ?? [])].filter(Boolean).join(" ").replace(/\s+/g, " ").trim()
 }
 
 /**
