@@ -3480,6 +3480,7 @@ export function useBidWorkspace() {
   }, [blockIfArchived, costConfirm, handleLlmError, maxFigures, requireLogin, runFigureBackfill])
 
   const openProject = useCallback(    (rec: BidProjectRecord) => {
+    setOutlineGenError(null)
       // A1 修复：进入新项目前先按旧项目 id 冲刷三组防抖草稿，再兜底设置补丁，杜绝跨项目串写
       flushTenderDraft()
       flushRefTpl()
@@ -4679,7 +4680,12 @@ export function useBidWorkspace() {
     }
     writeOutlineDraft(pid, outlineDraft)
   }, [outlineDraft, activeProject?.id, activeProject?.bid_outline])
-  const [outlineLoading, setOutlineLoading] = useState(false)
+    // P0-1 红线收口：大纲生成失败的**会话内持久**错误横幅。
+  // 失败 toast 几秒就消失，而大纲页此前只剩「大纲为空 0 章 0 节」——用户看不出「刚才那次失败了、
+  // 为什么失败、怎么重试」。诊断本体仍走 recordOutlineDiag（写快照、归档复盘可见）；
+  // 这里补的是大纲页当前会话的可见性。openProject / 生成开始时清除。
+  const [outlineGenError, setOutlineGenError] = useState<string | null>(null)
+const [outlineLoading, setOutlineLoading] = useState(false)
   // R58（B28）：关键解析项缺失但项目已有大纲时，二次确认是否继续重新生成（默认取消，防覆盖）
   const [outlineCriticalConfirmOpen, setOutlineCriticalConfirmOpen] = useState(false)
   const [outlineCriticalConfirmText, setOutlineCriticalConfirmText] = useState("")
@@ -5143,7 +5149,8 @@ export function useBidWorkspace() {
     if (!hasBidComposition(cur.parse_report)) {
       toast.info("未解析到「响应文件要求」的响应文件组成，大纲将按评分办法与常规骨架兜底编排；建议回到第 2 步补勾并解析该项以严格对齐招标组成要求")
     }
-    setOutlineLoading(true)
+    setOutlineGenError(null)
+        setOutlineLoading(true)
     // R56（B27）：本次尝试的实际规模要带进失败诊断，而 catch 在 try 之外读不到 try 内的 const
     let diagStaged = false
     let diagLeafGoal = 0
@@ -5563,6 +5570,8 @@ export function useBidWorkspace() {
         leafGoal: diagLeafGoal,
       })
       handleLlmError(e, "大纲生成失败，请重试")
+      // P0-1 红线：失败必须持久可见——toast 会消失，这条横幅留在大纲页直到下次生成或切项目
+      setOutlineGenError(`${cls.reason}${cls.detail ? `：${cls.detail}` : ""}`)
     } finally {
       setOutlineLoading(false)
     }
@@ -11179,6 +11188,7 @@ const kbEmptyHintShown = new Set<string>()
     saveParseConfig,
     confirmStartParse,
     // ③ 编制
+    outlineGenError,
     outlineDraft,
     outlineLoading,
     outlineResidueFixes,

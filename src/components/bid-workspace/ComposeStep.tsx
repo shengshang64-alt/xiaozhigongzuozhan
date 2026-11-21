@@ -190,6 +190,8 @@ type ComposeStepProps = Pick<
   | "overreachForChapter"
   | "removeScopeOverreach"
   | "generationClauseSource"
+  // P0-1 红线收口：大纲生成失败的会话内持久横幅（失败必须可见、可解释、可重试）
+  | "outlineGenError"
   // P0-3 收口：只重跑知识库检索（不改正文）
   | "retryChapterKbGrounding"
   | "kbRetryBusy"
@@ -1048,6 +1050,20 @@ export function ComposeStep(p: ComposeStepProps) {
                 /* 右栏评分点覆盖常驻可见，无需滚动定位 */
               }}
             />
+            {/* P0-1 红线：大纲生成失败必须持久可见——toast 会消失，这条横幅留到下次生成或切项目 */}
+            {p.outlineGenError ? (
+              <div
+                role="alert"
+                data-outline-gen-error
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs leading-relaxed"
+              >
+                <p className="font-medium text-destructive">上次大纲生成失败</p>
+                <p className="mt-0.5 text-muted-foreground">{p.outlineGenError}</p>
+                <p className="mt-0.5 text-muted-foreground">
+                  可直接再点「生成大纲」重试；若持续失败，请检查右上角模型状态与接口账户额度。
+                </p>
+              </div>
+            ) : null}
             {/* 原型中栏第二卡：编号与层级全纲校验（真值：章数/节数 + 评分点缺口） */}
             <section className="rounded-lg border border-border bg-card shadow-sm">
               <header className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
