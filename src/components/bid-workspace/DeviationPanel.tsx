@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, MapPin, Plus, Table2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -99,7 +99,10 @@ export function DeviationPanel(p: DeviationPanelProps) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   // R81：当前页（0 起）。只切渲染切片，全量 rows 仍用于统计/导出。
   const [page, setPage] = useState(0)
-  const rows = p.deviationTable?.rows ?? []
+  // rows 包一层 useMemo：`?? []` 每次渲染都产生新数组身份，会让下游 oneToOne
+  // memo 的 [rows] 依赖失稳（react-hooks/exhaustive-deps: 'rows' logical expression）。
+  // deviationTable 引用不变时 rows 身份不变，memo 不会白算。
+  const rows = useMemo(() => p.deviationTable?.rows ?? [], [p.deviationTable])
   // R81：先按全局行序切片，再对切片重新分组——跨页时同一来源会在相邻两页各出现一次，
   // 组头如实标注「本页 X 条 / 全部 Y 条」，不假装整组都在这一页。
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
@@ -120,9 +123,14 @@ export function DeviationPanel(p: DeviationPanelProps) {
     setExpandedKey(null)
   }
   const [preambleDraft, setPreambleDraft] = useState(p.deviationPreamble || DEFAULT_DEVIATION_PREAMBLE)
-  useEffect(() => {
+  // props 变化时同步本地草稿：React 官方「调整状态」模式（渲染期比较上一次值），
+  // 替代原来的 useEffect + setState——那是 set-state-in-effect 反模式（级联渲染）。
+  // 语义不变：deviationPreamble 变化（含外部写回/切项目）即重置草稿。
+  const [lastPreamble, setLastPreamble] = useState(p.deviationPreamble)
+  if (lastPreamble !== p.deviationPreamble) {
+    setLastPreamble(p.deviationPreamble)
     setPreambleDraft(p.deviationPreamble || DEFAULT_DEVIATION_PREAMBLE)
-  }, [p.deviationPreamble])
+  }
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const commitPreamble = () => {
     const next = preambleDraft
