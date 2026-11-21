@@ -72,7 +72,12 @@ rem Vite re-optimizes dependencies it must delete node_modules\.vite\deps_temp_*
 rem (hundreds of files in one go), which trips the guard and kills the dev
 rem server with SAFE_DELETE_BULK_CONFIRM_REQUIRED. Clearing NODE_OPTIONS here
 rem keeps that guard away from Vite's own cache maintenance.
-start "Vite" /min cmd /c "cd /d ""%ROOT%"" && set NODE_OPTIONS= && node ""%ROOT%\node_modules\vite\bin\vite.js"" --config ""%ROOT%\vibex-local\vite.local.config.ts"" --host 0.0.0.0 --port 8000"
+rem Same lesson as the PocketBase branch above: the supervisor runs this hidden,
+rem so Vite's crash output is lost forever unless redirected. Measured 2026-11-21:
+rem vite died 5+ times over two days (dev-watchdog.log streak=2) with zero
+rem diagnosable output -- the redirect must live INSIDE the "cmd /c" string,
+rem because a redirect on the outer start line does not reach the child console.
+start "Vite" /min cmd /c "cd /d ""%ROOT%"" && set NODE_OPTIONS= && node ""%ROOT%\node_modules\vite\bin\vite.js"" --config ""%ROOT%\vibex-local\vite.local.config.ts"" --host 0.0.0.0 --port 8000 >> ""%ROOT%\vite_run.log"" 2>&1"
 
 set /a VITE_WAIT=0
 :vite_poll
