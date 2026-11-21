@@ -31,6 +31,17 @@ export type FidelitySlideSpec = {
   nativeOps?: NativeOp[]
   /** 正文行；为空/省略时该页使用标题样张页 */
   lines?: string[]
+  /**
+   * 卡片式目录页的导出侧入参：置 true 且有 lines 时，保真通道按 skill 目录规范
+   * 把 items 填进模板的「序号 / 项标题」两列卡片形状（1/3/5 左列、2/4/6 右列），
+   * 不走通用「清空其余文字」路径——通用路径会把目录卡片的序号与项标题全部清空，
+   * 导致目录变空卡片（实测确认）。填充失败（样张不是卡片式目录）时回退通用通道。
+   * 缺省 false = 旧行为不变。运行时实现随卡片式目录功能落库；本字段先行声明，
+   * 保证 deckExports 的目录页 spec 类型一致（tsc -b 可过）。
+   */
+  agendaCards?: boolean
+  /** 卡片式目录的起始序号（目录分批时每批延续编号，默认 1） */
+  agendaStartNo?: number
   /** R189：演讲者备注；逐行成段写入 notesSlide，备注非空要求模板含 notesMaster */
   notes?: string
   /**
