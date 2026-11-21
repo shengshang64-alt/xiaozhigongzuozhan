@@ -42,6 +42,13 @@ export default defineConfig({
     // R2（整仓重构 · 部署壳）：/__pb 与 /__sc 两条前缀的定义搬到根 vite.proxy.ts 单一真源，
     // 与 `vite preview`（build 后托管）共用同一份口径——否则增强服务在 preview 路径上会静默 404。
     proxy: buildProxy(),
+    // 2026-11-21 崩溃根因确诊（vite_run.log 首次抓到现场）：watcher 对 Windows 上正被
+    // 写入/锁定的临时文件抛 EBUSY，FSWatcher 的 unhandled 'error' 事件直接杀死 vite 进程。
+    // 两天内 5+ 次崩溃（dev-supervisor.log streak=2）全部此类；其中两次是 .scratch/ppt-smoke
+    // 里 LibreOffice 转换的 lu*.tmp 所致。非源码目录一律不 watch，整类崩溃就此消失。
+    watch: {
+      ignored: ['**/.scratch/**', '**/dist/**', '**/.tsc-base/**', '**/.tsc-head/**', '**/pocketbase/pb_data/**', '**/*.log'],
+    },
   },
   preview: {
     host: "0.0.0.0",
