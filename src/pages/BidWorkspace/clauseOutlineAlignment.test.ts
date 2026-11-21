@@ -2,7 +2,7 @@
 // 覆盖核验却按大纲全深度叶子统计 —— 补入瞬间转绿、交付物里却一个字都没有（假绿）。
 // 本文件锁死三件事：①条款落点归一到「章 → 节」的节层（生成唯一可见层）；②大纲与章节清单对齐只增不删；
 // ③不存在「只写 bid_outline 不写 bid_chapters」的补入出口（源码扫描守卫）。纯 node fs，无需 jsdom/RTL。
-import { hookSources, sourceText } from "@/testing/hookSources"
+import { HOOK_PATH, hookSources, sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
 import {
   alignChaptersWithOutline,
@@ -779,7 +779,8 @@ describe("mergeOutlineIntoChapters · 确认大纲不清空已有章节", () => 
 describe("大纲页同屏对照（2026-11-21 E2E 第一件缺项收口）", () => {
   const COMPOSE = read("components/bid-workspace/ComposeStep.tsx")
   const PAGE = read("pages/BidWorkspace/BidWorkspacePage.tsx")
-  const HOOK = read("pages/BidWorkspace/useBidWorkspace.ts")
+  // 路径字面量不落本文件（R57 收敛哨兵）：hook 源码统一经 HOOK_PATH 读取
+  const HOOK = sourceText(HOOK_PATH)
 
   it("中栏渲染「响应的招标条款」对照卡，行内「看原文」走既有 clauseLocate 弹窗", () => {
     expect(COMPOSE).toContain('data-testid="node-clause-mapping"')
