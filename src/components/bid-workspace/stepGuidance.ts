@@ -79,7 +79,9 @@ export function stepGuidance(step: number, proj: BidProjectRecord | null): StepG
         step,
         stepLabel,
         doing: chapters.length
-          ? `编制大纲与范围（已建 ${chapters.length} 章）`
+          // T2（2026-11-22）：标明数据来源——这里数的是章节清单（bid_chapters），
+          // 与大纲树（草稿/已确认大纲）是两套字段，不标来源就会出现「同一大纲两个章数」
+          ? `编制大纲与范围（章节清单已建 ${chapters.length} 章）`
           : "生成或导入大纲，选定商务/技术范围",
         next: confirmed
           ? `去「${labelOf(4)}」逐章生成正文（已有正文不会被确认大纲清空）`

@@ -104,3 +104,30 @@ describe("④ 大纲树展示与生成/导入入口", () => {
     expect(coverageInOutline).toBeGreaterThan(COMPOSE.indexOf("条款覆盖移到中栏"))
   })
 })
+
+// --------------------------- T2（2026-11-22）：同一大纲四处章数一致 ---------------------------
+// 页头/全纲校验/大纲树三处都必须走 countOutlineTree 递归口径（此前校验列表只数直接子节点，
+// 同一大纲一处 3 节一处 17 节）；指引「已建 N 章」数的是章节清单，必须标来源「章节清单」。
+describe("T2 · 大纲章/节计数单一口径", () => {
+  it("全纲校验列表与大纲树头共用 countOutlineTree（单一真源）", () => {
+    expect(COMPOSE).toContain("countOutlineTree(outlineTree)")
+    expect(TREE).toContain("countOutlineTree(nodes)")
+    // 页头徽标也是同一口径（F2 真页实测：页头 3 节与树内 22 节并存就是这里漏改）
+    expect(COMPOSE).toContain("countOutlineTree(outlineTree)")
+    expect(COMPOSE).not.toContain('outlineTree.reduce((s, n) => s + (n.children?.length ?? 0), 0)} 节')
+  })
+
+  it("递归口径：孙层也计入节数（与树头渲染一致）", async () => {
+    const { countOutlineTree } = await import("@/pages/SolutionStudio/solutionTypes")
+    const tree = [
+      { id: "c1", title: "甲章", children: [{ id: "s1", title: "一节", children: [{ id: "g1", title: "孙层", children: [] }] }, { id: "s2", title: "二节", children: [] }] },
+      { id: "c2", title: "乙章", children: [] },
+    ]
+    expect(countOutlineTree(tree)).toEqual({ chapters: 2, sections: 3 })
+  })
+
+  it("指引的章数标明来源（章节清单），不与大纲树混称", () => {
+    const GUIDE = readSrc("./stepGuidance.ts")
+    expect(GUIDE).toContain("章节清单已建 ${chapters.length} 章")
+  })
+})

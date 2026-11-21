@@ -601,8 +601,11 @@ export function ComposeStep(p: ComposeStepProps) {
             {showOutline ? (
               <>
                 <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">
-                  {outlineTree.length} 章 ·{" "}
-                  {outlineTree.reduce((s, n) => s + (n.children?.length ?? 0), 0)} 节
+                  {/* F2（2026-11-22）：页头徽标与树头/校验列表统一递归口径——真页实测此处 3 节与树内 22 节并存 */}
+                  {(() => {
+                    const c = countOutlineTree(outlineTree)
+                    return `${c.chapters} 章 · ${c.sections} 节`
+                  })()}
                 </span>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${
@@ -1006,6 +1009,14 @@ export function ComposeStep(p: ComposeStepProps) {
               </div>
             )}
             {/* 循环 5 A3：归档只读——大纲树编辑锁交互（查看保留）。条款覆盖移到中栏，避免挤掉树的可见高度。 */}
+            {/* F4（2026-11-21 E2E 实测）：树显示的是**未确认草稿**；确认后草稿清空，树为空但已确认
+                大纲仍在——空态必须把这一点讲清，否则用户会以为大纲丢了去手动重建。 */}
+            {!p.outlineDraft.length && projectOutlineNodes?.length ? (
+              <div className="shrink-0 rounded-md border border-border bg-muted/40 px-3 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                大纲树显示的是未确认草稿（当前为空）。项目已确认的大纲（{projectOutlineNodes.length} 章）原样保留、
+                覆盖核验也按它统计；此处「添加章」或重新生成会产生新草稿，确认时走变更预览、不删已有正文。
+              </div>
+            ) : null}
             <div className={`flex min-h-0 flex-1 flex-col ${locked ? "pointer-events-none opacity-60" : ""}`}>
               <OutlineTreeEditor
                 nodes={p.outlineDraft}
