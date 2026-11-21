@@ -76,3 +76,41 @@ describe("大纲确认步 · 页型配额预览", () => {
     expect(strip.textContent).toContain("达标，可生成")
   })
 })
+
+describe("大纲确认步 · 同主题页合并建议", () => {
+  it("纯文字超额且有近重复相邻页 → 显示「建议合并」", () => {
+    const dup = (t: string): SlidePlan => ({
+      id: `dup-${t}-${Math.random().toString(36).slice(2)}`,
+      title: t,
+      intent: "同一论点被拆成两页",
+      kind: "bullets",
+      bullets: ["各系统数据分散，口径不一致", "跨系统共享困难"],
+    })
+    renderOutline([
+      plan("封面", "cover"),
+      dup("现状：数据孤岛制约业务协同"),
+      dup("现状：数据孤岛制约业务协同"),
+      plan("平台分三层承载全部业务", "architecture"),
+      plan("分三期落地先试点后推广", "flow"),
+      plan("评级目标是硬指标", "kpi"),
+      plan("谢谢聆听", "summary"),
+    ])
+    const box = screen.getByTestId("merge-suggestions")
+    expect(box.textContent).toContain("建议合并：")
+    expect(box.textContent).toContain("只提示、不自动合并删页")
+    expect(box.textContent).toContain("高度同主题")
+  })
+
+  it("无近重复页时不显示合并建议（不误报）", () => {
+    renderOutline([
+      plan("封面", "cover"),
+      plan("现状：数据孤岛制约业务协同", "bullets"),
+      plan("平台分三层承载全部业务", "architecture"),
+      plan("分三期落地先试点后推广", "flow"),
+      plan("评级目标是硬指标", "kpi"),
+      plan("谢谢聆听", "summary"),
+    ])
+    expect(screen.queryByTestId("merge-suggestions")).not.toBeInTheDocument()
+    expect(screen.queryByText(/建议合并/)).not.toBeInTheDocument()
+  })
+})

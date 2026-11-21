@@ -21,6 +21,8 @@ import { ROLE_LABEL_CN } from "@/pages/PptQuote/deckSchema"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
 // P0-2：大纲确认时预览页型配额达标情况（与 enforceOutlineKindQuota 同源口径，改一处生效）
 import { kindQuotaFor } from "@/pages/PptQuote/deckOutlineQuota"
+// P0-2：同主题相邻纯文字页的「建议合并」只读提示（不自动合并）
+import { mergeSuggestionsSummary, suggestMergeCandidates } from "@/pages/PptQuote/deckMergeSuggestions"
 
 export function DeckOutlineStep({
   outline,
@@ -86,6 +88,10 @@ export function DeckOutlineStep({
     const unmet = items.filter((x) => (x.isMax ? x.have > x.need : x.have < x.need))
     return { items, unmet, allOk: unmet.length === 0 }
   }, [outline])
+
+  // P0-2：纯文字超额时给「相邻同主题页合并」的只读建议——页型达标率的根治项是合并同主题页，
+  // 但合并要删页，只提示不自动做；页面上有现成的删除按钮，用户看完理由自己动手。
+  const mergeHints = useMemo(() => suggestMergeCandidates(outline), [outline])
 
   function move(i: number, dir: -1 | 1) {
     const j = i + dir
@@ -156,6 +162,14 @@ export function DeckOutlineStep({
             <p className="mt-0.5 text-muted-foreground">
               缺口：{quota.unmet.map((x) => `${x.label}（${x.isMax ? `超 ${x.have - x.need} 页` : `差 ${x.need - x.have} 页`}）`).join("、")}。
               架构/流程页可在下方把对应页的页型下拉改成 architecture / flow；没有素材依据的数字不要硬凑。
+            </p>
+          ) : null}
+          {mergeHints.length ? (
+            <p className="mt-1 flex items-start gap-1 text-muted-foreground" data-testid="merge-suggestions">
+              <span className="shrink-0 font-medium text-foreground">建议合并：</span>
+              <span className="min-w-0 flex-1">
+                {mergeSuggestionsSummary(mergeHints)}。合并后用每页的「删除页」按钮删掉多余那页——只提示、不自动合并删页。
+              </span>
             </p>
           ) : null}
         </div>
