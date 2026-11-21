@@ -469,7 +469,7 @@ export function mapRequirementSegments(raw: string, lines: ChecklistLine[]): Req
       return names.some((n) => seg.text.includes(n))
     })
     const checkedHits = hits.filter((l) => l.checked !== false)
-    let mapping: ReqSegmentMapping = "unmapped"
+    let mapping: ReqSegmentMapping
     if (hits.length === 0) mapping = "unmapped"
     else if (checkedHits.length === hits.length) mapping = "mapped"
     else mapping = "partial"

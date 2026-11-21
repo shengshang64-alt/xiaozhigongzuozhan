@@ -97,7 +97,7 @@ const HINT_KIND: Array<{ re: RegExp; kind: FillBlankKind }> = [
   { re: /项目名称|采购人|招标人|采购单位|采购人名称/, kind: "name" },
 ]
 
-const BLANK_TOKEN_RE = /[＿_]{3,}|（[ 　]{2,}）|（[＿_]{2,}）|□{2,}|×{3,}|X{3,}|…{2,}/g
+const BLANK_TOKEN_RE = /[＿_]{3,}|（[ \u3000]{2,}）|（[＿_]{2,}）|□{2,}|×{3,}|X{3,}|…{2,}/g
 
 function blankLabel(kind: FillBlankKind, hint?: string): string {
   const cleaned = (hint ?? "").replace(/^[待请填]+[：:]?/, "").trim()
@@ -221,7 +221,7 @@ function cleanDocTitle(raw: string): string {
  */
 export function normalizeTemplateBlanks(source: string): { body: string; blanks: { kind: FillBlankKind; label: string }[] } {
   const blanks: { kind: FillBlankKind; label: string }[] = []
-  let body = String(source ?? "")
+  const body = String(source ?? "")
   const re = new RegExp(BLANK_TOKEN_RE.source, "g")
   const pieces: string[] = []
   let last = 0

@@ -26,7 +26,7 @@ export function stashChecklistPptOutline(payload: ChecklistPptOutlinePayload): v
 }
 
 export function consumeChecklistPptOutline(): ChecklistPptOutlinePayload | null {
-  let raw: string | null = null
+  let raw: string | null
   try {
     raw = sessionStorage.getItem(CHECKLIST_PPT_OUTLINE_KEY)
     if (raw) sessionStorage.removeItem(CHECKLIST_PPT_OUTLINE_KEY)

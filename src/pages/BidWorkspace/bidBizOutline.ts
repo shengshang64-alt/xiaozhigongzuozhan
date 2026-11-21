@@ -245,7 +245,8 @@ export function draftsToOutline(drafts: DraftChapter[], makeId: () => string = d
 
 /** 只保留来源文本作框架，截断过长正文；不改写、不补造。 */
 export function clipFramework(content: string | null | undefined, max = 4000): string | undefined {
-  const s = String(content ?? "").replace(/\u0000/g, "").trim()
+  // \u0000 剥离改走 split/join：no-control-regex 禁止正则字面量里的控制字符，语义不变
+  const s = String(content ?? "").split("\u0000").join("").trim()
   if (!s) return undefined
   return s.length > max ? `${s.slice(0, max)}\n…` : s
 }

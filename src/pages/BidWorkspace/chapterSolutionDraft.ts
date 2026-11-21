@@ -21,7 +21,7 @@ export function normalizeChapterTitle(title: string): string {
   return (title ?? "")
     .replace(/^\s*第\s*[0-9零〇一二三四五六七八九十百]+\s*[章节篇部分]\s*/u, "")
     .replace(/^\s*[（(]?[0-9零〇一二三四五六七八九十]+[)）]\s*/u, "")
-    .replace(/^\s*\d+(\.\d+)*\s*[\.、．]?\s*/u, "")
+    .replace(/^\s*\d+(\.\d+)*\s*[.、．]?\s*/u, "")
     .replace(/\s+/g, "")
     .trim()
 }

@@ -26,7 +26,7 @@ export function stashStandardChaptersSolution(payload: StandardChaptersSolutionP
 }
 
 export function consumeStandardChaptersSolution(): StandardChaptersSolutionPayload | null {
-  let raw: string | null = null
+  let raw: string | null
   try {
     raw = sessionStorage.getItem(STANDARD_CHAPTERS_SOLUTION_KEY)
     if (raw) sessionStorage.removeItem(STANDARD_CHAPTERS_SOLUTION_KEY)

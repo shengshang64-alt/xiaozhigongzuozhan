@@ -21,7 +21,7 @@ export function stashChecklistQuote(payload: ChecklistQuotePayload): void {
 }
 
 export function consumeChecklistQuote(): ChecklistQuotePayload | null {
-  let raw: string | null = null
+  let raw: string | null
   try {
     raw = sessionStorage.getItem(CHECKLIST_QUOTE_KEY)
     if (raw) sessionStorage.removeItem(CHECKLIST_QUOTE_KEY)

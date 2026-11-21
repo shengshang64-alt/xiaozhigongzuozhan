@@ -12,7 +12,7 @@ function sliceFn(name: string): string {
   if (!m) throw new Error(`未找到 ${name}`)
   // 取该回调到下一个顶层 const / 文件片段（足够覆盖函数体）
   const start = m.index
-  const next = src.slice(start + m[0].length).search(/\n  const [A-Za-z]/)
+  const next = src.slice(start + m[0].length).search(/\n {2}const [A-Za-z]/)
   return next >= 0 ? src.slice(start, start + m[0].length + next) : src.slice(start, start + 8000)
 }
 
