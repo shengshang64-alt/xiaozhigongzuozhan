@@ -11404,6 +11404,8 @@ const kbEmptyHintShown = new Set<string>()
     focusPositionInChapter,
     // ③ 条款覆盖（改造 3）
     outlineClauseTotal: outlineClauses.length,
+    // 同屏对照（2026-11-21）：大纲页选中章/节 → 响应的招标条款原文（ComposeStep 消费）
+    outlineClauses,
     coveredClauseCount,
     uncoveredClauses,
     addClauseToOutline,

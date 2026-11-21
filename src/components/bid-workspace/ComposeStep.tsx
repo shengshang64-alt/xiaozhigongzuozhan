@@ -36,7 +36,7 @@ import { PrintChapterFlow, PrintExportButton } from "@/components/common/PrintEx
 import { useResizableSidebar } from "@/components/common/useResizableSidebar"
 import { BidWordPreview } from "./BidWordPreview"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
-import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, FIGURES_UNLIMITED, previewOutlineChanges, sectionText, type BidScope } from "@/pages/BidWorkspace/bidTypes"
+import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, clauseMatchesTitle, FIGURES_UNLIMITED, previewOutlineChanges, sectionText, type BidScope, type RequirementClause } from "@/pages/BidWorkspace/bidTypes"
 import type { DraftChapter } from "@/pages/BidWorkspace/bidDraftMerge"
 import type { OutlineMergeMode } from "@/pages/BidWorkspace/bidBizOutline"
 import { outlineNeedsConfirm } from "@/pages/BidWorkspace/bidBizOutline"
@@ -215,6 +215,8 @@ type ComposeStepProps = Pick<
   | "focusSectionInChapter"
   | "focusPositionInChapter"
   | "outlineClauseTotal"
+  // 同屏对照（2026-11-21）：选中章/节 → 响应的招标条款原文
+  | "outlineClauses"
   | "coveredClauseCount"
   | "uncoveredClauses"
   | "addClauseToOutline"
@@ -406,6 +408,15 @@ export function ComposeStep(p: ComposeStepProps) {
   const [uncoveredOpen, setUncoveredOpen] = useState(false)
   // P0-1：未落点条款「看原文」弹窗（只读，不改大纲数据）
   const [clauseLocate, setClauseLocate] = useState<{ title: string; excerpt: string } | null>(null)
+  // 同屏对照（第一件，2026-11-21）：选中章/节 ↔ 响应的招标条款——
+  // 与覆盖核验同一把尺子（clauseMatchesTitle），选中后不出屏直接回原文核对。
+  const outlineMatchedClauses = useMemo(() => {
+    const node = outlineSel?.node
+    if (!node) return [] as RequirementClause[]
+    const title = String(node.title ?? "").trim()
+    if (!title) return [] as RequirementClause[]
+    return (p.outlineClauses ?? []).filter((cl) => clauseMatchesTitle(cl.text, title) || clauseMatchesTitle(title, cl.text))
+  }, [outlineSel, p.outlineClauses])
   const [outlineChangePreview, setOutlineChangePreview] = useState<null | {
     addedTitles: string[]
     refreshedCount: number
@@ -1051,6 +1062,45 @@ export function ComposeStep(p: ComposeStepProps) {
                 /* 右栏评分点覆盖常驻可见，无需滚动定位 */
               }}
             />
+            {/* 同屏对照（第一件）：选中章/节响应的招标条款原文——点「看原文」回原文核对，不出屏。 */}
+            {outlineSel && outlineMatchedClauses.length > 0 ? (
+              <section className="rounded-lg border border-border bg-card shadow-sm" data-testid="node-clause-mapping">
+                <header className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
+                  <h3 className="text-[13.5px] font-semibold text-card-foreground">响应的招标条款</h3>
+                  <div className="flex-1" />
+                  <span className="text-[11.5px] text-muted-foreground">
+                    {outlineMatchedClauses.length} 条 · {outlineSel.node.title}
+                  </span>
+                </header>
+                <ul className="divide-y divide-border/60">
+                  {outlineMatchedClauses.slice(0, 8).map((cl) => (
+                    <li key={cl.id} className="flex items-start gap-2 px-3.5 py-2">
+                      <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
+                        {cl.no || "条款"}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs leading-relaxed text-muted-foreground" title={cl.text}>
+                        {cl.text}
+                      </span>
+                      <button
+                        type="button"
+                        className="shrink-0 rounded px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/10"
+                        onClick={() =>
+                          setClauseLocate({
+                            title: `${cl.no || "条款"} · ${outlineSel.node.title}`,
+                            excerpt: cl.text,
+                          })
+                        }
+                      >
+                        看原文
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {outlineMatchedClauses.length > 8 ? (
+                  <p className="px-3.5 py-2 text-[11px] text-muted-foreground">其余 {outlineMatchedClauses.length - 8} 条略，标题调整后对照随之更新。</p>
+                ) : null}
+              </section>
+            ) : null}
             {/* P0-1 红线：大纲生成失败必须持久可见——toast 会消失，这条横幅留到下次生成或切项目 */}
             {p.outlineGenError ? (
               <div

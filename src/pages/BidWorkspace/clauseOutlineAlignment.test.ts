@@ -773,3 +773,32 @@ describe("mergeOutlineIntoChapters · 确认大纲不清空已有章节", () => 
     expect(preview.removedTitles).toEqual(merged.removedTitles)
   })
 })
+
+// --------------------------- 同屏对照：大纲页选中章/节 → 响应的招标条款原文 ---------------------------
+
+describe("大纲页同屏对照（2026-11-21 E2E 第一件缺项收口）", () => {
+  const COMPOSE = read("components/bid-workspace/ComposeStep.tsx")
+  const PAGE = read("pages/BidWorkspace/BidWorkspacePage.tsx")
+  const HOOK = read("pages/BidWorkspace/useBidWorkspace.ts")
+
+  it("中栏渲染「响应的招标条款」对照卡，行内「看原文」走既有 clauseLocate 弹窗", () => {
+    expect(COMPOSE).toContain('data-testid="node-clause-mapping"')
+    expect(COMPOSE).toContain("响应的招标条款")
+    expect(COMPOSE).toContain("setClauseLocate({")
+    expect(COMPOSE).toContain("excerpt: cl.text")
+  })
+
+  it("条款匹配与覆盖核验同一把尺子（clauseMatchesTitle 双向）", () => {
+    expect(COMPOSE).toContain("clauseMatchesTitle(cl.text, title) || clauseMatchesTitle(title, cl.text)")
+  })
+
+  it("数据显式补传：Props Pick 声明 outlineClauses，BidWorkspacePage 两处实例各传一次", () => {
+    expect(COMPOSE).toContain('| "outlineClauses"')
+    const n = PAGE.split("outlineClauses={p.outlineClauses}").length - 1
+    expect(n, "BidWorkspacePage 必须给两处 ComposeStep 实例显式补传").toBe(2)
+  })
+
+  it("hook 返回 outlineClauses（数据源单一：与覆盖核验同一份 outlineClauses）", () => {
+    expect(HOOK).toContain("outlineClauses,")
+  })
+})

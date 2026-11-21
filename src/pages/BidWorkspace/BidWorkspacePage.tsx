@@ -798,6 +798,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               focusSectionInChapter={p.focusSectionInChapter}
               focusPositionInChapter={p.focusPositionInChapter}
               outlineClauseTotal={p.outlineClauseTotal}
+              outlineClauses={p.outlineClauses}
               coveredClauseCount={p.coveredClauseCount}
               uncoveredClauses={p.uncoveredClauses}
               addClauseToOutline={p.addClauseToOutline}
@@ -994,6 +995,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               focusSectionInChapter={p.focusSectionInChapter}
               focusPositionInChapter={p.focusPositionInChapter}
               outlineClauseTotal={p.outlineClauseTotal}
+              outlineClauses={p.outlineClauses}
               coveredClauseCount={p.coveredClauseCount}
               uncoveredClauses={p.uncoveredClauses}
               addClauseToOutline={p.addClauseToOutline}
