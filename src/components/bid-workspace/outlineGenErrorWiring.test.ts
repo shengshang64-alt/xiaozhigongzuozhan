@@ -44,3 +44,23 @@ describe("大纲生成失败横幅：可见、可解释、可重试", () => {
     expect(HOOK).toContain("handleLlmError(e, \"大纲生成失败，请重试\")")
   })
 })
+
+describe("横幅跨刷新持久化：从快照历史派生", () => {
+  it("从 stageHistory 最近一条 outline 快照派生失败诊断", () => {
+    expect(HOOK).toContain("parseOutlineDiag(snap.payload)")
+    expect(HOOK).toContain("lastOutlineDiagFromHistory")
+  })
+
+  it("仅当大纲仍为空时展示（生成成功后失败描述自动解除）", () => {
+    const idx = HOOK.indexOf("outlineGenErrorPersistent")
+    const body = HOOK.slice(idx, idx + 700)
+    expect(body).toContain("outlineStillEmpty")
+    expect(body).toContain("bid_outline")
+  })
+
+  it("会话内横幅优先于历史派生（刚失败的一次即时显示）", () => {
+    const idx = HOOK.indexOf("outlineGenErrorPersistent")
+    const body = HOOK.slice(idx, idx + 700)
+    expect(body).toContain("if (outlineGenError) return outlineGenError")
+  })
+})

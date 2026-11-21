@@ -862,6 +862,7 @@ import {
 } from "./parseCoverage"
 import {
   buildOutlineDiag,
+  parseOutlineDiag,
   classifyOutlineFailure,
   outlineDiagLabel,
   shouldRecordOutlineDiag,
@@ -4685,6 +4686,31 @@ export function useBidWorkspace() {
   // 为什么失败、怎么重试」。诊断本体仍走 recordOutlineDiag（写快照、归档复盘可见）；
   // 这里补的是大纲页当前会话的可见性。openProject / 生成开始时清除。
   const [outlineGenError, setOutlineGenError] = useState<string | null>(null)
+  /**
+   * 跨刷新持久化：从快照历史派生「最近一次大纲失败诊断」。
+   *
+   * 会话内横幅（outlineGenError）刷新即失；但失败诊断已写进 bid_stage_snapshots
+   * （recordOutlineDiag → SNAPSHOT_DIAG_KEY），所以只要大纲**仍为空**且历史里最近一条
+   * outline 快照是失败诊断，就如实恢复显示——失败不会因为刷新页面被遗忘。
+   * 大纲一旦有了内容（生成成功过），失败诊断就不再展示（它描述的困境已经解除）。
+   */
+  const lastOutlineDiagFromHistory = useMemo(() => {
+    for (const snap of stageHistory) {
+      if (snap.stage !== "outline") continue
+      const diag = parseOutlineDiag(snap.payload)
+      if (!diag) continue
+      return diag
+    }
+    return null
+  }, [stageHistory])
+  const outlineGenErrorPersistent = useMemo(() => {
+    if (outlineGenError) return outlineGenError
+    const outlineStillEmpty = !(activeProject?.bid_outline ?? []).length && !outlineDraft.length
+    if (!outlineStillEmpty) return null
+    const d = lastOutlineDiagFromHistory
+    if (!d) return null
+    return `${d.reason}${d.detail ? `：${d.detail}` : ""}`
+  }, [outlineGenError, lastOutlineDiagFromHistory, activeProject?.bid_outline, outlineDraft.length])
 const [outlineLoading, setOutlineLoading] = useState(false)
   // R58（B28）：关键解析项缺失但项目已有大纲时，二次确认是否继续重新生成（默认取消，防覆盖）
   const [outlineCriticalConfirmOpen, setOutlineCriticalConfirmOpen] = useState(false)
@@ -11188,7 +11214,7 @@ const kbEmptyHintShown = new Set<string>()
     saveParseConfig,
     confirmStartParse,
     // ③ 编制
-    outlineGenError,
+    outlineGenError: outlineGenErrorPersistent,
     outlineDraft,
     outlineLoading,
     outlineResidueFixes,
