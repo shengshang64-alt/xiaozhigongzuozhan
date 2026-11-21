@@ -187,7 +187,7 @@ const TEMPLATE_FIGURE_PALETTE: NativePalette = {
  *
  * 返回 null 表示「这册不适合走映射通道」，调用方回退旧通道。
  */
-function planMappedFidelityExport(
+export function planMappedFidelityExport(
   deck: { deck_name: string; deck_type: string; audience: string; duration_min: number; slides: Slide[] },
   today: string,
   mapping: TemplateMappingZ,
@@ -248,17 +248,19 @@ function planMappedFidelityExport(
         if (v !== undefined) lines.push(`${c}：${v}${s.chart!.unit ?? ""}`)
       })
     }
+    // P0-2 补完：同一份原生图示规划也交给模板通道——套模板时架构/流程页同样是可编辑形状，
+    // 而不是「模板版式 + 一串文字」。有要点/有配图的页不交给模板通道（图示会与文字/图叠在一起）。
+    // 注意顺序：nativeOps 规划必须先于表格文本行——图示以形状画出时，表格不再拼成文本行，
+    // 否则同一张表「文字版 + 图形版」双重渲染（2026-11-21 渲染冒烟实测发现）。
+    const nativeFig = s.image || bodyBullets.length ? null : (s.figures ?? []).find((f) => canRenderNativeFigure(f))
+    const nativeOps = nativeFig ? planNativeFigure(nativeFig, TEMPLATE_FIGURE_PALETTE) : undefined
     if (s.kpi?.length) lines.push(...s.kpi.map((k) => `${k.value}  ${k.label}`))
     // 表格存在 figures 里（FigureSpec type=table），不在 Slide 顶层
     const tableFig = s.figures?.find((f) => f.type === "table")
-    if (tableFig && tableFig.type === "table") {
+    if (tableFig && tableFig.type === "table" && !nativeOps?.length) {
       lines.push(tableFig.columns.join("  |  "))
       for (const row of tableFig.rows) lines.push(row.join("  |  "))
     }
-    // P0-2 补完：同一份原生图示规划也交给模板通道——套模板时架构/流程页同样是可编辑形状，
-    // 而不是「模板版式 + 一串文字」。有要点/有配图的页不交给模板通道（图示会与文字/图叠在一起）。
-    const nativeFig = s.image || bodyBullets.length ? null : (s.figures ?? []).find((f) => canRenderNativeFigure(f))
-    const nativeOps = nativeFig ? planNativeFigure(nativeFig, TEMPLATE_FIGURE_PALETTE) : undefined
     specs.push({
       title: s.title || `第 ${i + 1} 页`,
       ...(lines.length ? { lines } : {}),

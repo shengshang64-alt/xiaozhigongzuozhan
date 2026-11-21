@@ -6,6 +6,8 @@
 // 单看任何一侧都「没问题」——所以断在源码上。
 import { sourceText } from "@/testing/hookSources"
 import { describe, expect, it } from "vitest"
+import { planMappedFidelityExport } from "@/pages/PptQuote/deckExports"
+import type { Slide } from "@/pages/PptQuote/pptQuoteTypes"
 
 const EXPORTS = sourceText("src/pages/PptQuote/deckExports.ts")
 const FIDELITY = sourceText("src/pages/PptQuote/templateFidelity.ts")
@@ -48,5 +50,70 @@ describe("模板通道接入原生图示", () => {
     // 规划函数只读 spec.layers/steps/columns/items 的文本，不出现自造模块名的常量表
     expect(FIGURES).not.toMatch(/const\s+MODULE_NAMES\s*=/)
     expect(FIGURES).toContain("layer.modules")
+  })
+})
+
+describe("映射通道表格页：原生图形与文本行不并存（渲染冒烟 2026-11-21 回归）", () => {
+  // 功能级回归：表格页此前「文字版（lines 拼列行）+ 图形版（nativeOps）」双重渲染，
+  // 套模板导出后同一张表出现两遍（渲染冒烟 p7 实测）。修法：nativeOps 存在时不拼表格文本行。
+  const slide = (patch: Partial<Slide> & { id: string; title: string }): Slide => ({
+    bullets: [],
+    notes: "",
+    ...patch,
+  })
+
+  const MAPPING = {
+    cover: "layout1",
+    agenda: "layout2",
+    section: "layout3",
+    bullets: "layout4",
+    kpi: "layout4",
+    chart: "layout4",
+    table: "layout4",
+    flow: "layout4",
+    architecture: "layout4",
+    image: "layout4",
+    summary: "layout6",
+  }
+
+  it("纯表格页：nativeOps 出表格形状，lines 不再拼表格文本行", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [
+        slide({
+          id: "t1",
+          title: "现状与目标能力对照",
+          kind: "table",
+          figures: [
+            { type: "table", title: "对照", columns: ["维度", "现状", "目标"], rows: [["电子病历", "4 级", "5 级"]] },
+          ],
+        }),
+      ],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    expect(planned).not.toBeNull()
+    // specs[0] 是自动插入的封面页——按标题找到表格页本体
+    const spec = planned!.specs.find((s) => s.title === "现状与目标能力对照")!
+    expect(spec.nativeOps?.length).toBeGreaterThan(0)
+    expect(spec.nativeOps?.some((op) => op.op === "table")).toBe(true)
+    for (const line of spec.lines ?? []) expect(line).not.toContain("|")
+    expect((spec.lines ?? []).join("")).not.toContain("电子病历")
+  })
+
+  it("纯要点页：无 nativeOps，lines 照常带要点（不误伤）", () => {
+    const deck = {
+      deck_name: "冒烟",
+      deck_type: "presale",
+      audience: "评审",
+      duration_min: 15,
+      slides: [slide({ id: "b1", title: "三道闸门", kind: "bullets", bullets: ["全程留痕", "逐条响应"] })],
+    }
+    const planned = planMappedFidelityExport(deck, "2026-11-21", MAPPING)
+    const spec = planned!.specs.find((s) => s.title === "三道闸门")!
+    expect(spec.nativeOps ?? []).toHaveLength(0)
+    expect(spec.lines).toContain("全程留痕")
   })
 })
