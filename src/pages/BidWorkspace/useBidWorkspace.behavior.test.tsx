@@ -376,4 +376,47 @@ describe("R84 快照恢复必须等落库：PATCH 失败不得谎报成功", () 
       h.failPatch = false
     }
   })
+
+  it("章节快照认不出小节标题：正文照样恢复，但不得清空 section_stats、不得标 done（R175 假完成回归）", async () => {
+    const prevChapters = h.project.bid_chapters
+    const oldStats = [
+      { title: "5.1 售后服务响应体系", chars: 120 },
+      { title: "5.2 故障响应时效", chars: 90 },
+    ]
+    h.project.bid_chapters = [
+      {
+        node_id: "c1",
+        title: "第五章 售后服务",
+        sections: ["5.1 售后服务响应体系", "5.2 故障响应时效"],
+        content: "旧正文",
+        gen_status: "done",
+        section_stats: oldStats,
+      },
+    ] as never
+    try {
+      const { result } = await mountWithProject()
+      // 快照正文里没有「5.1 / 5.2」标题行 → resyncStatsWithContent 返回 null
+      const legacy = "这是一段历史正文，没有小节标题行。"
+      const row = snapshotRow({
+        id: "s-ch-legacy",
+        stage: "chapter",
+        label: "章节正文生成：第五章 售后服务",
+        payload: { chapter_id: "c1", content: legacy },
+      })
+      const chapter = () => result.current.activeProject?.bid_chapters.find((c) => c.node_id === "c1")
+      await act(async () => {
+        await result.current.restoreSnapshot(row, false)
+      })
+      // 正文照旧恢复（用户要的就是这段文字）
+      expect(chapter()?.content).toBe(legacy)
+      // 但 stats 不得被清空——清空会让 hasPendingSections 判 false、isTrulyDoneChapter 判 true，
+      // 残缺章被计成「完成」
+      expect(chapter()?.section_stats).toEqual(oldStats)
+      // 且状态不得标 done：降为 failed 并留下可读原因
+      expect(chapter()?.gen_status).toBe("failed")
+      expect(String(chapter()?.genError ?? "")).toContain("无法按小节核对完整性")
+    } finally {
+      h.project.bid_chapters = prevChapters as never
+    }
+  })
 })

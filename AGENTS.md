@@ -28,8 +28,8 @@
 |---|---|---|
 | 1 | `npx tsc -b` | 0 error |
 | 2 | `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 npx vite build` | 构建成功 |
-| 3 | `npx vitest run` | 全绿（基线 **546 files（543 passed + 3 skipped 文件） / 6182 passed / 11 skipped**，2026-11-25 单命令整包实测） |
-| 4 | `npx eslint .` | error ≤ **102** 且 warning ≤ **11**（存量债预算，见 `eslint-budget.json`；2026-11-25 按当场实测下调 105→102） |
+| 3 | `npx vitest run` | 全绿（基线 **546 files（543 passed + 3 skipped 文件） / 6184 passed / 11 skipped**，2026-11-25 单命令整包实测） |
+| 4 | `npx eslint .` | error ≤ **102** 且 warning ≤ **10**（存量债预算，见 `eslint-budget.json`；2026-11-25 按当场实测下调 105→102，随后 warning 11→10） |
 
 > 第 3、4 条基线随轮次下降，**以 `eslint-budget.json` 与 `docs/evolution/_loop_state.json` 的 `gatesBaseline` 为准**（两者必须同源，
 > `pnpm verify:eslint-budget` 会校验；不同源直接 exit 1）。改基线必须**同时**改这三处，否则会重演历史上「151 / 160 / 163 三个数字并存」的口径分裂。
@@ -58,6 +58,11 @@
 > （R84：PATCH 失败不得谎报成功），实测 **546 files（543 passed + 3 skipped）/ 6176 passed / 11 skipped**，上表再同步。
 > **同日 section_stats 漂移修复轮**新增 6 例（chapterCompletion.test.ts：按标题行重算统计，含「改写后旧统计切片漂移」回归），
 > 实测 **546 files（543 passed + 3 skipped）/ 6182 passed / 11 skipped**，上表再同步。
+> **同日 review 修复轮**（回收站徽标不再承诺自动清除 / 快照恢复认不出小节标题不清空 stats 且降 status）
+> 新增 2 例（bidTrashRetention.test.ts +1 例「徽标不得出现自动清除」、useBidWorkspace.behavior.test.tsx +1 例
+> 「认不出小节标题不得清空 stats 也不得标 done」），
+> 实测 **546 files（543 passed + 3 skipped）/ 6184 passed / 11 skipped**；同轮把 `exportBidWord` 漏列的
+> `warnExpiredQuals` 补进依赖数组，全仓 eslint warning 11→10，上表第 3、4 条各按当场实测同步。
 
 **第 2 条的前缀是必需的**：本机沙箱通过 `NODE_OPTIONS` 注入了 safe-delete 守卫，
 `vite build` 清空 `dist/` 时会触发批量删除拦截（阈值 50，`dist/assets` 有 260+ 文件）。

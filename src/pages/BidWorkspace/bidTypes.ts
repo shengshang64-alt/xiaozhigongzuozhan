@@ -8567,11 +8567,13 @@ export function trashRemainDays(deletedAt: string | null | undefined, now: Date 
   return Math.max(0, TRASH_RETAIN_DAYS - elapsedDays)
 }
 
-/** T3：过期（剩余 0 天）不再自动彻底删除——改「待人工彻底删除」，删除必须人工点按钮 */
+/** T3：过期（剩余 0 天）不再自动彻底删除——改「待人工彻底删除」，删除必须人工点按钮。
+ *  文案同步（2026-11-25）：自动清除代码已删，徽标不得再承诺「N 天后自动清除」——
+ *  否则用户以为到期会自己消失，实际永久留存直到人工点「彻底删除」。 */
 export function trashRemainLabel(remain: number | null): string {
-  if (remain === null) return "即将自动清除"
+  if (remain === null) return "保留期未知 · 待人工彻底删除"
   if (remain <= 0) return "已超过保留期 · 待人工彻底删除"
-  return `${remain} 天后自动清除`
+  return `保留期还剩 ${remain} 天`
 }
 
 

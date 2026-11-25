@@ -980,14 +980,14 @@ export function BidProjectList(p: BidProjectListProps) {
             <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
               {shownTrash.length}
             </span>
-            <span className="text-xs text-muted-foreground">删除的项目保留 30 天，可恢复</span>
+            <span className="text-xs text-muted-foreground">删除的项目可随时恢复；超期需人工彻底删除，不会自动清除</span>
           </header>
           {shownTrash.length === 0 ? (
             <div className="flex flex-col items-center gap-2.5 px-5 py-10 text-center">
               <Trash2 className="h-7 w-7 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground">回收站是空的</p>
               <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
-                删除的投标项目会在这里保留 30 天，期间可随时恢复；归档项目不进回收站。
+                删除的投标项目会在这里保留，期间可随时恢复；超过 30 天只标记「待人工彻底删除」，不会被自动清除；归档项目不进回收站。
               </p>
               <Button
                 variant="outline"

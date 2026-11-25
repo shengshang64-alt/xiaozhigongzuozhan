@@ -30,15 +30,21 @@ describe("trashRemainDays（回收站剩余天数判据）", () => {
     expect(trashRemainLabel(trashRemainDays("2026-09-20T00:00:00.000Z", now))).toBe("已超过保留期 · 待人工彻底删除")
   })
 
-  it("临近到期（≤3 天）给 destructive 提醒判据（label 仍带天数）", () => {
-    expect(trashRemainLabel(3)).toBe("3 天后自动清除")
-    expect(trashRemainLabel(1)).toBe("1 天后自动清除")
+  it("临近到期（≤3 天）仍只提示天数，不许承诺「自动清除」", () => {
+    expect(trashRemainLabel(3)).toBe("保留期还剩 3 天")
+    expect(trashRemainLabel(1)).toBe("保留期还剩 1 天")
   })
 
-  it("无法解析的 deletedAt 返回 null（显示「即将自动清除」口径不变）", () => {
+  it("徽标文案不得出现「自动清除」（自动清除代码已删，说了就是骗用户）", () => {
+    for (const r of [null, 0, 1, 3, 30]) {
+      expect(trashRemainLabel(r)).not.toMatch(/自动清除/)
+    }
+  })
+
+  it("无法解析的 deletedAt 返回 null → 标「保留期未知」而非「即将自动清除」", () => {
     expect(trashRemainDays("", now)).toBeNull()
     expect(trashRemainDays(undefined, now)).toBeNull()
     expect(trashRemainDays("not-a-date", now)).toBeNull()
-    expect(trashRemainLabel(null)).toBe("即将自动清除")
+    expect(trashRemainLabel(null)).toBe("保留期未知 · 待人工彻底删除")
   })
 })

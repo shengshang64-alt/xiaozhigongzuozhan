@@ -7498,6 +7498,8 @@ const kbEmptyHintShown = new Set<string>()
       // 不变量：生成用的章必须是 nodeId 指的那一章。历史 bug 里 idx 来自另一条索引（快照/过滤列表），
       // 与 nodeId 错位后「按 idx 取章写提示词、按 nodeId 写回正文」，正文就会串到别的章。
       idx = resolveChapterIndex(chaptersNow, nodeId, idx)
+      // 显式判 < 0（resolveChapterIndex 找不到即返回 -1）：别依赖 chaptersNow[-1] === undefined 这种越界行为
+      if (idx < 0) throw new Error("章节不存在")
       const ch = chaptersNow[idx]
       if (!ch) throw new Error("章节不存在")
       if (!isGenTargetChapter(ch, normalizeBidScope(cur.gen_options), cur.gen_options?.generate_demo === true))
@@ -10422,7 +10424,7 @@ const kbEmptyHintShown = new Set<string>()
     } finally {
       setExportBusy("")
     }
-  }, [flushEditingContent])
+  }, [flushEditingContent, warnExpiredQuals])
 
   const exportReport = useCallback(
     async (kind: "parse" | "dup_void" | "eval") => {
@@ -10679,15 +10681,24 @@ const kbEmptyHintShown = new Set<string>()
             setSnapshotBusyId("")
             return
           }
-          // R85：快照 payload 只带正文，不带 section_stats——恢复后必须按正文标题行重算，
-          // 认不出小节标题就清空（旧统计配新正文会让「按小节扩写/缩写」切到错误的片段）。
+          // R85：快照 payload 只带正文，不带 section_stats——恢复后必须按正文标题行重算。
+          // R175 副作用（2026-11-25 修）：认不出标题时**不能清空 stats**——stats 一空，
+          // hasPendingSections 立刻判 false，isTrulyDoneChapter 随即为 true，残缺章会被计成「完成」。
+          // 现在的口径：认得出才重算并标 done；认不出保留旧 stats 并把状态降为 failed（待人工/续跑补齐），
+          // 正文照样恢复（用户要的就是这段文字），只是不再谎报「这章已完成」。
           const titles = target.section_stats?.length
             ? target.section_stats.map((s) => s.title)
             : (target.sections ?? [])
           const nextStats = resyncStatsWithContent(content, titles)
+          const statsUnresolved = nextStats === null && (target.section_stats?.length ?? 0) > 0
           // R84：先等落库结果再动编辑器与提示——旧实现是 fire-and-forget，PATCH 未落盘也弹「已恢复」，
           // 页面随即跳离时请求被中断，用户看到成功、库里却还是旧正文（2026-11-25 实测复现）。
-          const saved = await updateChapter(chId, { content, gen_status: "done", section_stats: nextStats ?? [] })
+          const saved = await updateChapter(chId, {
+            content,
+            gen_status: statsUnresolved ? "failed" : "done",
+            genError: statsUnresolved ? "恢复的正文未含原小节标题行，无法按小节核对完整性，请续写补齐后再导出" : "",
+            section_stats: nextStats ?? target.section_stats ?? [],
+          })
           if (!saved) {
             // 落库失败：回滚本地乐观更新，编辑区不得显示未落库的正文
             applyProjectState(cur)
