@@ -96,6 +96,10 @@ async function loadModules() {
     "./modules/anytxt.js",
     // PPT 渲染质检（2026-10-30：导出后把 pptx 渲染成图，检查真实效果）
     "./modules/pptRender.js",
+    // PPT 导出后 QA 闸门（2026-11-17 方案 C·B 线：GordenPPTSkill 内容/母版/标题/目录 QA）
+    "./modules/pptQa.js",
+    // PPT 导出后 WPS COM 收尾增强（2026-11-17 方案 C·C 线：兼容性自检+字体回退+标准另存）
+    "./modules/wpsExport.js",
     // AI 绘图 Provider（2026-10-30：密钥只在服务端环境变量，前端不碰）
     "./modules/aiImage.js",
   ]

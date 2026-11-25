@@ -239,6 +239,11 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               renderChecking={p.renderChecking}
               renderCapability={p.renderCapability}
               onCheckRenderQuality={() => void p.checkRenderQuality()}
+              qaGateEnabled={p.qaGateEnabled}
+              qaReport={p.qaReport}
+              onToggleQaGate={p.toggleQaGate}
+              wpsFinishEnabled={p.wpsFinishEnabled}
+              onToggleWpsFinish={p.toggleWpsFinish}
               onUploadDeckTemplate={p.uploadDeckTemplate}
               deckThemePreset={p.deckThemePreset}
               onSelectThemePreset={p.applyDeckThemePreset}

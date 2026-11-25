@@ -1531,6 +1531,47 @@ ${block}` }
   }, [reshapeSuggestions, applyDeckState, persistDeck])
   const [renderChecking, setRenderChecking] = useState(false)
   const [renderCapability, setRenderCapability] = useState<{ ok: boolean; hint: string } | null>(null)
+  // 2026-11-17（方案 C·B 线）：导出后 QA 闸门（GordenPPTSkill 内容/母版/标题/目录校验）。
+  // 默认开（用户拍板硬闸门）；sidecar 不可用时明确提示并放行（不静默降级）。
+  const [qaGateEnabled, setQaGateEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("pp_qa_gate") !== "off"
+    } catch {
+      return true
+    }
+  })
+  const [qaReport, setQaReport] = useState<import("./deckQaClient").QaReport | null>(null)
+  const toggleQaGate = useCallback(() => {
+    setQaGateEnabled((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem("pp_qa_gate", next ? "on" : "off")
+      } catch {
+        /* 隐私模式降级：仅本次会话生效 */
+      }
+      return next
+    })
+  }, [])
+  // 2026-11-17（方案 C·C 线）：WPS COM 导出后收尾增强（兼容性自检+字体回退+标准另存）。
+  // 默认开；WPS 不可用或收尾失败时静默回退原字节，绝不阻断导出。
+  const [wpsFinishEnabled, setWpsFinishEnabled] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("pp_wps_finish") !== "off"
+    } catch {
+      return true
+    }
+  })
+  const toggleWpsFinish = useCallback(() => {
+    setWpsFinishEnabled((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem("pp_wps_finish", next ? "on" : "off")
+      } catch {
+        /* 隐私模式降级：仅本次会话生效 */
+      }
+      return next
+    })
+  }, [])
   // 2026-10-30 全册视觉计划（按需计算，编辑器可展示与审阅）
   const deckVisualPlan = useMemo(() => {
     const d = activeDeck
@@ -1730,6 +1771,10 @@ ${block}` }
     try {
       // R124：pptxgenjs/docx 导出库改为点击导出时才按需加载，PPT 页进页不再背这几百 kB
       const { exportDeckPptx } = await import("./deckExports")
+      // 2026-11-17（方案 C·B 线）：导出先只取字节不下载 → QA 闸门通过后才下载。
+      // QA 关闭时保持原行为（exportDeckPptx 内部直接下载）。
+      const needQa = qaGateEnabled
+      let exportedBytes: Uint8Array | null = null
       // R189（r169 切片二）：模板字节可读且整册纯文字时，exportDeckPptx 内部走母版级保真通道
       const path = await exportDeckPptx(deck, {
         transition: deckTransition,
@@ -1738,6 +1783,8 @@ ${block}` }
         templateBytes: effectiveTemplateBytes,
         // 2026-10-30 真实版式导出：按 kind→版式映射分配模板版式
         ...(Object.keys(layoutMapping).length ? { layoutMapping } : {}),
+        // 2026-11-17：QA 开启时只取字节，闸门通过后才由下方统一下载
+        ...(needQa ? { skipDownload: true, onBytes: (b: Uint8Array) => { exportedBytes = b } } : {}),
         onLayoutReport: (rep) => {
           const noLayout = rep.filter((r) => !r.layoutName && r.kind !== "bullets")
           if (noLayout.length) {
@@ -1747,6 +1794,54 @@ ${block}` }
         },
       })
 
+      // 2026-11-17（方案 C·B 线）：导出后 QA 闸门 —— 未通过不交付。
+      if (needQa) {
+        const bytes = exportedBytes as Uint8Array | null
+        if (!bytes) {
+          toast.error("导出字节获取失败，无法做 QA；已中止导出（可关闭 QA 闸门后重试）")
+          return
+        }
+        const { qaCheckDeck, qaReportSummary } = await import("./deckQaClient")
+        setDeckProgress("正在做导出后 QA（内容/母版/标题/目录校验）…")
+        const qa = await qaCheckDeck(bytes, { templateBytes: effectiveTemplateBytes, deck })
+        setDeckProgress("")
+        if (!qa.ok) {
+          // QA 服务不可用：明确告知原因并放行（不静默降级、不假装通过）
+          toast.warning(`QA 闸门不可用，已按原样导出：${qa.reason}`)
+          setQaReport(null)
+        } else {
+          setQaReport(qa.report)
+          if (!qa.report.pass) {
+            // 硬闸门：error 级问题阻断导出，列出问题页并跳转第一个问题页
+            const errPages = Array.from(new Set(qa.report.issues.filter((i) => i.severity === "error").map((i) => i.page))).sort((a, b) => a - b)
+            toast.error(`${qaReportSummary(qa.report)}；已阻止导出，请修复后再导出（或关闭 QA 闸门）`)
+            const firstErrPage = errPages.find((pg) => pg > 0)
+            if (firstErrPage) setCurrentSlideIndex(Math.max(0, firstErrPage - 1))
+            return
+          }
+          if (qa.report.warnCount > 0) toast.warning(qaReportSummary(qa.report))
+        }
+
+        // 2026-11-17（方案 C·C 线）：QA 通过后，WPS COM 收尾增强（失败静默回退原字节）。
+        let finalBytes: Uint8Array = bytes
+        if (wpsFinishEnabled) {
+          setDeckProgress("正在用 WPS 做导出收尾（兼容性自检 + 字体回退 + 标准另存）…")
+          const { wpsFinishDeck } = await import("./deckWpsClient")
+          const fin = await wpsFinishDeck(bytes)
+          setDeckProgress("")
+          if (fin.ok) {
+            finalBytes = fin.bytes
+            if (fin.fixedFonts > 0) toast.success(`WPS 收尾完成：${fin.slides} 页，修正 ${fin.fixedFonts} 处字体回退`)
+          } else {
+            // 收尾失败：静默回退原字节，仅提示，不阻断导出
+            toast.warning(`WPS 收尾未完成，已按原导出文件交付（${fin.reason}）`)
+          }
+        }
+
+        // 下载最终字节（WPS 收尾成功用新字节，否则用原字节）
+        const { downloadBlob: dlBlob, safeFileName: sfName } = await import("./deckExports")
+        dlBlob(finalBytes, sfName(deck.deck_name, "pptx"))
+      }
       toast.success(
         path === "fidelity"
           ? "PPT 已按公司模板母版/版式保真导出（纯文字页复用模板版式，讲稿写入演讲者备注）；文本框可在 Office/WPS 直接修改"
@@ -1766,7 +1861,7 @@ ${block}` }
     } catch {
       toast.error("导出失败，请重试")
     }
-  }, [flushDeckPersist, deckTransition, deckTemplate, deckTemplateProbe, effectiveDeckTheme, layoutMapping, effectiveTemplateBytes])
+  }, [flushDeckPersist, deckTransition, deckTemplate, deckTemplateProbe, effectiveDeckTheme, layoutMapping, effectiveTemplateBytes, qaGateEnabled, wpsFinishEnabled])
 
   // -------------------------------------------------------------------------
   // 2026-10-30 渲染质检：把导出的 pptx 真实渲染成图再检查
@@ -3422,6 +3517,14 @@ ${block}` }
     renderCapability,
     checkRenderQuality,
     clearRenderReport: () => setRenderReport(null),
+    // 2026-11-17（方案 C·B 线）：导出后 QA 闸门
+    qaGateEnabled,
+    qaReport,
+    toggleQaGate,
+    clearQaReport: () => setQaReport(null),
+    // 2026-11-17（方案 C·C 线）：WPS COM 导出后收尾增强
+    wpsFinishEnabled,
+    toggleWpsFinish,
     // 2026-10-30 四步向导：大纲先行（生成大纲 → 确认 → 逐页生成）
     draftOutline,
     draftDeckOutline,

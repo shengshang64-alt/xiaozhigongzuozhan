@@ -3,7 +3,6 @@ import { useNavigate } from "react-router-dom"
 import { ArrowLeft, Download, Eye, FileText, Images, Layers, Loader2, Palette, Pencil, Play, Sparkles, Upload , ShieldCheck } from "lucide-react"
 import { MaterialPickerDialog } from "./MaterialPickerDialog"
 import { deckTypeLabel, TRANSITION_LABEL, type DeckRecord, type DeckTransition, type RefineKind, type Slide } from "@/pages/PptQuote/pptQuoteTypes"
-import type { ImageSearchProvider } from "@/pages/PptQuote/imageSearch"
 import { SlideListNav } from "./SlideListNav"
 import { SlideEditor } from "./SlideEditor"
 import { SlidePreviewGrid } from "./SlidePreviewGrid"
@@ -12,6 +11,7 @@ import { DeckLintPanel } from "./DeckLintPanel"
 import { DeckSourcePanel } from "./DeckSourcePanel"
 import { DeckTemplateMappingPanel } from "./DeckTemplateMappingPanel"
 import { DeckRenderCheckPanel } from "./DeckRenderCheckPanel"
+import { DeckQaGatePanel } from "./DeckQaGatePanel"
 import { DeckVisualPlanPanel } from "./DeckVisualPlanPanel"
 // P0-2：结构自检面板（架构/流程页配额、纯文字比例、缺图示页 + 确定性修复建议）
 import { DeckStructurePanel } from "./DeckStructurePanel"
@@ -61,6 +61,13 @@ type DeckEditorWorkspaceProps = {
   renderChecking?: boolean
   renderCapability?: { ok: boolean; hint: string } | null
   onCheckRenderQuality?: () => void
+  /** 2026-11-17（方案 C·B 线）：导出后 QA 闸门 */
+  qaGateEnabled?: boolean
+  qaReport?: import("@/pages/PptQuote/deckQaClient").QaReport | null
+  onToggleQaGate?: () => void
+  /** 2026-11-17（方案 C·C 线）：WPS COM 导出后收尾增强 */
+  wpsFinishEnabled?: boolean
+  onToggleWpsFinish?: () => void
   /** 2026-10-30 补齐：检查页签用的模板版式与映射 */
   templateOutline?: TemplateOutline | null
   layoutMapping?: TemplateMappingZ
@@ -91,13 +98,11 @@ type DeckEditorWorkspaceProps = {
   uploadSlideImage: (index: number, file: File) => void
   clearSlideImage: (index: number) => void
   applyPoolImagesToHinted: () => void
-  /** 逐页联网搜图 */
-  searchAndAttachImage: (index: number, query?: string, providerOverride?: ImageSearchProvider) => Promise<boolean>
+  /** 逐页配图：只匹配本地 01_架构图，未命中标缺、不联网（2026-11-19） */
+  searchAndAttachImage: (index: number, query?: string) => Promise<boolean>
   /** R-008 素材库：选图弹窗插入 + 缓存重拉 */
   attachImageFromLibrary: (index: number, materialId: string) => Promise<boolean>
   reloadLocalMaterials?: () => Promise<void>
-  autoFigureProvider: ImageSearchProvider
-  setAutoFigureProvider: (v: ImageSearchProvider) => void
   slideFigureBusy: { index: number; kind: "search" | "" }
   /** R249：占位/空白页「一键补全」——空白页数、进行态、进度文案与触发 */
   blankSlideCount: number
@@ -136,6 +141,11 @@ export function DeckEditorWorkspace({
   renderChecking = false,
   renderCapability = null,
   onCheckRenderQuality = () => {},
+  qaGateEnabled = true,
+  qaReport = null,
+  onToggleQaGate = () => {},
+  wpsFinishEnabled = false,
+  onToggleWpsFinish,
   onUploadDeckTemplate,
   deckThemePreset = "navy",
   onSelectThemePreset,
@@ -157,8 +167,6 @@ export function DeckEditorWorkspace({
   searchAndAttachImage,
   attachImageFromLibrary,
   reloadLocalMaterials,
-  autoFigureProvider,
-  setAutoFigureProvider,
   slideFigureBusy,
   blankSlideCount,
   fillingBlank,
@@ -528,6 +536,27 @@ export function DeckEditorWorkspace({
           <section className="rounded-lg border border-border bg-card p-4 shadow-sm lg:col-span-2">
             <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <ShieldCheck className="h-4 w-4 text-primary" />
+              导出后 QA 闸门
+              <span className="text-[10px] font-normal text-muted-foreground">
+                （GordenPPTSkill 内容/母版/标题/目录校验，未通过不导出）
+              </span>
+            </h3>
+            <DeckQaGatePanel
+              enabled={qaGateEnabled}
+              report={qaReport}
+              onToggle={onToggleQaGate}
+              wpsEnabled={wpsFinishEnabled}
+              onToggleWps={onToggleWpsFinish}
+              onJumpToPage={(index) => {
+                setCurrentSlideIndex(index)
+                setEditorTab("edit")
+              }}
+            />
+          </section>
+
+          <section className="rounded-lg border border-border bg-card p-4 shadow-sm lg:col-span-2">
+            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <ShieldCheck className="h-4 w-4 text-primary" />
               页面检查
               {blockingCount > 0 && (
                 <span className="rounded bg-destructive px-1.5 py-0.5 text-[10px] font-medium text-destructive-foreground">
@@ -586,8 +615,6 @@ export function DeckEditorWorkspace({
             onClearImage={() => clearSlideImage(currentSlideIndex)}
             onApplyPoolImagesToHinted={applyPoolImagesToHinted}
             onSearchImage={(query) => searchAndAttachImage(currentSlideIndex, query)}
-            autoFigureProvider={autoFigureProvider}
-            setAutoFigureProvider={setAutoFigureProvider}
             figureBusyKind={slideFigureBusy.index === currentSlideIndex ? slideFigureBusy.kind : ""}
             onPickFromLibrary={() => {
               void reloadLocalMaterials?.()
