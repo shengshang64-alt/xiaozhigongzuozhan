@@ -7,7 +7,7 @@
  * 体检与评标 → 导出」，本文件做最后一簇「导出」，且只做**不依赖 LLM**的路径——导出本身
  * 就是「把本地已有产物落成 Word」，不需要打模型网关，天然落在三旁路纪律内。
  *
- * 守七条**用户能感知**的契约：
+ * 守九条**用户能感知**的契约：
  *   ① 导出投标文件：投标无正文 → 给一句能照做的原因、不导出（预检在动态 import 之前，
  *      不白加载 docx + pdf worker 重依赖）；
  *   ② 导出投标文件：有正文 → exportBidDocx(cur) 恰一次 + exportBusy 流转 + 成功提示；
@@ -15,7 +15,9 @@
  *   ④ 导出技术偏离表：无偏离表 → 给原因、不导出；
  *   ⑤ 导出技术偏离表：有偏离表 → exportDeviationDocx(cur) 恰一次 + 提示；
  *   ⑥ 全套导出：交卷闸门未确认 → 给「还有 N 个」原因、零导出；
- *   ⑦ 全套导出：五闸门全确认 → 按序导出已就绪五件（bid→deviation→parse→dup_void→eval）。
+ *   ⑦ 全套导出：五闸门全确认 → 按序导出已就绪五件（bid→deviation→parse→dup_void→eval）；
+ *   ⑧ 全套导出：资质硬拦截（开「硬拦截」+ 过期证书）→ 阻断、零导出（R81 补的主按钮旁路）；
+ *   ⑨ 资质核验本身未能完成（接口异常）→ 不阻断（维持「只报告不拦截」），但必须可见告知。
  *
  * 与 R57/R58/R59/R60 同一套旁路纪律，但多一个旁路：`./bidFiles` 是导出侧的「输出汇」——
  * 它只被动态 import（注释 R147 写明它连带 docx + pdf worker 重依赖，故按需加载），其内部
@@ -35,6 +37,8 @@ const h = vi.hoisted(() => {
     exports: [] as { fn: string; kind?: string; projectId?: string }[],
     /** 资质核验接口返回的告警列表（默认空 = 无风险；硬拦截用例里塞过期证书） */
     qualAlerts: [] as Array<Record<string, unknown>>,
+    /** 置 true 则让资质核验接口直接抛错，模拟未建台账 / 未登录 / 断网（R81 · B43 用） */
+    qualFails: false,
     project: {} as Record<string, unknown>,
   }
   const chapterWithBody = () => [
@@ -87,7 +91,10 @@ vi.mock("@/lib/pbJson", () => ({
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null
     h.calls.push({ path, method, body })
     if (method !== "GET") return { id: "rec-echo", ...(body ?? {}) }
-    if (/^\/api\/qual_certs\/summary/.test(path)) return { alerts: h.qualAlerts }
+    if (/^\/api\/qual_certs\/summary/.test(path)) {
+      if (h.qualFails) throw new Error("qual summary unavailable")
+      return { alerts: h.qualAlerts }
+    }
     if (/^\/api\/bid_projects\?/.test(path)) return { items: [h.project], totalItems: 1, page: 1, perPage: 200 }
     // 深链 ?project=p1 冷启动列表未到位时走单条 GET 兜底打开（与 R57/R58/R59/R60 同一契约）
     if (/^\/api\/bid_projects\/[^?]+$/.test(path)) return h.project
@@ -135,6 +142,7 @@ beforeEach(() => {
   h.toasts.length = 0
   h.exports.length = 0
   h.qualAlerts.length = 0
+  h.qualFails = false
   Object.assign(h.project, h.freshProject())
   localStorage.clear() // 资质硬拦截开关（qual_hard_block）必须逐用例干净
 })
@@ -224,5 +232,55 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
       { fn: "exportReportDocx", kind: "eval", projectId: "p1" },
     ])
     expect(h.toasts.join("\n")).toContain("全套投标文档已导出")
+  })
+
+  // ---- R81：资质核验对「全套导出」不再旁路（B43 同一族的开关覆盖缺口）----
+  // 组卷导出页的主按钮就是这条路径：它内部同样产出投标文件本体，此前却只过交卷闸门。
+  it("全套导出：资质硬拦截（qual_hard_block=1 + 过期证书）→ 阻断、零导出", async () => {
+    localStorage.setItem("qual_hard_block", "1")
+    h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
+    h.project.stage_gates = h.allGatesConfirmed()
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportAllDocs()
+    })
+    expect(h.toasts.join("\n")).toContain("已阻断导出")
+    expect(exports(), "开着硬拦截却从全套导出旁路出了文件").toEqual([])
+  })
+
+  it("全套导出：显式关闭硬拦截 + 过期证书 → 只警告、照常导出（开关仍是唯一放行入口）", async () => {
+    localStorage.setItem("qual_hard_block", "0")
+    h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
+    h.project.stage_gates = h.allGatesConfirmed()
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportAllDocs()
+    })
+    expect(h.toasts.join("\n")).toContain("资质核验")
+    expect(exports().map((e) => e.fn), "关掉硬拦截后应照常导出").toContain("exportBidDocx")
+  })
+
+  // ---- R81（B43）：核验本身失败过去被吞成「无风险」，此处钉住「不阻断但必须可见」----
+  it("资质核验接口异常：单件导出不被阻断，但要给出可见告知（不再静默跳过）", async () => {
+    h.qualFails = true
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    expect(exports()).toEqual([{ fn: "exportBidDocx", projectId: "p1" }])
+    const notice = h.toasts.filter((t) => t.includes("资质"))
+    expect(notice.length, "核验未能完成却没有任何提示（静默放行复发）").toBeGreaterThan(0)
+    expect(notice.join("\n")).not.toContain("undefined")
+  })
+
+  it("资质核验接口异常：全套导出同样照常出文件，并同样给出可见告知", async () => {
+    h.qualFails = true
+    h.project.stage_gates = h.allGatesConfirmed()
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportAllDocs()
+    })
+    expect(exports().map((e) => e.fn)).toContain("exportBidDocx")
+    expect(h.toasts.filter((t) => t.includes("资质")).length).toBeGreaterThan(0)
   })
 })

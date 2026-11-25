@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { FileStack, Loader2, Undo2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { LoadingState } from "@/components/common/DataStates"
 import { importDraftChapters } from "@/pages/BidWorkspace/bidDraftImport"
 import { draftsToOutline, groupOutlineByPart } from "@/pages/BidWorkspace/bidBizOutline"
 import { describeExtractedStyle, type MaterialPackPreview } from "@/pages/BidWorkspace/bidFormatMaterials"
@@ -114,6 +115,14 @@ export function BizFrameworkPanel({
       <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
         先认出招标里的「投标文件格式 / 响应文件格式」。没有商务框架时走路径 A，按格式生成完整材料：磋商函、授权委托书等固定条款逐字套用招标原文，名称、金额、日期、法定代表人、联系方式留【待填】，不编造承诺或报价；技术章写入技术和服务要求原文。已有框架时走路径 B，上传后保留商务原文，再把技术部分写完整。已有大纲/正文默认不覆盖，需确认才替换，可撤销。
       </p>
+
+      {/* T1（2026-11-22）：busy 状态统一走 LoadingState——加载是加载、空态是空态，不再散落各处的半截提示 */}
+      {loading ? (
+        <LoadingState
+          text="正在处理商务框架 / 完整材料…"
+          hint="解析文件、生成完整材料或写入章节清单进行中，完成后各按钮自动恢复可用。"
+        />
+      ) : null}
 
       <div className="mt-3 rounded-md border border-border bg-muted/30 px-3 py-2">
         <p className="text-xs font-medium text-foreground">路径 A · 没有商务框架</p>
@@ -269,8 +278,9 @@ export function BizFrameworkPanel({
             </Button>
           ) : null}
           {!hasChapterList && (
-            <p className="mt-1.5 text-[11px] leading-relaxed text-warning">
-              当前还没有章节清单。「确认大纲」仍会按当前大纲重建章节清单；若项目里已有正文，确认时会被清空。请不要用真实在编项目点确认作验收。确认后再点上方按钮，把完整材料写入空章节。
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              当前还没有章节清单。「确认大纲」会按当前大纲建出章节清单，且已有正文不会被清空（只补空章、
+              已写好的章原样保留）；确认后再点上方按钮，把完整材料写入这些空章节。
             </p>
           )}
         </div>

@@ -342,6 +342,23 @@ export function useIntelCenter() {
   // 已加载条目出现过的区域累计去重（区域下拉选项来源）
   const [knownRegions, setKnownRegions] = useState<string[]>([])
 
+  // 情报列表 state 必须在 submitSearch / clearFilters 之前声明：
+  // 这两个回调会调用 setPage/setItemList，先前置声明可避免 React Compiler
+  // 判定「变量在声明前被访问」而放弃整个 hook 的 memo 编译。
+  // ------------------------------ 情报列表 ------------------------------
+  const [itemList, setItemList] = useState<IntelItemRow[]>([])
+  const [itemsLoading, setItemsLoading] = useState(false)
+  const [page, setPage] = useState(1)
+  const [totalItems, setTotalItems] = useState(0)
+  // UX-R2（docs/ux-review-2026-11 §三）：语义化指标卡「待我确认」——per_page=1 轻量探针只取 totalItems，
+  // 确认/忽略/批量操作后刷新；与列表请求互不影响（零后端改动）
+  const [pendingTotal, setPendingTotal] = useState(0)
+  const [pendingRecentTotal, setPendingRecentTotal] = useState(0)
+  const [highlightItems, setHighlightItems] = useState<IntelItemRow[]>([])
+  const [highlightLoading, setHighlightLoading] = useState(false)
+  const [allTags, setAllTags] = useState<string[]>([])
+  const [hasMore, setHasMore] = useState(false)
+
   const submitSearch = useCallback(() => {
     // 关键：先自增重搜信号，再动 page/searchText。三者任一变化都会让下面的 effect 重跑，
     // 即使关键词与页码都没变（重复点搜索）也能真的重新请求，不会留下空列表。
@@ -364,20 +381,6 @@ export function useIntelCenter() {
     setPage(1)
     setItemList([])
   }, [])
-
-  // ------------------------------ 情报列表 ------------------------------
-  const [itemList, setItemList] = useState<IntelItemRow[]>([])
-  const [itemsLoading, setItemsLoading] = useState(false)
-  const [page, setPage] = useState(1)
-  const [totalItems, setTotalItems] = useState(0)
-  // UX-R2（docs/ux-review-2026-11 §三）：语义化指标卡「待我确认」——per_page=1 轻量探针只取 totalItems，
-  // 确认/忽略/批量操作后刷新；与列表请求互不影响（零后端改动）
-  const [pendingTotal, setPendingTotal] = useState(0)
-  const [pendingRecentTotal, setPendingRecentTotal] = useState(0)
-  const [highlightItems, setHighlightItems] = useState<IntelItemRow[]>([])
-  const [highlightLoading, setHighlightLoading] = useState(false)
-  const [allTags, setAllTags] = useState<string[]>([])
-  const [hasMore, setHasMore] = useState(false)
 
   const sinceDate = useCallback((): string => {
     if (sinceRange === "all") return ""

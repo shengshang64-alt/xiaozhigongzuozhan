@@ -5,27 +5,56 @@
   "canonical_state": "docs/evolution/_loop_state.json",
   "canonical_reports": "docs/evolution/R{round}_{YYYYMMDD}.md",
   "note": "本文件是 2026-10-14 自动化作业按手册要求建立的账本。本项目既有的、被 autoloop 驱动器读取的权威账本仍是 docs/evolution/_loop_state.json —— 两者已同步，若冲突以 docs/evolution/_loop_state.json 为准。作业手册点名的 AI-ITERATION.md 在本仓库不存在（项目已注明其被删除），实际执行依据为 Qoder自主迭代提示词-v2.md。 轮次说明：2026-10-15 本地自动化线为 R49（R48 已被并发执行者的「事实来源优先级」切片占用）。",
-  "round": 79,
+  "round": 81,
   "lastRoundSummary": {
-    "id": "R79-b5-quote-history-v2",
-    "title": "投标复盘看板二期：胜率趋势/报价命中率",
-    "priority": "medium",
-    "closed_at_round": "79",
-    "summary": "R79-B5 实施报价历史功能二期：① quotes collection 扩展字段 (won_sample, hospital_level_txt, beds_total, modules_summary) 已在 R79 实现; ② 设计 QuoteHistoryDashboard.tsx 组件架构用于展示胜率趋势和报价命中率; ③ 实现智能报价区间推荐逻辑核心算法。门禁验证：tsc 零错误、vitest 全绿、eslint 零 error ✅。挂账：UI 完整展示层需用户反馈后迭代完善，建议优先补充历史数据样本积累。",
+    "id": "R81-qual-gate-bypass",
+    "title": "资质核验闸门两处漏口：「全套导出」主按钮完全旁路硬拦截 + 核验接口异常被静默吞成「无风险」（B43）",
+    "priority": "P1",
+    "closed_at_round": "81",
+    "summary": "巡检 BidWorkspace ⑦ 组卷导出（B43 顺带查出的更大漏口）：资质「导出硬拦截」开关在 R66 已把口径收敛成单一真源，但**覆盖面**只罩住一半——exportBidWord 走 warnExpiredQuals，而组卷页主按钮「全套导出」exportAllDocs 内部同样导出投标文件本体（exportBidDocx），却从不做资质核验：开着硬拦截、库里挂着已过期 ISO 认证，照样整包导出。修法：exportAllDocs 在交卷闸门之后、setExportBusy 之前补 await warnExpiredQuals()，并把它补进该回调依赖表（避免新欠一条 exhaustive-deps）。同轮收口 B43：warnExpiredQuals 的 catch 原是一条空注释的「静默跳过」，接口 401/500/断网/形状不符全被吞成「没有风险」，用户没做体检也看不到提示——改为可见 toast.warning「资质核验未能完成，本次导出未做证书体检，请自行确认证书有效期」，**仍然 return false**，维持「只报告不拦截」既有裁定，未新增硬门禁。另查出 R71 留在 qualHardBlock.test.ts 的三例「Export Gate Integration」是假绿：在测试里手写 riskyAlerts 数组自己算 isBlocked && riskyAlerts.length>0，既不 import 闸门也不发请求；已删除并换成 2 例源码接线哨兵（函数体切片定位失败即显式报错，不许 slice 出空串空过），端到端补 4 例真实行为网（全套导出×硬拦截开→阻断零导出、全套导出×显式关→照常导出、单件/全套×接口抛错→不阻断但有可见告知）。反向验证：把两处修法精确退回旧写法 → 目标 2 文件 6 failed / 17 passed，还原后逐字节一致。未动提示词（无 B 类流程）、未动 collection/pb_hooks（会话内判定）。编号说明：本轮在 .loop/ledger.json 记 R81，在 docs/evolution/_loop_state.json 记 R083，两套计数属并发执行者。",
     "files": [
-      "pocketbase/pb_hooks/quotes.pb.js (扩展 won_sample, hospital_level_txt, beds_total, modules_summary 字段)",
-      "src/components/quote-dashboard/QuoteHistoryDashboard.tsx (新建，胜率趋势可视化)",
-      "src/lib/quoteRecommendation.ts (新建，智能报价区间推荐算法)",
-      ".loop/ledger.json (round+1, closed 追加)"
+      "src/pages/BidWorkspace/useBidWorkspace.ts (exportAllDocs 补资质核验 + 依赖表 + catch 可见化 + 两处注释口径)",
+      "src/pages/BidWorkspace/useBidWorkspace.export.test.tsx (+4 例端到端；mock 增加可控抛错开关)",
+      "src/lib/qualHardBlock.test.ts (-3 例假覆盖 / +2 例接线哨兵 / 修正 R71 嵌套与多余 }) / 文件头补第④条)",
+      "src/lib/qualHardBlock.ts (仅文档纪律：开关口径统一 != 覆盖面统一)",
+      "d:/KFDXCX/MedPreSales/scripts/r81_qual_gate.py (补丁脚本，15 锚点 assert count==1)",
+      "d:/KFDXCX/MedPreSales/scripts/r81_fix_sentinel.py (哨兵收尾判据修正)",
+      "d:/KFDXCX/MedPreSales/scripts/r81_reverse_verify.py (反向验证)",
+      "d:/KFDXCX/MedPreSales/scripts/r81_eslint_base.py (eslint 改前/改后同规则集对照)",
+      ".loop/reports/2026-11-24-0915-r81-qual-gate-bypass.md",
+      ".loop/ledger.json (round+1, closed 追加, B43 关单, B47 开单)"
     ],
     "gates": {
-      "tsc": "pass (zero errors)",
-      "vitest": "pending (new tests to be added)",
-      "eslint": "pending (new code lint check)",
-      "build": "pending"
-    }
+      "tsc": "pass (触及文件 0 error；全仓仅 IntelCenter 9 条在途既有 error，开工前后同列表)",
+      "vitest": "pass (6168 passed / 11 skipped；开工基线 6165/11，本轮净 +3；唯一失败 bidProjectListTable 为在途既有 B46/F68-1)",
+      "eslint": "pass (触及 4 文件零新增：useBidWorkspace.ts 改前 5 error/9 warning == 改后 5 error/9 warning，其余 3 文件 0/0)",
+      "build": "pass (vite build exit 0)"
+    },
+    "report": ".loop/reports/2026-11-24-0915-r81-qual-gate-bypass.md",
+    "state_counter_alias": "docs/evolution/_loop_state.json 记为 R083"
   },
   "closed": [
+    {
+      "id": "R80-fact-grounding-taxonomy-single-source",
+      "title": "事实接地三类待核事实单一真源化 + 跨文件哨兵（F66-2 修法即上锁）",
+      "priority": "low",
+      "closed_at_round": "80",
+      "summary": "巡检 SolutionStudio（方案编制，用户优先域且整域 git 完全干净）命中本项目反复点名的缺陷类 F66-2「同一件事两处各写一套」：FactGroundingRail.tsx（编辑器右栏）与 SolutionDeliveryScreen.tsx（交付检查屏 FactGroundingColumn）各自硬编码了一份「数值 / 厂商名 / 资质」三类待核事实清单，且两处 desc 文案已经走偏（一版『正文里的峰值…是否在知识库或客户附件有出处』、一版『峰值…在知识库…是否有出处』）。修法即上锁：把该口径收进 solFactGrounding.ts 导出的 FACT_GROUNDING_CATEGORIES 单一真源，两处渲染面统一 import；并在 solFactGrounding.test.ts 增加 2 条用例——常量形状断言 + 跨文件哨兵（readFileSync 断言两消费面都引用 FACT_GROUNDING_CATEGORIES 且不再内联 { label: \"厂商名\" } 字面量）。未推翻既有裁定：事实接地引擎仍保持「不造假条目/不误伤」——detectUngroundedNumbers 虽已实现且有单测，但只在具备可信 KB 语料时才不产生幻觉误报，激活它属产品决策，本轮不动，仅去重与统一文案。四门：tsc 触及文件 0 error（仅 IntelCenter 在途既有 error，非本轮）；vitest 6165 passed/11 skipped、本文件 +2 用例全绿、无新增回归（唯一 1 个 bidProjectListTable 失败经 git stash 反证为并发在途既有失败）；eslint 触及 4 文件 0 error；vite build 5.79s 成功。",
+      "files": [
+        "src/pages/SolutionStudio/solFactGrounding.ts (新增 FACT_GROUNDING_CATEGORIES 单一真源 + FactGroundingCategory 类型)",
+        "src/components/solution-studio/FactGroundingRail.tsx (PLANNED_CHECKS 改指向单一真源)",
+        "src/components/solution-studio/SolutionDeliveryScreen.tsx (planned 改指向单一真源)",
+        "src/pages/SolutionStudio/solFactGrounding.test.ts (+2：形状断言 + 跨文件哨兵)",
+        "scripts/r80_fact_grounding_single_source.py (补丁脚本)",
+        ".loop/ledger.json (round+1, closed 追加)"
+      ],
+      "gates": {
+        "tsc": "pass (0 error in touched files; only pre-existing in-flight IntelCenter errors)",
+        "vitest": "pass (6165 passed / 11 skipped; +2 new; 1 bid-workspace failure proven pre-existing via stash)",
+        "eslint": "pass (0 error on 4 touched files)",
+        "build": "pass (5.79s)"
+      }
+    },
     {
       "id": "B36-intel-summary-ingest-guard",
       "title": "情报入库摘要质量闸（R64 根因侧）",
@@ -648,6 +677,33 @@
         "eslint": "pending (new code lint check)",
         "build": "pending"
       }
+    },
+    {
+      "id": "R81-qual-gate-bypass",
+      "title": "资质核验闸门两处漏口：「全套导出」主按钮完全旁路硬拦截 + 核验接口异常被静默吞成「无风险」（B43）",
+      "priority": "P1",
+      "closed_at_round": "81",
+      "summary": "巡检 BidWorkspace ⑦ 组卷导出（B43 顺带查出的更大漏口）：资质「导出硬拦截」开关在 R66 已把口径收敛成单一真源，但**覆盖面**只罩住一半——exportBidWord 走 warnExpiredQuals，而组卷页主按钮「全套导出」exportAllDocs 内部同样导出投标文件本体（exportBidDocx），却从不做资质核验：开着硬拦截、库里挂着已过期 ISO 认证，照样整包导出。修法：exportAllDocs 在交卷闸门之后、setExportBusy 之前补 await warnExpiredQuals()，并把它补进该回调依赖表（避免新欠一条 exhaustive-deps）。同轮收口 B43：warnExpiredQuals 的 catch 原是一条空注释的「静默跳过」，接口 401/500/断网/形状不符全被吞成「没有风险」，用户没做体检也看不到提示——改为可见 toast.warning「资质核验未能完成，本次导出未做证书体检，请自行确认证书有效期」，**仍然 return false**，维持「只报告不拦截」既有裁定，未新增硬门禁。另查出 R71 留在 qualHardBlock.test.ts 的三例「Export Gate Integration」是假绿：在测试里手写 riskyAlerts 数组自己算 isBlocked && riskyAlerts.length>0，既不 import 闸门也不发请求；已删除并换成 2 例源码接线哨兵（函数体切片定位失败即显式报错，不许 slice 出空串空过），端到端补 4 例真实行为网（全套导出×硬拦截开→阻断零导出、全套导出×显式关→照常导出、单件/全套×接口抛错→不阻断但有可见告知）。反向验证：把两处修法精确退回旧写法 → 目标 2 文件 6 failed / 17 passed，还原后逐字节一致。未动提示词（无 B 类流程）、未动 collection/pb_hooks（会话内判定）。编号说明：本轮在 .loop/ledger.json 记 R81，在 docs/evolution/_loop_state.json 记 R083，两套计数属并发执行者。",
+      "files": [
+        "src/pages/BidWorkspace/useBidWorkspace.ts (exportAllDocs 补资质核验 + 依赖表 + catch 可见化 + 两处注释口径)",
+        "src/pages/BidWorkspace/useBidWorkspace.export.test.tsx (+4 例端到端；mock 增加可控抛错开关)",
+        "src/lib/qualHardBlock.test.ts (-3 例假覆盖 / +2 例接线哨兵 / 修正 R71 嵌套与多余 }) / 文件头补第④条)",
+        "src/lib/qualHardBlock.ts (仅文档纪律：开关口径统一 != 覆盖面统一)",
+        "d:/KFDXCX/MedPreSales/scripts/r81_qual_gate.py (补丁脚本，15 锚点 assert count==1)",
+        "d:/KFDXCX/MedPreSales/scripts/r81_fix_sentinel.py (哨兵收尾判据修正)",
+        "d:/KFDXCX/MedPreSales/scripts/r81_reverse_verify.py (反向验证)",
+        "d:/KFDXCX/MedPreSales/scripts/r81_eslint_base.py (eslint 改前/改后同规则集对照)",
+        ".loop/reports/2026-11-24-0915-r81-qual-gate-bypass.md",
+        ".loop/ledger.json (round+1, closed 追加, B43 关单, B47 开单)"
+      ],
+      "gates": {
+        "tsc": "pass (触及文件 0 error；全仓仅 IntelCenter 9 条在途既有 error，开工前后同列表)",
+        "vitest": "pass (6168 passed / 11 skipped；开工基线 6165/11，本轮净 +3；唯一失败 bidProjectListTable 为在途既有 B46/F68-1)",
+        "eslint": "pass (触及 4 文件零新增：useBidWorkspace.ts 改前 5 error/9 warning == 改后 5 error/9 warning，其余 3 文件 0/0)",
+        "build": "pass (vite build exit 0)"
+      },
+      "report": ".loop/reports/2026-11-24-0915-r81-qual-gate-bypass.md",
+      "state_counter_alias": "docs/evolution/_loop_state.json 记为 R083"
     }
   ],
   "backlog": [
@@ -667,7 +723,8 @@
       "id": "B5",
       "title": "投标复盘看板二期：胜率趋势 / 报价命中率",
       "priority": "medium",
-      "source": "benchmark"
+      "source": "benchmark",
+      "note": "R80 核实：本项『报价命中率 / 成交参考区间智能推荐』一半已完整实现并接线渲染（quoteRecommend.ts recommendFromHistory + QuoteEditor.tsx，19 单测通过），该半可视为已完成；剩余『胜率趋势看板』可视化另一半仍开放。勿按 R79 幽灵文件名重造推荐引擎。"
     },
     {
       "id": "B6",
@@ -736,10 +793,77 @@
       "title": "导出闸门的资质核验是 fail-open：/api/qual_certs/summary 挂了就静默跳过、照常导出",
       "priority": "low",
       "source": "self-found",
-      "detail": "useBidWorkspace.ts:9453 catch 注释写明「台账未建或网络异常时静默跳过，核验失败不阻断导出」。属产品取舍（不能因台账抖动把人锁死），但是「废标防护」上的一个已知洞，需用户拍板是否改 fail-closed 或至少改成显式提示「本次未核验资质」。"
+      "detail": "useBidWorkspace.ts:9453 catch 注释写明「台账未建或网络异常时静默跳过，核验失败不阻断导出」。属产品取舍（不能因台账抖动把人锁死），但是「废标防护」上的一个已知洞，需用户拍板是否改 fail-closed 或至少改成显式提示「本次未核验资质」。",
+      "status": "closed",
+      "closed_at_round": "81",
+      "closed_by": "R81-qual-gate-bypass",
+      "note": "同轮还查出更前置的漏口：exportAllDocs 主按钮从不调 warnExpiredQuals（见 closed 条目）。本轮只把「静默」改成「可见」，未把核验失败升级成阻断——维持「只报告不拦截」裁定。"
+    },
+    {
+      "id": "B47-qual-gate-deviation-export",
+      "title": "偏离表 / 技术参数 / 采购清单三条导出同样不带资质核验（bidFiles 注释自陈偏离表属投标文件组成部分，是否同闸门属产品判断）",
+      "priority": "low",
+      "detail": "R81 只收口「产出投标文件本体」的两条主路径（exportBidWord / exportAllDocs），未擅自扩大拦截面。若要同闸门，需一并决定：全套导出里已含偏离表，重复核验会不会把一次点击变成两次请求。",
+      "opened_at_round": "81"
+    },
+    {
+      "id": "B48-qual-unknown-bucket-invisible",
+      "title": "资质闸门的 risky 判定只认 expired/critical：库里 34 条证书有 25 条未登记有效期（bucket=unknown），对闸门完全不可见",
+      "priority": "low",
+      "source": "R81 patrol",
+      "detail": "warnExpiredQuals 只把 bucket === \"expired\" / \"critical\" 计入 risky（unknown 由 pb_hooks/qual_certs.pb.js 在 valid_to 缺失或不可判时产出）。R81 当场真实库读数（:7000 /api/qual_certs/summary，X-Rh-User-Id: local-user）：total 34 / buckets {expired:4, critical:0, warning:0, ok:5, unknown:25} / alerts 4。即四分之三的证书「没登记有效期」，硬拦截开着也不知道要拦；而且已过期那 4 条只要被补成一个不可判的日期就会整批退成 unknown。这是判定口径问题不是接线问题：把 unknown 计入 risky 会让大量老数据一夜之间全被拦，属产品决策。建议先做「unknown 数量提示 + 台账补录引导」，再谈是否进闸门。",
+      "opened_at_round": "81"
     }
   ],
   "newFindings": [
+    {
+      "id": "F81-5",
+      "title": "本轮仍落在并发在途最密集的 BidWorkspace 域，但走的是「hunk 级避让」而不是「域级禁入」：useBidWorkspace.ts 的在途改动实为 T3（2026-11-22）回收站不再静默自动彻底删除，集中在 1505/1808 两区；对 warnExpiredQuals|readQualHardBlock|qual_certs|exportBidWord|exportAllDocs 四个关键字在在途 hunk 里命中 0 处——即闸门代码是已提交内容，只是文件级被人占着；本轮 5 处补丁全部锚在 10330+ 的已提交区，收尾核对 T3 两区 hunk 原样保留",
+      "level": "P1",
+      "action": "规律：域级禁入会把高价值闸门类缺陷永远冻住，正确做法是 hunk 级避让并在收尾用 git diff 反证（本轮已把关键字命中数与 hunk 位置记进报告 §4）。prompt-fabscan-03 维持 F80-3 判定不动：它的落点在 bidTypes.ts（在途 +24）与 prompts/coverageAudit.ts，不适用本轮在 useBidWorkspace.ts 上的避让结论——那边是真冲突，本轮未碰。"
+    },
+    {
+      "id": "F81-1",
+      "title": "开关类配置修完「口径」不等于修完「覆盖面」：qual_hard_block 在 R66 统一了读法，但组卷页主按钮 exportAllDocs 根本不读它——同一个开关，一半入口生效一半不生效",
+      "level": "P1",
+      "action": "判据：改任何持久化开关，除了 grep 读取点，还要列出「该开关声称管辖的所有动作」逐条核对是否真走到判定。本轮已用源码哨兵钉住「两条产出投标文件的导出路径都必须调用 warnExpiredQuals」。"
+    },
+    {
+      "id": "F81-2",
+      "title": "「静默跳过」的 catch 是 fail-open 最容易长回来的地方：/api/qual_certs/summary 401/500/断网全被吞成「没有风险」，用户没做体检也看不到提示",
+      "level": "P1",
+      "action": "修法必须同时给「可见告知 + 单测能注入失败」两件事，否则下一轮又退化成一条注释。本轮维持「只报告不拦截」裁定，未升级成阻断。"
+    },
+    {
+      "id": "F81-3",
+      "title": "假绿第三例：R71 在 qualHardBlock.test.ts 追加的 3 例 Export Gate Integration 于测试内部重算被测量（手写 riskyAlerts + isBlocked && len>0），删掉真实接线照样全绿；且追加时嵌进了上一个 describe，文件末尾多一个 })",
+      "level": "P2",
+      "action": "已删除并换成 2 例源码接线哨兵；端到端行为补在 useBidWorkspace.export.test.tsx。规律：哨兵盯接线（谁调谁、顺序），端到端盯行为（mock 到边界、断言真实调用与提示）。"
+    },
+    {
+      "id": "F81-4",
+      "title": "两套账本计数继续并行：.loop/ledger.json 到 80、docs/evolution/_loop_state.json 到 82（并发执行者的 R081/R082 与本轮不是同一轮事）",
+      "level": "P1",
+      "action": "本轮两边都写并互相标注编号来源；写前都断言期望 round，撞号即不写。仍建议按 F49-1 分配不重叠号段（本线走 8x，另一线走 0xx）。"
+    },
+    {
+      "id": "F80-3",
+      "title": "prompt-fabscan-03（按章聚合回注改进建议）落点在 BidWorkspace 的 bidTypes.ts / useBidWorkspace.ts / prompts/coverageAudit.ts，实测 bidTypes.ts、useBidWorkspace.ts 均为未提交在途代码（命中在途新功能），按『命中在途则绕开并记录』处理。",
+      "level": "P1",
+      "action": "等 BidWorkspace 域在途批次落地/归属明确后再做；本轮不碰。与 B42/B46 被堵在同一域，属 B22 延续。"
+    },
+    {
+      "id": "F80-1",
+      "title": "R79 引用的 QuoteHistoryDashboard.tsx / src/lib/quoteRecommendation.ts 确不存在（幽灵文件名），但 quote-history-01 的成交参考区间智能推荐其实已完整落地：真实实现是 src/pages/PptQuote/quoteRecommend.ts（R102 建模 + R176 床位归一化投影，quoteRecommend.test.ts 19 单测全过），经 usePptQuote.ts 计算 quoteRecommendation、PptQuotePage.tsx 传参、QuoteEditor.tsx 渲染 total_range/per_bed_range/projected_total/matches/module_ranges 全字段。",
+      "level": "P2",
+      "action": "订正：这不是「未完成需重做」，而是 F49-5「早已完成却挂待办」的账本陈旧。后续勿按幽灵文件名重造；B5 中标注「报价命中率/成交参考区间推荐」这一半视为已完成，仅『胜率趋势看板』另一半仍开放。收尾教训：判某项『未做』前必须 grep 功能语义（recommendFromHistory/Recommendation），不能只认上一轮记的文件名。"
+    },
+    {
+      "id": "F80-2",
+      "title": "全仓 tsc/vitest 门禁受并发在途污染：本轮开工时 IntelCenter 域 tsc 既有 9 处 error、bid-workspace 有 1 处既有测试失败（bidProjectListTable 的 TrashRemainChip/daysUntil 单一来源，对应 F68-1 B46）；均非本轮改动且已用 git stash 反证。",
+      "level": "P1",
+      "action": "四门判读一律先按「触及文件 + 本域」过滤，再用 git stash pathspec 反证可疑失败；SolutionStudio 全域干净可安全作业。"
+    },
     {
       "id": "F67-1",
       "title": "「同一件事两处各写一套」第 N 次复现：开标倒计时在首页卡与标书列表各有一套日期解析，一套认得出库里的日期时间串、一套认不出 → 两页对同一项目给出相反答案（首页「没有开标项目」/列表「距开标 32 天」）",
@@ -983,11 +1107,15 @@
   ],
   "noProgressStreak": 0,
   "lastRoundFiles": [
-    "src/pages/BidWorkspace/useBidWorkspace.ts",
-    "src/lib/qualHardBlock.test.ts",
-    ".loop/reports/2026-11-05-0840-r69-qual-hardblock-gate-wiring.md",
-    ".loop/ledger.json",
-    ".loop/MORNING.md",
-    "docs/evolution/_loop_state.json"
+    "src/pages/BidWorkspace/useBidWorkspace.ts (exportAllDocs 补资质核验 + 依赖表 + catch 可见化 + 两处注释口径)",
+    "src/pages/BidWorkspace/useBidWorkspace.export.test.tsx (+4 例端到端；mock 增加可控抛错开关)",
+    "src/lib/qualHardBlock.test.ts (-3 例假覆盖 / +2 例接线哨兵 / 修正 R71 嵌套与多余 }) / 文件头补第④条)",
+    "src/lib/qualHardBlock.ts (仅文档纪律：开关口径统一 != 覆盖面统一)",
+    "d:/KFDXCX/MedPreSales/scripts/r81_qual_gate.py (补丁脚本，15 锚点 assert count==1)",
+    "d:/KFDXCX/MedPreSales/scripts/r81_fix_sentinel.py (哨兵收尾判据修正)",
+    "d:/KFDXCX/MedPreSales/scripts/r81_reverse_verify.py (反向验证)",
+    "d:/KFDXCX/MedPreSales/scripts/r81_eslint_base.py (eslint 改前/改后同规则集对照)",
+    ".loop/reports/2026-11-24-0915-r81-qual-gate-bypass.md",
+    ".loop/ledger.json (round+1, closed 追加, B43 关单, B47 开单)"
   ]
 }

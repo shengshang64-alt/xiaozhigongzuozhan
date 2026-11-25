@@ -859,6 +859,7 @@ export function useCustomerManagement() {
       putStr("region", result.region)
       putStr("address", result.address)
       putStr("website", result.website)
+      // 门诊量：模型若两边都给（提示词已要求互算）就都收；只给一侧时另一侧由展示层折算，不在此补写
       putNum("outpatient_daily", result.outpatient_daily)
       putNum("outpatient_yearly", result.outpatient_yearly)
       putNum("beds_total", result.beds_total)
@@ -1141,6 +1142,8 @@ ${lead.url}`,
     putStr("region", profile.region, row.region)
     putStr("address", profile.address, row.address)
     putStr("website", profile.website || fetched.url || null, row.website)
+    // 门诊量只写模型从原文摘到的值；缺一侧时另一侧由展示层按 365 天折算（见 customerTypes.deriveOutpatient），
+    // 不把推算值当真实数据写库——否则日后真实数据来了会因「已有值且非 AI 标记」而覆盖不掉。
     putNum("outpatient_daily", profile.outpatient_daily, row.outpatient_daily)
     putNum("outpatient_yearly", profile.outpatient_yearly, row.outpatient_yearly)
     putNum("beds_total", profile.beds_total, row.beds_total)

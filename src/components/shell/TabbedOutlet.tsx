@@ -15,6 +15,7 @@
 import { Suspense } from "react"
 import { ErrorBoundary } from "@/components/common/ErrorBoundary"
 import { NotFound } from "@/components/common/NotFound"
+import { RouteGuard } from "@/components/shell/RouteGuard"
 import { ROUTE_BY_PATH, hasRoute } from "@/lib/routeRegistry"
 import type { WorkspaceTabsState } from "@/lib/workspaceTabs"
 
@@ -77,7 +78,10 @@ export function TabbedOutlet({ tabs, pathname }: TabbedOutletProps) {
           >
             <ErrorBoundary key={`eb-${path}`}>
               <Suspense fallback={<RouteFallback />}>
-                <Page />
+                {/* Z01 路由守卫：adminOnly 路由直连 URL 渲染 403（体验层；服务端 Hook 仍是权威防线） */}
+                <RouteGuard adminOnly={meta.adminOnly}>
+                  <Page />
+                </RouteGuard>
               </Suspense>
             </ErrorBoundary>
           </div>

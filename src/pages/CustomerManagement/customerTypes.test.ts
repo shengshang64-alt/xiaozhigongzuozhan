@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import {
   base64ToBytes,
   computeMissingFields,
+  DAYS_PER_YEAR,
   decodeBinSections,
   deriveFlatFromLeadership,
+  deriveOutpatient,
   parseProfileJson,
   toLeadership,
   type CustomerRow,
@@ -90,9 +92,21 @@ describe("computeMissingFields", () => {
   })
 
   it("数值 0 视为缺失", () => {
-    const missing = computeMissingFields(fullRow({ beds_total: 0, outpatient_daily: 0 }))
+    const missing = computeMissingFields(fullRow({ beds_total: 0, outpatient_daily: 0, outpatient_yearly: 0 }))
     expect(missing).toContain("beds_total")
     expect(missing).toContain("outpatient_daily")
+    expect(missing).toContain("outpatient_yearly")
+  })
+
+  it("门诊量一侧有值 → 另一侧按互算口径不算缺", () => {
+    // 只有年门诊量：日门诊量可折算，不再标缺
+    const onlyYear = computeMissingFields(fullRow({ outpatient_daily: 0, outpatient_yearly: 1000000 }))
+    expect(onlyYear).not.toContain("outpatient_daily")
+    expect(onlyYear).not.toContain("outpatient_yearly")
+    // 只有日门诊量：年门诊量可折算，不再标缺
+    const onlyDay = computeMissingFields(fullRow({ outpatient_daily: 8000, outpatient_yearly: 0 }))
+    expect(onlyDay).not.toContain("outpatient_daily")
+    expect(onlyDay).not.toContain("outpatient_yearly")
   })
 
   it("全齐 → 返回 []", () => {
@@ -109,6 +123,46 @@ describe("computeMissingFields", () => {
     // 两者都空 → 缺
     const c = computeMissingFields(fullRow({ president: "", leadership: [] }))
     expect(c).toContain("leadership")
+  })
+})
+
+describe("deriveOutpatient 门诊量口径互算", () => {
+  it("两侧都有值：原样返回，不互相覆盖", () => {
+    const r = deriveOutpatient(8000, 2000000)
+    expect(r).toEqual({ daily: 8000, yearly: 2000000, dailySource: "stored", yearlySource: "stored" })
+  })
+
+  it("只有日门诊量：年门诊量 = 日 × 365", () => {
+    const r = deriveOutpatient(8000, 0)
+    expect(r.daily).toBe(8000)
+    expect(r.yearly).toBe(8000 * DAYS_PER_YEAR)
+    expect(r.dailySource).toBe("stored")
+    expect(r.yearlySource).toBe("from_day")
+  })
+
+  it("只有年门诊量：日门诊量 = 年 ÷ 365 四舍五入", () => {
+    const r = deriveOutpatient(0, 1000000)
+    expect(r.daily).toBe(Math.round(1000000 / 365))
+    expect(r.yearly).toBe(1000000)
+    expect(r.dailySource).toBe("from_year")
+    expect(r.yearlySource).toBe("stored")
+  })
+
+  it("两侧都无值 → 0，来源 none", () => {
+    expect(deriveOutpatient(0, 0)).toEqual({ daily: 0, yearly: 0, dailySource: "none", yearlySource: "none" })
+    expect(deriveOutpatient(null, undefined)).toEqual({ daily: 0, yearly: 0, dailySource: "none", yearlySource: "none" })
+    expect(deriveOutpatient("", "")).toEqual({ daily: 0, yearly: 0, dailySource: "none", yearlySource: "none" })
+  })
+
+  it("负数/非数字一律当作无值", () => {
+    expect(deriveOutpatient(-5, "abc").dailySource).toBe("none")
+    expect(deriveOutpatient(NaN, Infinity).yearlySource).toBe("none")
+  })
+
+  it("折算结果都是整数（不产生小数人次）", () => {
+    const r = deriveOutpatient(0, 1000001)
+    expect(Number.isInteger(r.daily)).toBe(true)
+    expect(Number.isInteger(r.yearly)).toBe(true)
   })
 })
 

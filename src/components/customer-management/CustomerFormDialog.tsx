@@ -11,7 +11,7 @@ import {
 import { AiBadge } from "@/components/customer-management/AiBadge"
 import { SkillPickerFor } from "@/components/common/SkillPicker"
 import type { UseScopeSkills } from "@/hooks/useScopeSkills"
-import { HOSPITAL_TYPES, type CustomerDraft, type LeadershipMember } from "@/pages/CustomerManagement/customerTypes"
+import { HOSPITAL_TYPES, DERIVED_HINT, deriveOutpatient, type CustomerDraft, type LeadershipMember } from "@/pages/CustomerManagement/customerTypes"
 
 type CustomerFormDialogProps = {
   open: boolean
@@ -59,6 +59,7 @@ function NumberField({
   value,
   onValue,
   id,
+  hint,
 }: {
   label: string
   marked: boolean
@@ -66,6 +67,8 @@ function NumberField({
   onValue: (v: string) => void
   /** UX-R2：去补全聚焦锚点 */
   id?: string
+  /** 口径互算提示（门诊量：填一侧自动折算另一侧） */
+  hint?: string
 }) {
   const [error, setError] = useState("")
   return (
@@ -85,6 +88,7 @@ function NumberField({
         className={`${inputClass} ${error ? "border-destructive focus-visible:ring-destructive" : ""}`}
       />
       {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+      {!error && hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -140,6 +144,18 @@ export function CustomerFormDialog({
     setDraftField("leadership", draft.leadership.map((m, i) => (i === idx ? member : m)))
   const removeLeader = (idx: number) =>
     setDraftField("leadership", draft.leadership.filter((_, i) => i !== idx))
+  // 门诊量口径互算：只做提示，不替用户往另一侧写字。
+  // 折算值一旦随保存落库就成了「无标记的推算数」，日后真实数据来了也覆盖不掉
+  // （enrich 的 putNum 只覆盖空值或 AI 标记值）；档案卡片在展示层已按 365 天折算并标「≈ ·折算」。
+  const derivedOutpatient = deriveOutpatient(draft.outpatient_daily, draft.outpatient_yearly)
+  const outpatientHint = (key: "outpatient_daily" | "outpatient_yearly") => {
+    const src = key === "outpatient_daily" ? derivedOutpatient.dailySource : derivedOutpatient.yearlySource
+    if (src === "from_year" || src === "from_day") {
+      const value = key === "outpatient_daily" ? derivedOutpatient.daily : derivedOutpatient.yearly
+      return `另一口径可折算为 ${value.toLocaleString("zh-CN")}（${DERIVED_HINT[src]}，卡片上显示为 ≈，不写入档案）`
+    }
+    return "填一侧即可，另一侧按 365 天折算展示"
+  }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
@@ -313,6 +329,7 @@ export function CustomerFormDialog({
               value={draft.outpatient_daily}
               onValue={(v) => setDraftField("outpatient_daily", v)}
               id="cf-outpatient_daily"
+              hint={outpatientHint("outpatient_daily")}
             />
             <NumberField
               label="年门诊量（人次）"
@@ -320,6 +337,7 @@ export function CustomerFormDialog({
               value={draft.outpatient_yearly}
               onValue={(v) => setDraftField("outpatient_yearly", v)}
               id="cf-outpatient_yearly"
+              hint={outpatientHint("outpatient_yearly")}
             />
             <NumberField
               label="开放床位数"

@@ -56,16 +56,21 @@ export function NewKeyMetrics({ metrics, loading = false, onOpenDeadlineProject 
             <div className="mt-3 flex items-baseline gap-1">
               {loading ? (
                 <span className="h-8 w-14 animate-pulse rounded bg-muted" aria-hidden="true" />
+              ) : metric.value == null ? (
+                // 空值不写「— 天」这类半截表达：直接给「暂无」，口径由下方 detail 说明
+                <span className="text-lg font-semibold leading-none text-muted-foreground">暂无</span>
               ) : (
                 <span
                   className={`text-3xl font-bold leading-none tabular-nums ${
                     metric.severity === "danger" ? "text-destructive" : "text-foreground"
                   }`}
                 >
-                  {metric.value ?? "—"}
+                  {metric.value}
                 </span>
               )}
-              {metric.unit ? <span className="text-sm text-muted-foreground">{metric.unit}</span> : null}
+              {!loading && metric.value != null && metric.unit ? (
+                <span className="text-sm text-muted-foreground">{metric.unit}</span>
+              ) : null}
             </div>
             <p className="mt-2 truncate text-xs text-muted-foreground" title={metric.detail}>
               {metric.detail}

@@ -84,14 +84,14 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
         greeting={p.greeting}
         displayName={displayName}
         summaryLines={[
+          // 只保留指标卡里没有的信息（待办逾期）；情报/资质已由下方三张指标卡承担，
+          // 同一信号不在首屏出现两次。
           p.overdueTodoCount > 0 ? `${p.overdueTodoCount} 条待办已逾期` : "",
-          p.intelPendingCount > 0 ? `${p.intelPendingCount} 条情报待确认` : "",
-          p.qualRisk.urgent > 0 ? `资质${p.qualRisk.line}（投标核验）` : "",
         ].filter(Boolean)}
       />
 
-      <BidAttentionBoard todayMs={todayStartMs(nowTick)} />
-
+      {/* 先看数、再看事：三张关键指标卡紧跟问候条，保证首屏先看到最该知道的 3 个数；
+          「标书要事」是明细，放在指标之后。 */}
       <NewKeyMetrics
         metrics={metrics}
         loading={p.qualLoading || (p.crmLoading && p.intelLoading)}
@@ -102,6 +102,8 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
           }
         }}
       />
+
+      <BidAttentionBoard todayMs={todayStartMs(nowTick)} />
 
       <PriorityTasksBoard
         tasks={priorityTasks}

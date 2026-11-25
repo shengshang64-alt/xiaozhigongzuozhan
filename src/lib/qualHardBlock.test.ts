@@ -12,7 +12,9 @@
  *   ① readQualHardBlock 的三种状态口径（缺失/关/开/脏值）+ storage 不可用降级；
  *   ② 写入必须是 "0"/"1"（写空串或删键都会被读成默认的「拦」，是这次 bug 的同类复发点）；
  *   ③ **跨文件哨兵**：台账页不得再退回 `=== "1"`；导出闸门必须仍是「只有 "0" 才放行」
- *      （若哪天闸门改成别的口径，这里立刻变红，强制两边一起改）。
+ *      （若哪天闸门改成别的口径，这里立刻变红，强制两边一起改）；
+ *   ④ R81 补：开关口径统一之后，还要钉住**开关覆盖得到的每条导出路径**——凡产出投标文件
+ *      的入口都必须先过资质核验，且核验接口异常不许再被吞成「无风险」。
  */
 import { describe, expect, it, beforeEach } from "vitest"
 import { QUAL_HARD_BLOCK_KEY, readQualHardBlock, writeQualHardBlock } from "./qualHardBlock"
@@ -110,52 +112,52 @@ describe("跨文件哨兵 · 台账页与导出闸门不许再各写一套判定
     expect(viaShared, "导出闸门未调用 readQualHardBlock()——B42 接线已回退").toBeGreaterThan(0)
     expect(viaInline, "导出闸门仍使用内联 !== \"0\"——B42 要求改用 readQualHardBlock()").toBe(0)
   })
-
-
-// ============================================================================
-// R71: Export Gate Integration Tests
-// Verifies that hard block actually works at the export call site
-// ============================================================================
-
-describe("Export Gate Integration", () => {
-  it("Scenario A: expired certs with hardBlock=true should block export", () => {
-    localStorage.setItem("qual_hard_block", "1")
-    
-    const riskyAlerts = [
-      { cert_name: "营业执照", bucket: "expired", valid_to: "2026-01-01" },
-      { cert_name: "荣誉证书", bucket: "critical", valid_to: "2026-11-01" },
-    ]
-    
-    const isBlocked = readQualHardBlock()
-    expect(isBlocked).toBe(true)
-    
-    const wouldBlock = isBlocked && riskyAlerts.length > 0
-    expect(wouldBlock).toBe(true)
-  })
-  
-  it("Scenario B: hardBlock=false allows export despite expiry warnings", () => {
-    localStorage.setItem("qual_hard_block", "0")
-    
-    const riskyAlerts = [
-      { cert_name: "营业执照", bucket: "expired", valid_to: "2026-01-01" },
-    ]
-    
-    const isBlocked = readQualHardBlock()
-    expect(isBlocked).toBe(false)
-    
-    const wouldBlock = isBlocked && riskyAlerts.length > 0
-    expect(wouldBlock).toBe(false)
-  })
-  
-  it("Edge case: no risky certs never blocks even with hardBlock enabled", () => {
-    localStorage.setItem("qual_hard_block", "1")
-    
-    const riskyAlerts: Array<{ bucket: string }> = []
-    
-    const isBlocked = readQualHardBlock()
-    const wouldBlock = isBlocked && riskyAlerts.length > 0
-    expect(wouldBlock).toBe(false)
-  })
 })
 
+// ---------------------------------------------------------------------------
+// R81（B43 + 巡检新发现）：复核 R71 留下的 "Export Gate Integration" 三例。
+// 那三例在测试里自己手写一个 riskyAlerts 数组、自己算 isBlocked && riskyAlerts.length > 0，
+// 既不 import 闸门也不发请求，证明的是布尔代数而不是真实闸门——本仓点过名的「假绿」形态。
+// 真实的端到端覆盖在 useBidWorkspace.export.test.tsx（挂载 hook + mock 网络与导出器），
+// 这里只补两条「接线不许被绕过」的源码哨兵。
+// ---------------------------------------------------------------------------
+
+describe("导出闸门的真实接线（R81）：凡产出投标文件的入口都必须先过资质核验", () => {
+  /**
+   * 从 God Hook 里切出一个 useCallback 的函数体。
+   * 收尾判据是「两空格缩进的 }, [ 或 })」——本仓函数体内层缩进都 >=4，不会误切。
+   * 定位失败时显式报错，绝不允许 slice 出空串让断言空过（R051 点名的假绿形态）。
+   */
+  const fnBody = (name: string): string => {
+    const src = sourceText(HOOK_PATH)
+    const at = src.indexOf(`const ${name} = useCallback(`)
+    expect(at, `God Hook 里没找到 ${name}，哨兵需同步`).toBeGreaterThan(-1)
+    const rest = src.slice(at)
+    const end = rest.search(/\n {2}\}, \[|\n {2}\}\)/)
+    expect(end, `${name} 的收尾没能定位，哨兵正则需更新`).toBeGreaterThan(-1)
+    return rest.slice(0, end)
+  }
+
+  it("单件导出与全套导出都调用 warnExpiredQuals，且核验早于落盘", () => {
+    const bid = fnBody("exportBidWord")
+    const all = fnBody("exportAllDocs")
+    expect(bid, "单件导出投标文件不再做资质核验").toContain("warnExpiredQuals()")
+    expect(all, "全套导出又回到不做资质核验的旁路（R81 修掉的缺陷）").toContain("warnExpiredQuals()")
+    // 核验必须排在真正的导出器调用之前，否则「拦截」只是马后炮
+    expect(all.indexOf("warnExpiredQuals()")).toBeLessThan(all.indexOf("exportBidDocx("))
+    expect(bid.indexOf("warnExpiredQuals()")).toBeLessThan(bid.indexOf("exportBidDocx("))
+  })
+
+  it("核验接口异常不得再被吞成「无风险」，也不得就地升级成硬门禁", () => {
+    const gate = fnBody("warnExpiredQuals")
+    // 只看最后一个 catch（前一个是 localStorage 降级，口径本就该是软处理）
+    const afterCatch = gate.slice(gate.lastIndexOf("catch {"))
+    // ① catch 分支里必须有可见提示——旧写法是一条空注释的静默跳过
+    expect(afterCatch, "资质核验失败又变回静默跳过").toContain("toast.warning(")
+    expect(afterCatch, "核验失败的提示文案不见了").toContain("资质核验未能完成")
+    // ② 维持既有裁定：核验不可用「只报告不拦截」——该分支不得 return true
+    expect(afterCatch, "核验不可用的分支被改成了阻断（推翻「只报告不拦截」裁定）").not.toContain("return true")
+    // ③ 整个闸门的收尾仍是放行（fnBody 切到收尾行之前，所以只能断言到结尾）
+    expect(gate.trimEnd(), "warnExpiredQuals 的收尾不再是放行").toMatch(/\n {4}return false$/)
+  })
 })

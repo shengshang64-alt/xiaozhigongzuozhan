@@ -545,7 +545,7 @@ export function useSolutionStudio() {
     setOutlineError(null)
     setWizardStep(1)
     setWizardOpen(true)
-  }, [userId])
+  }, [])
 
   const openReuseWizard = useCallback((rec: SolutionRecord) => {
     draftSourceRef.current = { outline: deepCopyOutline(rec.outline ?? []) }
@@ -791,6 +791,7 @@ export function useSolutionStudio() {
       confirmingRef.current = false
       setConfirming(false)
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- setEditingContent 声明在下方（843），加进依赖会在 TDZ 期求值直接抛 ReferenceError
   }, [applySolutionState, checklist.myChecklists, formChecklistId, formHospital, formInfo, formOpportunityId, formSolutionName, formTypeKey, outlineDraft, setEditorUrl, userId])
 
   // ------------------------------ 编辑工作台 ------------------------------

@@ -47,6 +47,7 @@ describe("R250 投标项目列表表格视图（接线防回流）", () => {
     expect(code.match(/<TrashRemainChip deletedAt=\{proj\.deleted_at\} \/>/g) ?? []).toHaveLength(2)
     // 卡片不再自行计算 remain / 内联渲染倒计时，天数口径只在 chip 内一处
     expect(code).not.toContain("const remain = view === \"trash\"")
-    expect((code.match(/trashRemainDays\(/g) ?? []).length).toBe(2) // 定义 1 + chip 内调用 1
+    // 定义已下沉到 bidTypes（trashRemainDays 导出并带单测），本文件只保留 chip 内的一次调用
+    expect((code.match(/trashRemainDays\(/g) ?? []).length).toBe(1)
   })
 })

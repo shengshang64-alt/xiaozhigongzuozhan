@@ -26,8 +26,8 @@
 |---|---|---|
 | 1 | `npx tsc -b` | 0 error |
 | 2 | `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 npx vite build` | 构建成功 |
-| 3 | `npx vitest run` | 全绿（基线 **339 files / 3884 passed / 2 skipped**，2026-10-26 当场实测。本轮新增 `exportFileName.test.ts` 6 例 + `exportFileNameRealDb.test.ts` 2 例 + `markdownTableConvert.test.ts` 8 例 + `bidDeptRulesHits.test.ts` +7 例 = +23 例，来自「导出文件名三要素 / 题注编号接线 / markdown 表格兜底转换」三项修复；同日开工时实测为 326 files / 3785 passed。更早历史见下方注释） |
-| 4 | `npx eslint .` | error ≤ **116** 且 warning ≤ **11**（存量债预算，见 `eslint-budget.json`） |
+| 3 | `npx vitest run` | 全绿（基线 **546 files（543 passed + 3 skipped 文件） / 6182 passed / 11 skipped**，2026-11-25 单命令整包实测） |
+| 4 | `npx eslint .` | error ≤ **102** 且 warning ≤ **11**（存量债预算，见 `eslint-budget.json`；2026-11-25 按当场实测下调 105→102） |
 
 > 第 3、4 条基线随轮次下降，**以 `eslint-budget.json` 与 `docs/evolution/_loop_state.json` 的 `gatesBaseline` 为准**（两者必须同源，
 > `pnpm verify:eslint-budget` 会校验；不同源直接 exit 1）。改基线必须**同时**改这三处，否则会重演历史上「151 / 160 / 163 三个数字并存」的口径分裂。
@@ -44,6 +44,15 @@
 > **301 files / 3513 passed / 7 skipped**（+1 文件：`bidVisibilityCorpus2.test.ts` 5 例；`bidVisibility.test.ts` +6 例分配器直测；
 > 另有 5 例因「本机夹具 / 盘符路径缺失」转为 skip，见 `generate-format-materials.test.ts`、`generate-ppt-kb-materials.test.ts`、
 > `pdfScanLayer.test.ts` 里的 skip 门）。
+>
+> **2026-11-25 口径对齐（优化轮，非 loop 轮次）**：`npx vitest run` 在当前宿主上**整包单命令一次跑得完**（实测 80.97s），
+> 当场实测 **545 files（542 passed + 3 skipped 文件）/ 6169 passed / 11 skipped**，上表第 3 条已按此同步。
+> 同日正文串章修复轮新增 `bidChapterOwnership.test.ts`（6 例）后实测 **546 files（543 passed + 3 skipped）/ 6175 passed / 11 skipped**，已再同步。
+> 同日「快照恢复假成功」修复轮在 `useBidWorkspace.behavior.test.tsx` 新增 1 例后实测 **546 files（543 passed + 3 skipped）/ 6176 passed / 11 skipped**，已再同步。
+> 同日 section_stats 漂移修复轮在 `chapterCompletion.test.ts` 新增 6 例后实测 **546 files（543 passed + 3 skipped）/ 6182 passed / 11 skipped**，已再同步。
+> 与账本 `baseline.r083` 记的 6168 passed 差 1 例——以当场实跑为准；该差额来源是 R083 收尾时 `bidProjectListTable`
+> 为在途失败态（记 541 passed + 1 failed），现该文件已全绿。旧的分片口径（301 files / 3513 passed）属 R63 时期快照，
+> 保留在下方历史叙述中，不再作为基线。
 > **R63 的分片口径要照实理解**：本机（沙盒 2 核、单次调用约 175 秒上限）整包一次跑不完，是把 301 个文件按 jsdom/node 两组
 > 分 15 片跑完、再用文件清单做集合校验「已跑 301 / 全部 301、未覆盖为空」得到的总数。宿主上单命令复跑如有 ±数例差异，以复跑为准。
 > 数字与账本不一致时以**当场实跑**为准。

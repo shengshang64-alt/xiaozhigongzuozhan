@@ -833,6 +833,12 @@ export type DocxExportOptions = {
    */
   allTextBlack?: boolean
   updateFields?: boolean
+  /**
+   * R301：页眉页脚字体（中文字体名 + 字号）。缺省时沿用宋体小五，
+   * 保持与历史导出逐字一致；传了就跟随项目 format_settings.templateProfile，
+   * 避免「用户模板是仿宋五号、页眉却永远是宋体小五」的割裂。
+   */
+  headerFooterFont?: { font?: string; size?: string }
 }
 
 /**
@@ -869,8 +875,13 @@ export async function downloadDocx(
   children: (Paragraph | Table | TableOfContents)[],
   opts?: DocxExportOptions,
 ): Promise<void> {
+  // R301：页眉页脚字体跟随项目排版配置（缺省仍为宋体小五，历史行为不变）。
+  // 旧实现写死 SimSun/18 半点，用户换了模板（如仿宋五号）页眉仍是宋体小五，肉眼可见割裂。
+  const hfFont = (opts?.headerFooterFont?.font ?? "宋体") as keyof typeof DOCX_FONT
+  const hfFontMapped = DOCX_FONT[hfFont] ?? DOCX_FONT["宋体"]
+  const hfSize = DOCX_SIZE_HALFPT[(opts?.headerFooterFont?.size ?? "小五") as keyof typeof DOCX_SIZE_HALFPT] ?? 18
   const songRun = (text: string) =>
-    new TextRun({ text, size: 18, font: { ascii: "SimSun", hAnsi: "SimSun", eastAsia: "宋体" } })
+    new TextRun({ text, size: hfSize, font: { ascii: hfFontMapped, hAnsi: hfFontMapped, eastAsia: hfFontMapped } })
   const headers = opts?.headerText
     ? { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [songRun(opts.headerText)] })] }) }
     : undefined
@@ -1997,6 +2008,8 @@ async function exportBidDocxFormatted(project: BidProjectRecord, fmt: FormatSett
     // Q28 切片B：暗标全黑（内置标题/超链接样式默认色改黑）
     allTextBlack: fmt.sealed,
     updateFields: fmt.toc,
+    // R301：页眉页脚字体跟随本项目排版（正文字体/五号），不再永远宋体小五
+    headerFooterFont: { font: fmt.body.font, size: "小五" },
   })
 }
 
@@ -2180,15 +2193,24 @@ export async function exportTextAuditDocx(project: BidProjectRecord): Promise<vo
   await downloadDocx(buildExportFileName(project.project_name, "文本审计报告"), children, pageOpts)
 }
 
+/**
+ * 偏离表单元格。
+ *
+ * R301：单元格文本里的 `\n` 必须转成 Word 的软换行（`break: 1`），否则 docx 库只输出
+ * 一个 `<w:t>`，多行内容在 Word 里会连成一整段——「前导语 + 条款原文」两行挤成一行、
+ * 多句逐字摘录糊成一片，交出去的表格不可读。
+ */
 function deviationCell(text: string, opts?: { bold?: boolean; width?: number }): TableCell {
+  const lines = String(text || "—").split(/\r?\n/)
+  const children: TextRun[] = []
+  lines.forEach((line, i) => {
+    if (i > 0) children.push(new TextRun({ text: "", size: 20, break: 1 }))
+    children.push(new TextRun({ text: line, size: 20, bold: opts?.bold ?? false }))
+  })
   return new TableCell({
     width: opts?.width ? { size: opts.width, type: WidthType.PERCENTAGE } : undefined,
     margins: { top: 80, bottom: 80, left: 100, right: 100 },
-    children: [
-      new Paragraph({
-        children: [new TextRun({ text: text || "—", size: 20, bold: opts?.bold ?? false })],
-      }),
-    ],
+    children: [new Paragraph({ children })],
   })
 }
 
@@ -2235,6 +2257,19 @@ export async function exportDeviationDocx(project: BidProjectRecord): Promise<vo
     if (g) g.rows.push(r)
     else groups.push({ source: r.source || "招标技术要求", rows: [r] })
   }
+  // R301：表头与说明必须如实反映响应列的内容口径。
+  // 旧实现无论哪种生成方式都写死「响应内容（投标文件原文）」——verbatim 模式下响应列
+  // 其实是前导语 + 招标要求原文（来自招标文件而非投标文件），这是对外交付物的事实性错误。
+  const genMode = table.gen_mode ?? "verbatim"
+  const responseColTitle =
+    genMode === "verbatim" ? "响应内容（前导语＋招标要求原文）" : "响应内容（投标文件原文摘录）"
+  if (genMode === "verbatim") {
+    children.push(
+      body(
+        "说明：本表按「完全响应」口径生成，响应内容为前导语＋招标要求原文，不摘录投标文件正文；如需逐条呈现投标应答原文，请在系统中改用「摘录正文原文」重新生成。",
+      ),
+    )
+  }
   groups.forEach((g, gi) => {
     children.push(h2(`${gi + 1}. ${g.source}（${g.rows.length} 条）`))
     children.push(
@@ -2247,7 +2282,7 @@ export async function exportDeviationDocx(project: BidProjectRecord): Promise<vo
               deviationCell("条款序号", { bold: true, width: 9 }),
               deviationCell("招标要求（原文）", { bold: true, width: 34 }),
               deviationCell("响应程度", { bold: true, width: 10 }),
-              deviationCell("响应内容（投标文件原文）", { bold: true, width: 31 }),
+              deviationCell(responseColTitle, { bold: true, width: 31 }),
               deviationCell("响应位置", { bold: true, width: 16 }),
             ],
           }),

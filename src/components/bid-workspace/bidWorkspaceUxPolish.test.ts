@@ -49,8 +49,8 @@ describe("① 列表页只剩一个 h1 / 一条复盘", () => {
   })
 
   it("列表 hero 的 h1 仍是「投标项目」（页面唯一一级标题）", () => {
-    expect(LIST).toContain('<h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-bold')
-    expect(LIST).toContain("投标项目")
+    // 2026-11-24 页头压缩：h1 从 2xl onboarding 大标题改为 xl 紧凑标题，仍是唯一 h1
+    expect(LIST).toContain('<h1 className="text-xl font-bold tracking-tight text-foreground">投标项目</h1>')
   })
 })
 

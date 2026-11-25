@@ -54,14 +54,14 @@ const RUN_LOG = path.join(EVOLUTION_DIR, '_autoloop.log')
  *   eslint：`npx eslint .`（仓库根，不是 src/ 子集）的 error 数
  * 改基线流程：改 eslint.config.js 忽略项或修代码 → 重跑命令 → 把实测数字写回此处与
  * _loop_state.json.gatesBaseline，两处必须相等（verifyStateIntegrity 会校验）。
- * 实测（2026-10-20 更正）：`npx eslint .` → **116 error / 11 warning**；`npx tsc -b` → 0 error。
- *   上面这条原写 151 error / 19 warning（2026-10-14 的实测），此后 R52 降到 116 但**没同步这里**。
- *   它与 _loop_state.json.eslintBaseline（116）、eslint-budget.json.totals.errors（116）、
- *   根 CLAUDE.md 第 4 条（≤116）三处都不一致 —— 正是 CLAUDE.md 警告过的「151/160/163 三数字并存」
- *   那类口径分裂。本常量只在 defaultState()（状态文件丢失/损坏时的兜底）生效，平时不参与判定，
- *   所以它长期没被发现；但无人值守时状态文件一旦损坏，它会把门禁**放宽 35 个 error** 且不报警。
+ * 实测（2026-11-24 更正）：`npx eslint .` → **105 error / 11 warning**；`npx tsc -b` → 0 error。
+ *   上面这条原写 151 error / 19 warning（2026-10-14 的实测），此后 R52 降到 116 但**没同步这里**；
+ *   2026-11-24 P0 口径对账时再降到 105，现在与 _loop_state.json.eslintBaseline（105）、
+ *   eslint-budget.json.totals.errors（105）、根 AGENTS.md / CLAUDE.md 第 4 条（≤105）四处分毫一致。
+ *   本常量只在 defaultState()（状态文件丢失/损坏时的兜底）生效，平时不参与判定；
+ *   但它一旦落后，无人值守时状态文件损坏会把门禁**悄悄放宽**且不报警 —— 所以改基线必须同步改这里。
  */
-const ESLINT_BASELINE_FALLBACK = 116
+const ESLINT_BASELINE_FALLBACK = 105
 const TSC_BASELINE = 0
 const START_ROUND = 34
 

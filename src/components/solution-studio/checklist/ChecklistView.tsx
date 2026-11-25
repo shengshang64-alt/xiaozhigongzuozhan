@@ -24,28 +24,30 @@ export function ChecklistView({
 }) {
   const autoOpenedRef = useRef(false)
   const appliedPreferredRef = useRef<string | null>(null)
+  // 拆分出 effect 真正依赖的四个成员：直接依赖 ck 对象会让 effect 每次渲染都重跑
+  const { checklistsLoading, myChecklists, activeChecklist, openChecklistDetail } = ck
 
   useEffect(() => {
-    if (ck.checklistsLoading) return
+    if (checklistsLoading) return
     if (preferredChecklistId) {
       if (appliedPreferredRef.current === preferredChecklistId) return
-      if (ck.myChecklists.some((c) => c.id === preferredChecklistId)) {
+      if (myChecklists.some((c) => c.id === preferredChecklistId)) {
         appliedPreferredRef.current = preferredChecklistId
-        if (ck.activeChecklist?.id !== preferredChecklistId) ck.openChecklistDetail(preferredChecklistId)
+        if (activeChecklist?.id !== preferredChecklistId) openChecklistDetail(preferredChecklistId)
       }
       return
     }
     if (autoOpenedRef.current) return
-    if (ck.activeChecklist) {
+    if (activeChecklist) {
       autoOpenedRef.current = true
       return
     }
-    const latest = [...ck.myChecklists].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))[0]
+    const latest = [...myChecklists].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))[0]
     if (latest) {
       autoOpenedRef.current = true
-      ck.openChecklistDetail(latest.id)
+      openChecklistDetail(latest.id)
     }
-  }, [ck.checklistsLoading, ck.myChecklists, ck.activeChecklist, ck.openChecklistDetail, preferredChecklistId])
+  }, [checklistsLoading, myChecklists, activeChecklist, openChecklistDetail, preferredChecklistId])
 
   const outlineGenerated = Boolean(ck.activeChecklist && outlineGeneratedFor?.has(ck.activeChecklist.id))
 

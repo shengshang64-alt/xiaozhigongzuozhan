@@ -32,6 +32,13 @@ export function buildBidSectionMessages(
 ): LlmMessage[] {
   const ch = chapters[chapterIndex]
   const chapterNo = chapterIndex + 1
+  // 单一真源校验：小节标题必须取自本章小节清单。调用方传入的 sectionName 若不属于本章
+  // （历史 bug：章标题来自第 4 章、小节名来自第 5 章，提示词自相矛盾，模型按章号写成了别章正文），
+  // 回落为本章第 sectionIndex 个小节名，保证「第 X 章」与「小节名」永远同源。
+  const canonicalSection = (ch.sections ?? [])[opts.sectionIndex]
+  const sectionNameMismatch = Boolean(canonicalSection && !(ch.sections ?? []).includes(opts.sectionName))
+  const sectionName = sectionNameMismatch ? (canonicalSection as string) : opts.sectionName
+  const sectionNo = sectionNameMismatch ? `${chapterNo}.${opts.sectionIndex + 1}` : opts.sectionNo
   const scoringDetail = scoringDetailLines(opts.scoring ?? [])
   const techText = sectionText(report, "delivery_req")
   const reqStructBlock = reqStructureContext(report)
@@ -62,10 +69,10 @@ export function buildBidSectionMessages(
     .map((s, j) => `${chapterNo}.${j + 1} ${s}${j === opts.sectionIndex ? "（当前要写的小节）" : ""}`)
     .join("\n")
   const rules = [
-    `你是一位深耕医疗信息化行业十余年的资深投标顾问，正在编写投标项目「${projectName}」（采购人：${hospital || "未填写"}）技术标第${chapterNo}章「${ch.title}」的第 ${opts.sectionIndex + 1} 个小节「${opts.sectionNo} ${opts.sectionName}」（本章共 ${opts.sectionCount} 个小节，本次只写这一个小节）。`,
+    `你是一位深耕医疗信息化行业十余年的资深投标顾问，正在编写投标项目「${projectName}」（采购人：${hospital || "未填写"}）技术标第${chapterNo}章「${ch.title}」的第 ${opts.sectionIndex + 1} 个小节「${sectionNo} ${sectionName}」（本章共 ${opts.sectionCount} 个小节，本次只写这一个小节）。`,
     truthPreamble(),
     "写作铁律：",
-    `1. 只写本小节内容：输出第一行必须是小节标题行「${opts.sectionNo} ${opts.sectionName}」（纯文本行，不带任何编号外的符号），随后直接写正文段落（${PARA_SHAPE_RULE}；小节内容分 3 组以上时，按「正文编号层次」条用（一）/（1）/① 归组，不再写成一整段散文）；不要写本章其他小节、不要输出章标题、不要开场白与收尾总结；`,
+    `1. 只写本小节内容：输出第一行必须是小节标题行「${sectionNo} ${sectionName}」（纯文本行，不带任何编号外的符号），随后直接写正文段落（${PARA_SHAPE_RULE}；小节内容分 3 组以上时，按「正文编号层次」条用（一）/（1）/① 归组，不再写成一整段散文）；不要写本章其他小节、不要输出章标题、不要开场白与收尾总结；`,
     "2. 内容必须真实可落地、可直接用于正式投标文件：使用行业规范术语（HIS、EMR、LIS、PACS、集成平台、电子病历分级评价、互联互通测评、等级保护 2.0、商用密码应用等），杜绝空话套话；",
     "3. 紧扣招标文件的评分办法与技术需求做实质性响应，涉及指标处给出量化承诺（并发用户数、响应时间、驻场人数、到场时限等），取值以招标原文与全局事实为准并遵守最小值响应：满足招标要求档位即可，禁止自行加码承诺；",
     scoringDetail
@@ -258,11 +265,11 @@ export function buildBidSectionMessages(
         figCaption ? `，图注「${figCaption}」` : ""
       }，figures 必须输出该图且内容全部取自本小节正文（模块/步骤/区块用词与正文一致，禁止泛化占位词${figCaption ? "，图元素必须能支撑图注所述内容" : ""}）；`,
       figureFormatRule,
-      `${ruleNo + 2}. 输出严格 JSON，禁止解释文字、禁止代码围栏，格式：{"content":"本小节纯文本正文（第一行为「${opts.sectionNo} ${opts.sectionName}」标题行，禁止 markdown 符号）","figures":[该张配图]}`,
+      `${ruleNo + 2}. 输出严格 JSON，禁止解释文字、禁止代码围栏，格式：{"content":"本小节纯文本正文（第一行为「${sectionNo} ${sectionName}」标题行，禁止 markdown 符号）","figures":[该张配图]}`,
     )
   } else {
     rules.push(
-      `${ruleNo}. 直接输出本小节纯文本：第一行为「${opts.sectionNo} ${opts.sectionName}」标题行，禁止 markdown 符号（#、*、-、反引号）、禁止 JSON、禁止本小节以外的内容；`,
+      `${ruleNo}. 直接输出本小节纯文本：第一行为「${sectionNo} ${sectionName}」标题行，禁止 markdown 符号（#、*、-、反引号）、禁止 JSON、禁止本小节以外的内容；`,
     )
   }
   const system = rules.join("\n")
@@ -316,7 +323,7 @@ export function buildBidSectionMessages(
       ? `【相邻章上下文（仅供语气衔接与避免重复，禁止照抄其内容）】\n${prevSummaries.map((s) => `${s.title}\n${s.summary}`).join("\n\n")}`
       : "",
     `【本章小节清单（当前只写第 ${opts.sectionIndex + 1} 个，其余小节不要展开）】\n${sectionList}`,
-    `【当前要编写的小节】${opts.sectionNo} ${opts.sectionName}`,
+    `【当前要编写的小节】${sectionNo} ${sectionName}`,
     writtenTitles.length ? `【已写小节标题清单（不得重复其主题）】\n${writtenTitles.join("\n")}` : "",
     opts.writtenTail ? `【已写小节内容结尾（仅供衔接，禁止重复或照抄）】\n${opts.writtenTail}` : "",
     // P0-1：本节编号台账优先（一条条款一段响应 + 禁止扩大范围）。
@@ -331,7 +338,7 @@ export function buildBidSectionMessages(
           .map((c, i) => `${i + 1}. ${c.text}`)
           .join("\n")}`
       : "",
-    `请编写本小节完整正文，第一行为「${opts.sectionNo} ${opts.sectionName}」标题行。`,
+    `请编写本小节完整正文，第一行为「${sectionNo} ${sectionName}」标题行。`,
   ]
     .filter((s) => s !== "")
     .join("\n\n")

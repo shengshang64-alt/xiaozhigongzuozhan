@@ -12,6 +12,25 @@
 
 import type { Chapter } from "./solutionTypes"
 
+// ---------------------------------------------------------------------------
+// 事实接地三类待核事实（数值 / 厂商名 / 资质）的唯一口径。
+// 「数值」已有本地确定性判定（detectUngroundedNumbers）；「厂商名 / 资质」需知识库、
+// 客户档案、资质台账联动的后端包，尚未接入——两处展示面（编辑器右栏 FactGroundingRail
+// 与交付检查屏 SolutionDeliveryScreen）一律读本常量，避免同一段说明各写一套、日后走偏；
+// 跨文件哨兵见 solFactGrounding.test.ts。
+// ---------------------------------------------------------------------------
+export type FactGroundingCategory = {
+  key: "number" | "vendor" | "qualification"
+  label: string
+  desc: string
+}
+
+export const FACT_GROUNDING_CATEGORIES: FactGroundingCategory[] = [
+  { key: "number", label: "数值", desc: "正文里的峰值 / 人数 / 时长等数字，是否在知识库或客户附件有出处" },
+  { key: "vendor", label: "厂商名", desc: "现网系统与承建厂商的说法，是否与客户档案记载一致" },
+  { key: "qualification", label: "资质", desc: "引用的资质证书是否有效、是否临近有效期" },
+]
+
 /** 单条未溯源数值 */
 export interface UngroundedNumber {
   /** 章节 node_id */

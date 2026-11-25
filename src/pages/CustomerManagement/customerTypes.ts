@@ -305,6 +305,59 @@ export function toNumberOrNull(value: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
+// ---------------------------------------------------------------------------
+// 门诊量口径互算（2026-11-17 用户需求）
+// 医院公开资料常常只给「年门诊量」或只给「日门诊量」，两者是同一个量的两种口径，
+// 缺一边就白占一个「待补充」格子、还会让批量补全反复空跑。约定：
+//   年门诊量 = 日门诊量 × 365；日门诊量 = 年门诊量 ÷ 365（四舍五入取整）。
+// 折算出来的值必须带「≈」标记展示（卡片/表单），与人工录入、原文直取的数字区分开。
+// ---------------------------------------------------------------------------
+
+/** 年门诊量 → 日门诊量的换算天数（自然年口径，不含闰年 366） */
+export const DAYS_PER_YEAR = 365
+
+export type OutpatientSource = "stored" | "from_day" | "from_year" | "none"
+
+export interface OutpatientDerived {
+  /** 生效的日门诊量（0 = 无值） */
+  daily: number
+  /** 生效的年门诊量（0 = 无值） */
+  yearly: number
+  /** daily/yearly 各自由哪来：库里已有 → stored；由另一边折算 → from_* */
+  dailySource: OutpatientSource
+  yearlySource: OutpatientSource
+}
+
+const positiveInt = (n: unknown): number => {
+  const v = typeof n === "number" ? n : Number(n)
+  return Number.isFinite(v) && v > 0 ? Math.round(v) : 0
+}
+
+/**
+ * 门诊量口径互算：一侧有值即两侧都有值。
+ * 两侧都有值时一律以库里存的原值为准（不拿折算值去覆盖真实数据）。
+ */
+export function deriveOutpatient(daily: unknown, yearly: unknown): OutpatientDerived {
+  const d = positiveInt(daily)
+  const y = positiveInt(yearly)
+  if (d > 0 && y > 0) {
+    return { daily: d, yearly: y, dailySource: "stored", yearlySource: "stored" }
+  }
+  if (d > 0) {
+    return { daily: d, yearly: Math.round(d * DAYS_PER_YEAR), dailySource: "stored", yearlySource: "from_day" }
+  }
+  if (y > 0) {
+    return { daily: Math.round(y / DAYS_PER_YEAR), yearly: y, dailySource: "from_year", yearlySource: "stored" }
+  }
+  return { daily: 0, yearly: 0, dailySource: "none", yearlySource: "none" }
+}
+
+/** 折算值的展示前缀/说明（卡片 tooltip、表单提示共用同一口径，避免两处说法不一致） */
+export const DERIVED_HINT = {
+  from_day: `按 365 天折算：日门诊量 × 365`,
+  from_year: `按 365 天折算：年门诊量 ÷ 365`,
+} as const
+
 export function splitDepartmentList(text: string): string[] {
   return text
     .split(/[、,，;；\n]/)
@@ -342,10 +395,11 @@ const PROFILE_SYSTEM_PROMPT = `你是医疗信息化行业的资深售前顾问�
 硬性要求：
 1. 只依据你可靠掌握的公开信息填写，凡是不能确定的字段一律填 null，严禁编造精确数字或人名；
 2. 门诊量、床位数、年营业收入只填整数，不要带单位；年营业收入统一换算成“万元”（1亿元=10000万元）；数量级都没把握就填 null；
-3. president/party_secretary/it_lead 只在有把握时填姓名，不要猜测；信息化负责人极少公开，多数应填 null；
-4. key_departments 填该医院公认的国家临床重点专科或特色科室，没有把握填 null；
-5. leadership 只收录文字里明确出现「姓名+职务」配对的人（如 张三 院长、李四 党委书记），不得推测或补全未点名的人；president/party_secretary 若已在 leadership 中出现，也要照常填入对应姓名；
-6. 所有文本字段用简体中文。`
+3. 门诊量两个口径可互算：你只掌握「日门诊量」时，年门诊量 = 日门诊量 × 365；只掌握「年门诊量」时，日门诊量 = 年门诊量 ÷ 365（四舍五入取整），把两边都填上；两个口径都有原始数据则各填各的，不要用折算值覆盖。折算只做算术，不得据此放大或缩小原数量级；
+4. president/party_secretary/it_lead 只在有把握时填姓名，不要猜测；信息化负责人极少公开，多数应填 null；
+5. key_departments 填该医院公认的国家临床重点专科或特色科室，没有把握填 null；
+6. leadership 只收录文字里明确出现「姓名+职务」配对的人（如 张三 院长、李四 党委书记），不得推测或补全未点名的人；president/party_secretary 若已在 leadership 中出现，也要照常填入对应姓名；
+7. 所有文本字段用简体中文。`
 
 export function buildProfileMessages(hospitalName: string): LlmMessage[] {
   return [
@@ -359,10 +413,11 @@ const EXTRACT_SYSTEM_PROMPT = `你是医疗信息化行业的资深售前顾问�
 1. 只摘录正文里明确出现的公开信息，凡是正文没写到的字段一律填 null，严禁用常识补全或编造精确数字、人名、电话、联系人；
 2. 来源冲突时优先采信【卫健委公示】【政府公开】，其次官网与年报，再次百科与公众号；
 3. 门诊量、床位数、年营业收入只填整数，不要带单位；年营业收入统一换算成“万元”（1亿元=10000万元）；数量级都没把握就填 null；
-4. president/party_secretary/it_lead 只在正文明确点名时填写姓名；信息化负责人极少公开，多数应填 null；绝不编造信息化负责人、电话或联系人（本任务也不提取联系人电话）；
-5. key_departments 只收录正文明确提到的重点专科或特色科室，没有则 null；
-6. leadership 只收录正文里明确出现「姓名+职务」配对的人，不得推测或补全未点名的人；president/party_secretary 若已在 leadership 中出现，也要照常填入对应姓名；
-7. 所有文本字段用简体中文。`
+4. 门诊量两个口径可互算：正文只给「日门诊量」时，年门诊量 = 日门诊量 × 365；只给「年门诊量」时，日门诊量 = 年门诊量 ÷ 365（四舍五入取整），把两边都填上；正文两个口径都有则各填各的。折算只做算术，不得据此放大或缩小原数量级；
+5. president/party_secretary/it_lead 只在正文明确点名时填写姓名；信息化负责人极少公开，多数应填 null；绝不编造信息化负责人、电话或联系人（本任务也不提取联系人电话）；
+6. key_departments 只收录正文明确提到的重点专科或特色科室，没有则 null；
+7. leadership 只收录正文里明确出现「姓名+职务」配对的人，不得推测或补全未点名的人；president/party_secretary 若已在 leadership 中出现，也要照常填入对应姓名；
+8. 所有文本字段用简体中文。`
 
 export function buildExtractMessages(rawText: string): LlmMessage[] {
   // 2026-11-04（审计 P1）：这段是医院官网与公开渠道抓下来的正文，最多 20000 字，会被原样发往
@@ -582,7 +637,12 @@ export function computeMissingFields(row: CustomerRow): string[] {
   for (const k of textKeys) {
     if (!String(row[k] ?? "").trim()) missing.push(String(k))
   }
-  const numKeys: (keyof CustomerRow)[] = ["outpatient_daily", "outpatient_yearly", "beds_total", "annual_revenue"]
+  // 门诊量按「日/年可互算」口径判定：一侧有值即两边都算有（另一侧卡片上以 ≈ 折算值展示），
+  // 否则同一家医院会因口径缺失被反复标「待补充」，批量补全也会白跑。
+  const outpatient = deriveOutpatient(row.outpatient_daily, row.outpatient_yearly)
+  const numKeys: (keyof CustomerRow)[] = ["beds_total", "annual_revenue"]
+  if (outpatient.dailySource === "none") missing.push("outpatient_daily")
+  if (outpatient.yearlySource === "none") missing.push("outpatient_yearly")
   for (const k of numKeys) {
     const v = row[k]
     if (typeof v !== "number" || v <= 0) missing.push(String(k))

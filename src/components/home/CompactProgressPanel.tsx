@@ -40,7 +40,7 @@ export function CompactProgressPanel({
   const eventRows = todayEvents.slice(0, PROGRESS_PANEL_LIMIT)
   const workOverflow = Math.max(0, activeWork.length - workRows.length)
   return (
-    <section aria-label="进度速览" className="mb-4 grid gap-4 lg:grid-cols-2">
+    <section aria-label="进行中事项与今日动态" className="mb-4 grid gap-4 lg:grid-cols-2">
       <div className="rounded-xl border border-border bg-card p-4 shadow-md">
         <header className="mb-3 flex items-center gap-2">
           <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />

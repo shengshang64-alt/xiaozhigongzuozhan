@@ -7,6 +7,8 @@ import { AiBadge } from "@/components/customer-management/AiBadge"
 import { formatMoney } from "@/lib/money"
 import {
   computeMissingFields,
+  DERIVED_HINT,
+  deriveOutpatient,
   fmtMetric,
   toItRatings,
   toLeadership,
@@ -75,6 +77,13 @@ export function CustomerProfileCard({
   const leaders = toLeadership(customer.leadership)
   const missingCount = computeMissingFields(customer).length
   const enriching = enrichingOneId === customer.id
+  // 门诊量两口径互算：一侧缺失时卡片上展示另一侧折算值（带 ≈），避免同一家医院白占一格「待补充」
+  const derived = deriveOutpatient(customer.outpatient_daily, customer.outpatient_yearly)
+  const metricValue = (key: keyof CustomerRow): number => {
+    if (key === "outpatient_daily") return derived.daily
+    if (key === "outpatient_yearly") return derived.yearly
+    return customer[key] as number
+  }
   // 有结构化领导班子时，扁平区只保留“信息化负责人”（院长/书记由领导团队块承担，避免重复）
   const flatLeaders = leaders.length > 0 ? LEADERS.filter((l) => l.key === "it_lead") : LEADERS
   // 删除联系人前走模态确认，存 index + 展示名
@@ -171,18 +180,29 @@ export function CustomerProfileCard({
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {METRICS.map((metric) => {
-          const value = customer[metric.key] as number
+          const value = metricValue(metric.key)
           const missing = typeof value !== "number" || value <= 0
+          // 折算值（另一口径缺失、由 365 天互算得出）带 ≈ 前缀 + tooltip，与原文数字/人工录入区分
+          const derivedSource =
+            metric.key === "outpatient_daily"
+              ? derived.dailySource
+              : metric.key === "outpatient_yearly"
+                ? derived.yearlySource
+                : "stored"
+          const isDerived = derivedSource === "from_day" || derivedSource === "from_year"
           return (
             <div
               key={String(metric.key)}
               className="rounded-md border border-border bg-background p-3 text-center shadow-sm"
             >
               <p className={missing ? "text-sm font-medium text-muted-foreground" : "text-xl font-bold text-foreground"}>
-                {missing ? "待补充" : fmtMetric(value)}
+                {missing ? "待补充" : `${isDerived ? "≈ " : ""}${fmtMetric(value)}`}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {metric.label}
+                {isDerived && (
+                  <span className="ml-0.5 cursor-help text-primary" title={DERIVED_HINT[derivedSource]}>·折算</span>
+                )}
                 {aiFields.includes(String(metric.key)) && !missing && (
                   <span className="ml-0.5 cursor-help text-primary" title="该数值由 AI 补全提供，请人工核实">·AI</span>
                 )}

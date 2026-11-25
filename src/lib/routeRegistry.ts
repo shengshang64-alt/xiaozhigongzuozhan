@@ -23,6 +23,7 @@ import {
   Flame,
   Images,
   LayoutGrid,
+  ListChecks,
   Monitor,
   Search,
   Settings,
@@ -74,6 +75,8 @@ const ROUTE_DEFS: RouteDef[] = [
   def("/bid-check", "标书检查", ClipboardCheck, () => import("@/pages/BidCheck/index.tsx")),
   def("/format-tool", "格式刷新", Type, () => import("@/pages/FormatTool/index.tsx")),
   def("/knowledge", "知识库", BookOpen, () => import("@/pages/Knowledge/index.tsx")),
+  // Z03 复核中心：writer 可见自己提交的状态，reviewer/admin 审批（端点侧鉴权，页面按钮按能力显隐）
+  def("/review", "复核中心", ListChecks, () => import("@/pages/Review/index.tsx")),
   def("/qual-certs", "资质台账", ShieldCheck, () => import("@/pages/QualCerts/index.tsx")),
   def("/competitors", "竞品分析", Building2, () => import("@/pages/Competitors/index.tsx")),
   def("/assistant", "小智助手", Bot, () => import("@/pages/Assistant/index.tsx")),
@@ -113,7 +116,7 @@ export const NAV_GROUPS: { title: string; paths: string[] }[] = [
   // 用一线售前能听懂的动词短语：哪里看线索、哪里写材料、哪里沉淀资产。
   // AI 动态（模型调用记录/用量）属于"沉淀·团队"——元功能，不放"客户·线索"。
   { title: "客户 · 线索", paths: ["/", "/customer-management", "/intel-center"] },
-  { title: "方案 · 标书 · 汇报", paths: ["/product-mapping", "/solution-studio", "/bid-workspace", "/materials", "/ppt-quote", "/bid-check", "/format-tool"] },
+  { title: "方案 · 标书 · 汇报", paths: ["/product-mapping", "/solution-studio", "/bid-workspace", "/materials", "/ppt-quote", "/bid-check", "/review", "/format-tool"] },
   // UX-R2（docs/ux-review-2026-11 §二十三·减法项）：AI 动态并入情报中心的「行业前沿」来源过滤；
   // 路由与页面保留（防外链失效），只从侧栏导航移除。
   { title: "沉淀 · 团队", paths: ["/knowledge", "/qual-certs", "/competitors", "/assistant", "/model-config", "/team"] },

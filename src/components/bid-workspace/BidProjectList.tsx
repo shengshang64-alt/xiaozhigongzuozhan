@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { useCompanyTemplates } from "@/components/common/companyTemplates"
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
-import { daysUntilLocalDay, displayStageLabel, effectiveHospital, effectiveVoidStatus, isGenTargetChapter, normalizeBidScope, type BidProjectRecord, type BidStage } from "@/pages/BidWorkspace/bidTypes"
+import { daysUntilLocalDay, displayStageLabel, effectiveHospital, effectiveVoidStatus, isGenTargetChapter, normalizeBidScope, trashRemainDays, trashRemainLabel, type BidProjectRecord, type BidStage } from "@/pages/BidWorkspace/bidTypes"
 import {
   UX_LIST_STEPS,
   UX_STEP_CIRCLE,
@@ -212,27 +212,24 @@ function CountdownChip({ dateStr }: { dateStr: string }) {
   )
 }
 
-// 第十一轮改造 1：回收站保留 30 天，剩余天数 = 30 + daysUntil(deleted_at)（daysUntil 对过去时间为负）
-const TRASH_RETAIN_DAYS = 30
-
-function trashRemainDays(deletedAt: string): number | null {
-  const d = daysUntilLocalDay(deletedAt)
-  if (d === null) return null
-  return Math.max(0, TRASH_RETAIN_DAYS + d)
-}
-
+// 第十一轮改造 1：回收站保留 30 天；T3（2026-11-22）起过期项不再自动彻底删除，
+// 剩余天数/到期标签统一走 bidTypes 的 trashRemainDays / trashRemainLabel（含单测）
 function TrashRemainChip({ deletedAt }: { deletedAt: string }) {
   const remain = trashRemainDays(deletedAt)
+  const label = trashRemainLabel(remain)
+  const expired = remain !== null && remain <= 0
   return (
     <span
       className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${
-        remain !== null && remain <= 3
-          ? "bg-destructive/10 font-medium text-destructive"
-          : "bg-muted text-muted-foreground"
+        expired
+          ? "bg-destructive/10 font-semibold text-destructive"
+          : remain !== null && remain <= 3
+            ? "bg-destructive/10 font-medium text-destructive"
+            : "bg-muted text-muted-foreground"
       }`}
     >
       <CalendarClock className="h-3 w-3" />
-      {remain === null ? "即将自动清除" : `${remain} 天后自动清除`}
+      {label}
     </span>
   )
 }
@@ -390,7 +387,9 @@ function ProjectCard({
           {view === "trash" ? "点击可查看（还原后继续编辑）" : cardFootTime(proj, cardCtaLabel(proj, stepDoneForList))}
         </span>
         {view !== "trash" ? (
-          <span className="text-xs font-medium text-primary">
+          // 主操作加一层浅色胶囊：整卡可点，但「继续编写/回填结果」是每天最高频的动作，
+          // 原来只是一段 12px 主色文字，和左下角时间戳同级，容易被扫过去。
+          <span className="inline-flex shrink-0 items-center rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">
             {cardCtaLabel(proj, stepDoneForList)}
           </span>
         ) : null}
@@ -693,35 +692,38 @@ export function BidProjectList(p: BidProjectListProps) {
 
   return (
     <main className="animate-in fade-in duration-500">
-      <section className="mx-auto max-w-7xl px-4 pt-8">
-        <header className="rounded-2xl border border-border bg-gradient-to-br from-background via-secondary to-card px-6 py-8 shadow-md animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-primary">
-                <FileCheck2 className="h-3.5 w-3.5" />
-                投标全流程工作台
-              </p>
-              {/* 与原型 bid/list.html 对齐：标题带「进行中 N」徽标 + 一行 meta */}
-              <h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight text-foreground">
-                投标项目
-                {activeCount > 0 ? (
-                  <span className="rounded-full bg-info/10 px-2.5 py-0.5 text-xs font-semibold text-info">
-                    进行中 {activeCount}
-                  </span>
-                ) : null}
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                每张卡片直接告诉你这个项目<b className="text-foreground">卡在七步的哪一步</b>，而不是进去才发现。七步各自独立成屏，点步骤可直接跳到对应工作面。
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <span>
-                  本周需开标 <b className="font-semibold text-foreground">{weekOpeningCount}</b> 个
-                </span>
-                {latestUpdated ? (
+      <section className="mx-auto max-w-7xl px-4 pt-5">
+        <header className="rounded-xl border border-border bg-gradient-to-br from-background via-secondary to-card px-5 py-4 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FileCheck2 className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                {/* 日常页压缩页头：标题 + 计数 + 操作压到首行，流程说明收进可展开的 details，
+                    避免每天进来都被一段 onboarding 文案挤掉半屏项目卡。 */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-bold tracking-tight text-foreground">投标项目</h1>
+                  {activeCount > 0 ? (
+                    <span className="rounded-full bg-info/10 px-2.5 py-0.5 text-xs font-semibold text-info">
+                      进行中 {activeCount}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                  <span>投标全流程工作台</span>
                   <span>
-                    最近更新 <b className="font-mono text-foreground">{latestUpdated}</b>
+                    共 <b className="font-mono text-foreground">{p.listLoading ? "—" : all.length}</b> 个项目
                   </span>
-                ) : null}
+                  <span className={weekOpeningCount > 0 && !p.listLoading ? "text-destructive" : undefined}>
+                    本周需开标 <b className="font-mono font-semibold">{p.listLoading ? "—" : weekOpeningCount}</b>
+                  </span>
+                  {latestUpdated ? (
+                    <span>
+                      最近更新 <b className="font-mono text-foreground">{latestUpdated}</b>
+                    </span>
+                  ) : null}
+                </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -769,30 +771,15 @@ export function BidProjectList(p: BidProjectListProps) {
               </Button>
             </div>
           </div>
+          <details className="mt-2 border-t border-border/70 pt-2">
+            <summary className="w-fit cursor-pointer list-none rounded text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              七步流程怎么走？
+            </summary>
+            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-muted-foreground">
+              每张卡片直接告诉你这个项目<b className="text-foreground">卡在七步的哪一步</b>，而不是进去才发现。七步各自独立成屏，点步骤可直接跳到对应工作面。
+            </p>
+          </details>
         </header>
-
-        {/* 与原型 bid/list.html 对齐：页头下方先是一条数据条 */}
-        <div
-          className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-xs shadow-sm"
-          aria-busy={p.listLoading || undefined}
-        >
-          {/* T1（2026-11-22）：加载期计数一律「—」——数据未到齐不给「0」结论 */}
-          <span className="text-info">
-            进行中 <b className="ml-1 font-mono text-sm font-semibold">{p.listLoading ? "—" : activeCount}</b>
-          </span>
-          <span className="text-muted-foreground">
-            已归档 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : archivedCount}</b>
-          </span>
-          <span className="text-muted-foreground">
-            回收站 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : trashCount}</b>
-          </span>
-          <span className={weekOpeningCount > 0 && !p.listLoading ? "text-destructive" : "text-muted-foreground"}>
-            本周需开标 <b className="ml-1 font-mono text-sm font-semibold">{p.listLoading ? "—" : weekOpeningCount}</b>
-          </span>
-          <span className="ml-auto text-muted-foreground">
-            共 <b className="ml-1 font-mono text-sm font-semibold text-foreground">{p.listLoading ? "—" : all.length}</b> 个项目
-          </span>
-        </div>
 
         {/* 筛选栏顺序与原型一致：搜索 → 视图 chips → 显示方式 */}
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -860,40 +847,36 @@ export function BidProjectList(p: BidProjectListProps) {
             折叠优化：删除项目超过 3 个时默认只显示前 3 个，点「展开全部」看其余——
             避免大量删除项把项目列表顶出首屏。 */}
         {p.recentDeleted.length > 0 && (
-          <div className="mt-4 rounded-xl border border-border bg-card p-3 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-foreground">
-                最近删除了 {p.recentDeleted.length} 个项目，7 天内可直接撤销：
-              </p>
-              {p.recentDeleted.length > 3 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-sm">
+            <p className="text-xs font-medium text-foreground">
+              最近删除了 {p.recentDeleted.length} 个项目，7 天内可直接撤销
+            </p>
+            {p.recentDeleted.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setUndoExpanded(!undoExpanded)}
+                className="text-xs text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {undoExpanded ? "收起 ▲" : `展开全部 ${p.recentDeleted.length} 项 ▼`}
+              </button>
+            )}
+            {(undoExpanded ? p.recentDeleted : p.recentDeleted.slice(0, 3)).map((rec) => (
+              <span key={rec.id} className="flex items-center gap-1.5 rounded-full bg-muted py-1 pl-3 pr-1 text-xs text-muted-foreground">
+                {rec.project_name}
                 <button
                   type="button"
-                  onClick={() => setUndoExpanded(!undoExpanded)}
-                  className="text-xs text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  onClick={() => void p.restoreProject(rec)}
+                  className="rounded-full px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  {undoExpanded ? "收起 ▲" : `展开全部 ${p.recentDeleted.length} 项 ▼`}
+                  撤销
                 </button>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {(undoExpanded ? p.recentDeleted : p.recentDeleted.slice(0, 3)).map((rec) => (
-                <span key={rec.id} className="flex items-center gap-1.5 rounded-full bg-muted py-1 pl-3 pr-1 text-xs text-muted-foreground">
-                  {rec.project_name}
-                  <button
-                    type="button"
-                    onClick={() => void p.restoreProject(rec)}
-                    className="rounded-full px-2 py-0.5 font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    撤销
-                  </button>
-                </span>
-              ))}
-              {!undoExpanded && p.recentDeleted.length > 3 && (
-                <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground/70">
-                  还有 {p.recentDeleted.length - 3} 项…
-                </span>
-              )}
-            </div>
+              </span>
+            ))}
+            {!undoExpanded && p.recentDeleted.length > 3 && (
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground/70">
+                还有 {p.recentDeleted.length - 3} 项…
+              </span>
+            )}
           </div>
         )}
 

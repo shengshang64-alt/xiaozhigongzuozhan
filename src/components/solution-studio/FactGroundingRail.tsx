@@ -1,4 +1,5 @@
 import { ShieldQuestion } from "lucide-react"
+import { FACT_GROUNDING_CATEGORIES } from "@/pages/SolutionStudio/solFactGrounding"
 
 // ---------------------------------------------------------------------------
 // 事实接地检查 · 编辑器右栏卡（UX-v2：prototype/solution/editor.html 右栏第 2 卡）。
@@ -8,12 +9,9 @@ import { ShieldQuestion } from "lucide-react"
 // 正文给诚实空态，说明接入后会核什么、数据从哪来。
 // ---------------------------------------------------------------------------
 
-/** 接入后会核的三类事实（与原型 editor.html 右栏第 2 卡的三种徽标一一对应） */
-const PLANNED_CHECKS: { label: string; desc: string }[] = [
-  { label: "数值", desc: "正文里的峰值 / 人数 / 时长等数字，是否在知识库或客户附件有出处" },
-  { label: "厂商名", desc: "现网系统与承建厂商的说法，是否与客户档案记载一致" },
-  { label: "资质", desc: "引用的资质证书是否有效、是否临近有效期" },
-]
+/** 三类待核事实口径统一来自 solFactGrounding 的 FACT_GROUNDING_CATEGORIES（单一真源），
+ *  与交付检查屏共用同一份，改一处两处同步，见 solFactGrounding.test.ts 跨文件哨兵。 */
+const PLANNED_CHECKS = FACT_GROUNDING_CATEGORIES
 
 export function FactGroundingRail() {
   return (

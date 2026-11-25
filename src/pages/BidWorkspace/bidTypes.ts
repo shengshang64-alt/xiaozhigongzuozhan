@@ -3603,6 +3603,24 @@ export function mergeOutlineIntoChapters(
 }
 
 /**
+ * 章节定位不变量（纯函数）：生成/写回必须锁定「同一个章」。
+ *
+ * 背景 bug（2026-11-25 实测）：某项目「售后服务方案」章正文被整段写成了「项目实施方案」的内容，
+ * 快照 label 仍是售后服务方案——即「按 nodeId 写回、按 idx 取章」两条索引来源在某入口不一致时，
+ * 章正文会串到别的章里。本函数是唯一收敛点：idx 与 nodeId 对得上就用 idx（正常路径零影响），
+ * 对不上就按 nodeId 重新定位；找不到返回 -1，交调用方走既有「章节不存在」分支。
+ */
+export function resolveChapterIndex(
+  chapters: readonly { node_id: string }[] | null | undefined,
+  nodeId: string,
+  idx: number,
+): number {
+  const list = chapters ?? []
+  if (list[idx]?.node_id === nodeId) return idx
+  return list.findIndex((c) => c.node_id === nodeId)
+}
+
+/**
  * 「确认大纲」前的结构变更预览（纯函数，零副作用）——只算「会发生什么」，不写任何数据。
  *
  * 为什么要有它：确认本身现在是保守合并（不会删正文），但用户仍需要在落库前看清
@@ -7521,7 +7539,12 @@ export function sliceSectionPieces(content: string, stats: { title: string; char
     const end = i === lastNonEmpty ? src.length : Math.min(pos + len, src.length)
     pieces.push(src.slice(pos, end))
     pos = end
-    if (i !== lastNonEmpty && src.startsWith("\n\n", pos)) pos += 2
+    if (i !== lastNonEmpty) {
+      // R85：CRLF 正文（导入/历史数据）的分隔符是 "\r\n\r\n"，只认 "\n\n" 会把换行残留进下一片，
+      // 切片→重组一次就多出空行；两种行尾都按 2 个逻辑换行跳过。
+      if (src.startsWith("\n\n", pos)) pos += 2
+      else if (src.startsWith("\r\n\r\n", pos)) pos += 4
+    }
   }
   return pieces
 }
@@ -8525,6 +8548,30 @@ export function daysUntilLocalDay(dateStr: string | null | undefined): number | 
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const bidDayMs = bidDay.getTime()
   return Math.round((bidDayMs - today) / MS_PER_DAY)
+}
+
+/** 回收站保留期（天）。T3 红线：不得改动此常量语义——过期项只能人工彻底删除，不再自动清除 */
+export const TRASH_RETAIN_DAYS = 30
+
+/** 回收站剩余天数：30 + daysUntil(deleted_at)（daysUntil 对过去时间为负）；无法解析返回 null。
+ * 纯函数（now 由调用方注入以便单测），供列表徽标与「待人工彻底删除」提醒共用同一判据。 */
+export function trashRemainDays(deletedAt: string | null | undefined, now: Date = new Date()): number | null {
+  if (!deletedAt) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(deletedAt).trim())
+  if (!m) return null
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  if (Number.isNaN(dt.getTime())) return null
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const deletedDayMs = dt.getTime()
+  const elapsedDays = Math.round((today - deletedDayMs) / 86_400_000)
+  return Math.max(0, TRASH_RETAIN_DAYS - elapsedDays)
+}
+
+/** T3：过期（剩余 0 天）不再自动彻底删除——改「待人工彻底删除」，删除必须人工点按钮 */
+export function trashRemainLabel(remain: number | null): string {
+  if (remain === null) return "即将自动清除"
+  if (remain <= 0) return "已超过保留期 · 待人工彻底删除"
+  return `${remain} 天后自动清除`
 }
 
 

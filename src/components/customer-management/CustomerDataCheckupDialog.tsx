@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { exportToCsv } from "@/lib/exportCsv"
 import { localDateStamp } from "@/lib/dateStamp"
 import { normalizeRegion } from "@/pages/CustomerManagement/customerNormalize"
+import { deriveOutpatient } from "@/pages/CustomerManagement/customerTypes"
 
 type CheckupCustomer = {
   id: string
@@ -40,6 +41,17 @@ function filled(v: unknown): boolean {
   return Boolean(s) && !["null", "None", "0", "[]"].includes(s)
 }
 
+// 门诊量两个口径可互算（见 customerTypes.deriveOutpatient）：一侧有值即两边都算有，
+// 体检面板不能把可折算的一侧算成「待核实字段」，否则缺失排行永远清不掉。
+function isFieldMissing(c: CheckupCustomer, key: string): boolean {
+  const rec = c as unknown as Record<string, unknown>
+  if (key === "outpatient_daily" || key === "outpatient_yearly") {
+    const d = deriveOutpatient(rec.outpatient_daily, rec.outpatient_yearly)
+    return key === "outpatient_daily" ? d.dailySource === "none" : d.yearlySource === "none"
+  }
+  return !filled(rec[key])
+}
+
 export function CustomerDataCheckupDialog({
   open,
   onOpenChange,
@@ -60,7 +72,7 @@ export function CustomerDataCheckupDialog({
     for (const c of customers) for (const f of c.ai_generated_fields || []) pendingFieldCount[f] = (pendingFieldCount[f] || 0) + 1
     const missingRank = MISSING_FIELDS.map((f) => ({
       ...f,
-      count: customers.filter((c) => !filled((c as unknown as Record<string, unknown>)[f.key])).length,
+      count: customers.filter((c) => isFieldMissing(c, f.key)).length,
     }))
       .filter((f) => f.count > 0)
       .sort((a, b) => b.count - a.count)

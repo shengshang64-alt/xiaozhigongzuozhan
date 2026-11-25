@@ -264,6 +264,8 @@ import {
   requestedKeys,
   sectionCheckpointable,
   resolveLeafSection,
+  // 2026-11-25 正文串章修复：idx 与 nodeId 不一致时按 nodeId 自愈定位（见 bidTypes.resolveChapterIndex）
+  resolveChapterIndex,
   retrieveTenderFragments,
   resultFollowContent,
   sanitizeAiReview,
@@ -788,7 +790,7 @@ import {
   type ConsistencyIssue,
 } from "./prompts/consistencyGuard"
 import { createSubmissionTracker } from "./submissionTracker"
-import { hasPendingSections, isIncompleteSectionChapter, isTrulyDoneChapter, planSectionResume, reflowStatsAfterAppend, sectionGenStatus, withTransientRetry } from "./chapterCompletion"
+import { hasPendingSections, isIncompleteSectionChapter, isTrulyDoneChapter, planSectionResume, reflowStatsAfterAppend, resyncStatsWithContent, sectionGenStatus, withTransientRetry } from "./chapterCompletion"
 import { subjectiveStrategyPromptBlock, withConfirmation as withSubjectiveConfirmation } from "./subjectiveScores"
 import { buildOutlineGateReviewMessages, gateIssuesForFix, gateIssuesForUser, sanitizeOutlineGateReview, type OutlineGateIssue } from "./prompts/outlineGate"
 import {
@@ -1504,7 +1506,6 @@ const TOTAL_ADJUST_MAX_PASSES = 3
 
 // 第十一轮改造 1：回收站保留策略——删除后 7 天内列表顶部可快捷撤销，超过 30 天自动彻底清除
 const TRASH_UNDO_DAYS = 7
-const TRASH_RETAIN_DAYS = 30
 
 // 第十一轮改造 2：页数硬约束治理区间（±10%）
 const PAGE_GOVERN_TOLERANCE = 0.1
@@ -1808,34 +1809,11 @@ export function useBidWorkspace() {
       .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""))
   }, [projects])
 
-  /** 进入回收站视图时，先把超过 30 天的过期条目自动彻底清除再渲染 */
-  const purgeRunningRef = useRef(false)
-  useEffect(() => {
-    if (listView !== "trash" || purgeRunningRef.current) return
-    const expired = projects.filter((p) => {
-      if (!p.deleted_at) return false
-      const d = daysUntil(p.deleted_at)
-      return d !== null && d <= -TRASH_RETAIN_DAYS
-    })
-    if (!expired.length) return
-    purgeRunningRef.current = true
-    void (async () => {
-      let removed = 0
-      for (const rec of expired) {
-        try {
-          await apiFetch(`/api/bid_projects/${rec.id}`, { method: "DELETE" })
-          void purgeProjectSnapshots(rec.id) // 循环 6 A3：过期清除同样级联清理阶段快照（best-effort）
-          removed += 1
-          setProjects((prev) => prev.filter((p) => p.id !== rec.id))
-        } catch {
-          /* 单条清除失败留待下次进入回收站再清 */
-        }
-      }
-      purgeRunningRef.current = false
-      if (removed) toast.info(`${removed} 个过期项目已自动清除`)
-    })()
-  }, [listView, projects])
-
+  // T3（2026-11-22）：回收站过期条目**不再静默自动彻底删除**——原实现进入回收站视图即
+  // DELETE 超过 30 天的条目（含真实项目，"0 天后自动清除"下次进视图就没了，不可逆）。
+  // 现改为：过期项在列表中标记「已超过保留期 · 待人工彻底删除」，删除只能人工点
+  // 「彻底删除」按钮逐条确认（判据纯函数见 bidTypes.trashRemainDays / trashRemainLabel）。
+  // 代价：回收站需人工定期清理（登记进交付报告）。
   // ------------------------------ 商机选项（第四轮：关联商机 + 结果回流） ------------------------------
   const [oppOptions, setOppOptions] = useState<OpportunityRow[]>([])
   // D3：商机选项拉满 200（hook 上限）时下拉加「仅显示最近 200 个」小字
@@ -2071,10 +2049,16 @@ export function useBidWorkspace() {
    */
   const persistProject = useCallback(async (rec: BidProjectRecord, patch: Partial<BidProjectRecord>, quiet = false) => {
     const prev = persistChain.get(rec.id) ?? Promise.resolve()
-    const run = prev.catch(() => undefined).then(() =>
+    const run = prev.then(() =>
       apiFetch<Record<string, unknown>>(`/api/bid_projects/${rec.id}`, { method: "PATCH", body: JSON.stringify(patch) }),
     )
-    const tail = run.then(() => undefined)
+    // R84：链尾只用于串行化、没有消费者 await 它，必须自己吞掉 rejection。
+    // 写成 `run.then(() => undefined)` 会让每次落库失败都冒出一条 unhandled rejection
+    // （浏览器里同样如此），而成功/失败结果由下面的 await run 单独判定。
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    )
     persistChain.set(rec.id, tail)
     try {
       const saved = await run
@@ -2112,9 +2096,11 @@ export function useBidWorkspace() {
   const updateChapter = useCallback(
     (nodeId: string, patch: Partial<Chapter>, opts?: { persist?: boolean; quiet?: boolean }) => {
       const cur = activeProjectRef.current
-      if (!cur) return
+      if (!cur) return undefined
       const chapters = cur.bid_chapters.map((c) => (c.node_id === nodeId ? { ...c, ...patch } : c))
-      updateProject({ bid_chapters: chapters }, opts)
+      // R84：落库 Promise 透出（原返回 void）。快照恢复这类「必须确认已落库才可提示成功」的入口
+      // 需要 await 到 PATCH 结果；其余几十处 fire-and-forget 调用写法不受影响。
+      return updateProject({ bid_chapters: chapters }, opts)
     },
     [updateProject],
   )
@@ -3533,6 +3519,7 @@ export function useBidWorkspace() {
         setActiveChapterId(restoredId)
         const restoredContent = rec.bid_chapters.find((c) => c.node_id === restoredId)?.content ?? ""
         editingContentRef.current = restoredContent
+        editingContentNodeRef.current = restoredId ?? null
         setEditingContentState(restoredContent)
       }
       {
@@ -5854,6 +5841,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       // 与 selectChapter 同款：同时把该章正文装进编辑器状态，避免「章 id 变了、正文还是旧值」
       const firstContent = chapters[0]?.content ?? ""
       editingContentRef.current = firstContent
+      editingContentNodeRef.current = firstId ?? null
       setEditingContentState(firstContent)
     }
     setActiveStep(4)
@@ -6030,6 +6018,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       updateProject({ bid_outline: outline, bid_chapters: chapters, response_map: null })
       setActiveChapterId(chapters[0]?.node_id ?? null)
       setEditingContent("")
+      // setActiveChapterId 是异步的：setEditingContent 里读到的还是旧章，这里按新章显式纠正归属
+      editingContentNodeRef.current = chapters[0]?.node_id ?? null
       setImportDialogOpen(false)
       toast.success(`已引入方案「${sol.solution_name}」作底稿，可按招标要求继续调整`)
     },
@@ -6187,6 +6177,10 @@ const [outlineLoading, setOutlineLoading] = useState(false)
 
   const [editingContent, setEditingContentState] = useState("")
   const editingContentRef = useRef("")
+  // 2026-11-25 正文串章修复：editingContentRef 里的正文属于哪一章。
+  // 自动保存防抖定时器可能跨「切章」触发，仅凭 activeChapterId 无法判断 ref 内容归属，
+  // 会在切章后把新章正文写进旧章（实测售后章被写成实施章整段正文）。
+  const editingContentNodeRef = useRef<string | null>(null)
   const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved">("idle")
   const autoSaveResetRef = useRef<number | null>(null)
   const saveTimerRef = useRef<number | null>(null)
@@ -6548,6 +6542,19 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       if (!cur) return 0
       const ch = (cur.bid_chapters ?? []).find((c) => c.node_id === nodeId)
       if (!ch || !(ch.content ?? "").trim()) return 0
+      // R85：本地改写（删装饰/元话语、表格分隔符归一、拆段、清单分行）会改变正文字符数，
+      // 旧 section_stats 的切片边界随之整体漂移——「按小节扩写/缩写」会切到相邻小节的开头。
+      // 每次写回正文时按标题行重算一次；认不出标题（含无统计的单次生成章）就不写猜出来的数字。
+      const statsOf = (text: string) =>
+        ch.section_stats?.length ? resyncStatsWithContent(text, ch.section_stats.map((s) => s.title)) : null
+      const writeContent = (text: string) => {
+        const nextStats = statsOf(text)
+        updateChapter(nodeId, nextStats ? { content: text, section_stats: nextStats } : { content: text })
+        if (activeChapterId === nodeId) {
+          editingContentRef.current = text
+          setEditingContentState(text)
+        }
+      }
       try {
         const res = autoRepairChapter(
           ch.content ?? "",
@@ -6555,11 +6562,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
           cur.format_check_items ?? FORMAT_CHECK_KEYS,
         )
         if (res.applied.length) {
-          updateChapter(nodeId, { content: res.content })
-          if (activeChapterId === nodeId) {
-            editingContentRef.current = res.content
-            setEditingContentState(res.content)
-          }
+          writeContent(res.content)
         }
         // REQ-025（2026-10-17）：长段落本地重排（纯字符串、零 AI、零失真）。
         // 为什么放在 applyAutoRepair 里：这里覆盖全部 8 个生成/续写/重写/扩写入口，
@@ -6594,11 +6597,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
           const sp = splitLongParagraphs(res.content)
           if (sp.splitParagraphs > 0) {
             fixedContent = sp.content
-            updateChapter(nodeId, { content: fixedContent })
-            if (activeChapterId === nodeId) {
-              editingContentRef.current = fixedContent
-              setEditingContentState(fixedContent)
-            }
+            writeContent(fixedContent)
           }
         } catch {
           // 重排失败不阻断主流程
@@ -6615,11 +6614,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
           const ls = listifyEnumeration(fixedContent)
           if (ls.hits > 0) {
             fixedContent = ls.converted
-            updateChapter(nodeId, { content: fixedContent })
-            if (activeChapterId === nodeId) {
-              editingContentRef.current = fixedContent
-              setEditingContentState(fixedContent)
-            }
+            writeContent(fixedContent)
           }
         } catch {
           // 清单分行失败不阻断主流程
@@ -7260,6 +7255,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     const cur = activeProjectRef.current
     const nodeId = activeChapterId
     if (!cur || !nodeId) return
+    // 归属校验：ref 里的正文不是当前这一章的，一律不落盘（见 editingContentNodeRef 注释）
+    if (editingContentNodeRef.current !== nodeId) return
     const ch = cur.bid_chapters.find((c) => c.node_id === nodeId)
     if (ch && ch.content !== editingContentRef.current) {
       // R55：正文一经人工改动，成稿期算出的两类本地标记（丢字 / 版式）立即作废。
@@ -7310,6 +7307,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       // 循环 5 A3：归档只读——章节正文编辑 silent 拦截（View 层 Textarea 已 readOnly）
       if (blockIfArchived(true)) return
       editingContentRef.current = value
+      // 用户输入必然属于当前选中的章：打上归属，防止切章后防抖定时器把正文写到旧章
+      editingContentNodeRef.current = activeChapterId
       setEditingContentState(value)
       setAutoSaveState("saving")
       if (autoSaveResetRef.current) { window.clearTimeout(autoSaveResetRef.current); autoSaveResetRef.current = null }
@@ -7319,11 +7318,17 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         flushEditingContent()
       }, 1000)
     },
-    [blockIfArchived, flushEditingContent],
+    [activeChapterId, blockIfArchived, flushEditingContent],
   )
 
   const selectChapter = useCallback(
     (nodeId: string) => {
+      // 先取消在途自动保存定时器：它的闭包绑的是「切章前的 activeChapterId」，
+      // 切章后再触发会把新章正文写进旧章（正文串章）。
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
       flushEditingContent()
       setActiveChapterId(nodeId)
       // 2026-10-27 第 2 轮 P0：记住用户选中的章，刷新后恢复（只在真实用户选章时写，
@@ -7332,6 +7337,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       const ch = activeProjectRef.current?.bid_chapters.find((c) => c.node_id === nodeId)
       const content = ch?.content ?? ""
       editingContentRef.current = content
+      editingContentNodeRef.current = nodeId
       setEditingContentState(content)
     },
     [flushEditingContent],
@@ -7489,6 +7495,9 @@ const kbEmptyHintShown = new Set<string>()
       const cur = activeProjectRef.current
       if (!cur) throw new Error("项目未加载")
       const chaptersNow = cur.bid_chapters
+      // 不变量：生成用的章必须是 nodeId 指的那一章。历史 bug 里 idx 来自另一条索引（快照/过滤列表），
+      // 与 nodeId 错位后「按 idx 取章写提示词、按 nodeId 写回正文」，正文就会串到别的章。
+      idx = resolveChapterIndex(chaptersNow, nodeId, idx)
       const ch = chaptersNow[idx]
       if (!ch) throw new Error("章节不存在")
       if (!isGenTargetChapter(ch, normalizeBidScope(cur.gen_options), cur.gen_options?.generate_demo === true))
@@ -10352,7 +10361,8 @@ const kbEmptyHintShown = new Set<string>()
   const [exportBusy, setExportBusy] = useState<"bid" | "parse" | "check" | "eval" | "deviation" | "all" | "">("")
 
   // Q20（2026-09-28 资质台账配套）：导出投标文件前核验资质有效期——
-  // 已过期/30 天内到期的证书若被标书引用即废标风险。核验失败静默跳过（不阻断导出主流程），
+  // 已过期/30 天内到期的证书若被标书引用即废标风险。核验本身失败不阻断导出主流程，
+  // 但必须给出可见告知（R81 · B43：静默跳过等于「没体检却显示正常」），
   // 有风险时 toast 长时警告列出证书名（不硬拦截：导出也可能仅供内部流转）。
   // 硬拦截开关（Q20 补全，localStorage "qual_hard_block"）：用户在资质台账页开启后，
   // 存在已过期/临期证书时直接阻断导出并提示先处理——严谨要求下宁可不能导也不能带病交付。
@@ -10381,7 +10391,13 @@ const kbEmptyHintShown = new Set<string>()
         toast.warning(`资质核验：${risky.length} 项证书已过期或 30 天内到期——${names}。标书如引用请务必核实`, { duration: 12000 })
       }
     } catch {
-      /* 台账未建或网络异常时静默跳过，核验失败不阻断导出 */
+      // R81（B43）：这一支原来被吞成「无风险」——接口挂了（未建台账 / 未登录 / 断网 /
+      // 返回体形状不符）时，用户既没做成资质体检、也看不到任何提示，导出照常完成。
+      // 维持既有裁定「核验不可用只报告不拦截」，不在此就地升级成硬门禁；只把静默改成可见。
+      // 文案不写「核验未通过」（未做核验不等于不合格），也不暴露内部字段名与接口路径。
+      toast.warning("资质核验未能完成，本次导出未做证书体检，请自行确认证书有效期", {
+        duration: 12000,
+      })
     }
     return false
   }, [])
@@ -10560,7 +10576,7 @@ const kbEmptyHintShown = new Set<string>()
     [blockIfArchived, updateProject],
   )
 
-  /** 全套导出：交卷闸门（解析/大纲/编制/检查，不含模拟评标）全部确认后才可用 */
+  /** 全套导出：交卷闸门（解析/大纲/编制/检查，不含模拟评标）全部确认、且资质核验不阻断时才可用 */
   const exportAllDocs = useCallback(async () => {
     flushEditingContent()
     const cur = activeProjectRef.current
@@ -10569,6 +10585,11 @@ const kbEmptyHintShown = new Set<string>()
       toast.error(`还有 ${submissionGatesUnconfirmedCount(cur.stage_gates)} 个交卷闸门未确认，确认后才能导出全套文档`)
       return
     }
+    // R81：全套导出里含投标文件本体（下方 exportBidDocx），资质核验口径必须与单件导出一致。
+    // 原实现只过交卷闸门、从不做资质核验——开着「导出硬拦截」、库里挂着已过期证书，
+    // 照样能从这个主按钮整包导出。核验不可用时照旧放行（只报告不拦截）。
+    const blockedByQuals = await warnExpiredQuals()
+    if (blockedByQuals) return
     setExportBusy("all")
     try {
       const { exportBidDocx, exportReportDocx, exportDeviationDocx } = await import("./bidFiles")
@@ -10584,7 +10605,7 @@ const kbEmptyHintShown = new Set<string>()
     } finally {
       setExportBusy("")
     }
-  }, [flushEditingContent])
+  }, [flushEditingContent, warnExpiredQuals])
 
   // ------------------------------ 第十一轮改造 3：步骤条按产物放行 ------------------------------
   /** 步骤导航：目标步骤的前置产物就绪即放行，否则 toast 说明缺什么（不再无差别拦截/放行） */
@@ -10652,14 +10673,35 @@ const kbEmptyHintShown = new Set<string>()
         } else if (snap.stage === "chapter") {
           const chId = String(payload.chapter_id ?? "")
           const content = typeof payload.content === "string" ? payload.content : ""
-          if (!chId || !cur.bid_chapters.some((c) => c.node_id === chId)) {
+          const target = cur.bid_chapters.find((c) => c.node_id === chId)
+          if (!chId || !target) {
             toast.error("该快照对应的章节已不在当前大纲中，无法恢复")
             setSnapshotBusyId("")
             return
           }
-          updateChapter(chId, { content, gen_status: "done" })
+          // R85：快照 payload 只带正文，不带 section_stats——恢复后必须按正文标题行重算，
+          // 认不出小节标题就清空（旧统计配新正文会让「按小节扩写/缩写」切到错误的片段）。
+          const titles = target.section_stats?.length
+            ? target.section_stats.map((s) => s.title)
+            : (target.sections ?? [])
+          const nextStats = resyncStatsWithContent(content, titles)
+          // R84：先等落库结果再动编辑器与提示——旧实现是 fire-and-forget，PATCH 未落盘也弹「已恢复」，
+          // 页面随即跳离时请求被中断，用户看到成功、库里却还是旧正文（2026-11-25 实测复现）。
+          const saved = await updateChapter(chId, { content, gen_status: "done", section_stats: nextStats ?? [] })
+          if (!saved) {
+            // 落库失败：回滚本地乐观更新，编辑区不得显示未落库的正文
+            applyProjectState(cur)
+            if (activeChapterId === chId) {
+              editingContentRef.current = cur.bid_chapters.find((c) => c.node_id === chId)?.content ?? ""
+              editingContentNodeRef.current = chId
+              setEditingContentState(editingContentRef.current)
+            }
+            setSnapshotBusyId("")
+            return
+          }
           if (activeChapterId === chId) {
             editingContentRef.current = content
+            editingContentNodeRef.current = chId
             setEditingContentState(content)
           }
         } else if (snap.stage === "check") {
@@ -10678,13 +10720,22 @@ const kbEmptyHintShown = new Set<string>()
           if (Array.isArray(payload.outline)) patch.bid_outline = normalizeOutline(payload.outline as OutlineNode[])
           if (Array.isArray(payload.chapters)) patch.bid_chapters = payload.chapters as Chapter[]
         }
-        if (Object.keys(patch).length) updateProject(patch)
+        // R84：同一类假成功——先 await 落库，失败即回滚本地态并中止，绝不写「恢复自」留痕、绝不提示成功
+        if (Object.keys(patch).length) {
+          const saved = await updateProject(patch)
+          if (!saved) {
+            applyProjectState(cur)
+            setSnapshotBusyId("")
+            return
+          }
+        }
         if (patch.bid_outline) setOutlineDraft(patch.bid_outline)
         if (patch.bid_chapters) {
           const chapters = patch.bid_chapters as Chapter[]
           setOutlineDraft(patch.bid_outline ?? (payload.outline as OutlineNode[]) ?? [])
           setActiveChapterId(chapters[0]?.node_id ?? null)
           editingContentRef.current = ""
+          editingContentNodeRef.current = chapters[0]?.node_id ?? null
           setEditingContentState("")
         }
         const when = snap.created ? formatDateTimeDisplay(snap.created) : "更早时间"
@@ -10731,6 +10782,7 @@ const kbEmptyHintShown = new Set<string>()
     setOutlineDraft([])
     setActiveChapterId(null)
     editingContentRef.current = ""
+    editingContentNodeRef.current = null
     setEditingContentState("")
     setActiveStep(1)
     toast.success("项目已重置为初始状态，此前的工作已存入工作记录，可随时恢复")

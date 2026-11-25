@@ -1,7 +1,7 @@
 import { primaryTopicBadge, type HeadlineColumnKey } from "@/pages/IntelCenter/intelTopics"
 import type { IntelItemRow } from "@/pages/IntelCenter/useIntelCenter"
 
-export const HEADLINE_COLUMNS: { key: HeadlineColumnKey; title: string; hint: string }[] = [
+const HEADLINE_COLUMNS: { key: HeadlineColumnKey; title: string; hint: string }[] = [
   { key: "policy", title: "政策与评级", hint: "政策、评级测评与医保信息化" },
   { key: "bid", title: "招标中标", hint: "软件与信息化类，纯硬件已隐藏" },
   { key: "competitor", title: "竞品与产品", hint: "厂商与产品动态" },

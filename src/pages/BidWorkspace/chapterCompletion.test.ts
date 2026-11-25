@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hasPendingSections, isIncompleteSectionChapter, isTrulyDoneChapter, planSectionResume, reflowStatsAfterAppend, sectionGenStatus, trackedPrefixLength, withTransientRetry } from "./chapterCompletion"
+import { hasPendingSections, isIncompleteSectionChapter, isTrulyDoneChapter, planSectionResume, reflowStatsAfterAppend, resyncStatsWithContent, sectionGenStatus, trackedPrefixLength, withTransientRetry } from "./chapterCompletion"
 import { rebuildSectionContent, sliceSectionPieces } from "./bidTypes"
 
 describe("sectionGenStatus（R170 中断不再误标 done）", () => {
@@ -220,6 +220,58 @@ describe("reflowStatsAfterAppend（R179 生产端 section_stats 回写）", () =
   })
   it("正文短到无法容纳既有结构（治理裁剪后）→ null，不误改", () => {
     expect(reflowStatsAfterAppend([{ title: "a", chars: 900 }, { title: "b", chars: 800 }], "short")).toBeNull()
+  })
+})
+
+describe("resyncStatsWithContent（R85 本地改写/快照恢复后按标题行重算 section_stats）", () => {
+  const t1 = "5.1 售后服务响应体系"
+  const t2 = "5.2 故障响应时效"
+  const p1 = `${t1}\n\n我们提供 7×24 小时响应，接到报修后 15 分钟内响应。`
+  const p2 = `${t2}\n\n一般故障 2 小时内解决，重大故障 4 小时内恢复。`
+  const content = [p1, p2].join("\n\n")
+
+  it("标题行各自命中且有序 → chars 精确等于各片长度，切片/重组对正文无损往返", () => {
+    const stats = resyncStatsWithContent(content, [t1, t2])
+    expect(stats).not.toBeNull()
+    expect(stats!.map((s) => s.chars)).toEqual([p1.length, p2.length])
+    expect(stats!.map((s) => s.title)).toEqual([t1, t2])
+    expect(rebuildSectionContent(sliceSectionPieces(content, stats!))).toBe(content)
+  })
+
+  it("回归：正文被本地改写（删掉一段元话语）后旧统计已漂移，重算后切片仍对齐小节标题", () => {
+    // 旧 stats 记录的是改写前的长度：第 1 片实际短了 30 字，第 2 片的旧起点就落在第 1 片正文里
+    const stale = [{ title: t1, chars: p1.length + 30 }, { title: t2, chars: p2.length }]
+    const drifted = sliceSectionPieces(content, stale)
+    expect(drifted[1].startsWith(t2)).toBe(false) // 复现漂移：第 2 片吞进第 1 片的尾巴
+    const fixed = resyncStatsWithContent(content, stale.map((s) => s.title))
+    expect(fixed).not.toBeNull()
+    expect(sliceSectionPieces(content, fixed!)[1].startsWith(t2)).toBe(true)
+    expect(rebuildSectionContent(sliceSectionPieces(content, fixed!))).toBe(content)
+  })
+
+  it("某小节标题在正文中认不出 → null（不猜数字，调用方保持原值）", () => {
+    expect(resyncStatsWithContent(content, [t1, "5.3 备品备件管理"])).toBeNull()
+  })
+
+  it("标题在正文中顺序与统计顺序相反 → null", () => {
+    expect(resyncStatsWithContent(content, [t2, t1])).toBeNull()
+  })
+
+  it("空正文 / 空标题列表 / 标题只剩编号 → null", () => {
+    expect(resyncStatsWithContent("", [t1])).toBeNull()
+    expect(resyncStatsWithContent(content, [])).toBeNull()
+    expect(resyncStatsWithContent(content, ["5.1"])).toBeNull()
+  })
+
+  it("CRLF 正文同样可重算（片段不吞换行残留；重组只统一行尾、不增删字符）", () => {
+    const crlf = content.replace(/\n/g, "\r\n")
+    const stats = resyncStatsWithContent(crlf, [t1, t2])
+    expect(stats).not.toBeNull()
+    expect(stats!.map((s) => s.title)).toEqual([t1, t2])
+    const pieces = sliceSectionPieces(crlf, stats!)
+    expect(pieces[0]).toBe(p1.replace(/\n/g, "\r\n"))
+    expect(pieces[1].startsWith(t2)).toBe(true)
+    expect(rebuildSectionContent(pieces).replace(/\r/g, "")).toBe(content)
   })
 })
 

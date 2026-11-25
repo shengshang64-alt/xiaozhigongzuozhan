@@ -62,10 +62,12 @@ describe("NewKeyMetrics：三张指标卡", () => {
     expect(screen.getByTestId("loc")).toHaveTextContent("/")
   })
 
-  it("无截止日 → 显示「—」与引导文案", () => {
+  it("无截止日 → 显示「暂无」而非「— 天」，并保留引导文案", () => {
     const metrics = keyMetricsOf(NO_RISK, 0, null)
     renderWithRouter(<NewKeyMetrics metrics={metrics} onOpenDeadlineProject={() => {}} />)
-    expect(screen.getByText("—")).toBeInTheDocument()
+    expect(screen.getByText("暂无")).toBeInTheDocument()
+    expect(screen.queryByText("—")).not.toBeInTheDocument()
+    expect(screen.queryByText("天")).not.toBeInTheDocument()
     expect(screen.getByText("暂无带截止日期的进行中项目")).toBeInTheDocument()
   })
 })

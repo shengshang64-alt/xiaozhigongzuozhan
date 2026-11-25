@@ -83,9 +83,11 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
             今天没有逾期或到期事项，专注推进就好
           </div>
         ) : (
-          <ol className="grid gap-3 lg:grid-cols-3">
+          <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {tasks.map((task, index) => {
               const tone = GROUP_TONE[task.group]
+              const progress =
+                task.progress === null ? null : Math.min(100, Math.max(0, task.progress))
               const open = () => {
                 if (task.project) {
                   onOpenProject(task)
@@ -111,16 +113,24 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
                   <p className="mb-3 truncate pl-2 text-xs text-muted-foreground" title={`${task.meta} · ${task.detail}`}>
                     {task.meta} · {task.detail}
                   </p>
-                  {task.progress !== null ? (
+                  {progress !== null ? (
                     <div className="mb-3 pl-2">
                       <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
                         <span>进度</span>
-                        <span className="tabular-nums">{task.progress}%</span>
+                        <span className="tabular-nums">{progress}%</span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" data-testid="progress-track">
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                        role="progressbar"
+                        aria-label="任务进度"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progress}
+                        data-testid="progress-track"
+                      >
                         <div
                           className={`h-full rounded-full ${tone.bar}`}
-                          style={{ width: `${Math.min(100, Math.max(0, task.progress))}%` }}
+                          style={{ width: `${progress}%` }}
                         />
                       </div>
                     </div>

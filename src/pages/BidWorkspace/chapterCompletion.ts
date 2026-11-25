@@ -157,6 +157,67 @@ export function reflowStatsAfterAppend(
   return stats.map((s, i) => (i === lastIdx ? { ...s, chars: newLast } : { ...s }))
 }
 
+/** 去掉「5.1 / 5、/ 5．」这类小节编号前缀，只留可读标题文本 */
+function stripSectionNo(s: string): string {
+  return (s ?? "").replace(/^\s*\d+(?:[.．]\d+)*[、.．]?\s*/, "").trim()
+}
+
+const SECTION_NO_PREFIX_RE = /^\s*\d+(?:[.．]\d+)*[、.．]?\s*/
+
+/**
+ * R85：按小节标题行重算 section_stats（纯函数，可单测）。
+ *
+ * 背景：正文被本地确定性改写后（autoRepairChapter 删装饰/元话语、表格分隔符归一、超长段拆分），
+ * 或章节快照整章替换正文后，旧 stats 的 chars 仍对应改写前的文本——`sliceSectionPieces` 的
+ * 切片边界因此整体漂移，「按小节扩写/缩写」「按小节定位的一致性修复」会切到相邻小节的文字。
+ *
+ * 口径：只在**能确定**时重算——每个小节标题都必须各自命中一行「编号 + 标题」的标题行、且先后有序；
+ * 任一小节认不出（或标题只剩编号）即返回 null，调用方保持原值或按「无统计」处理，绝不写入猜的数字。
+ * 各片 chars 的起点取标题行行首、终点取下一小节标题行行首，尾部空白（"\n\n" 连接符）不计入。
+ */
+export function resyncStatsWithContent(
+  content: string,
+  titles: (string | null | undefined)[],
+): { title: string; chars: number }[] | null {
+  const src = content ?? ""
+  const list = (titles ?? []).map((t) => (t ?? "").trim())
+  if (!src.trim() || list.length === 0) return null
+  // 先切行并记住每行起点：字符偏移必须与正文逐字一致，不能用 split 后再拼回来
+  const lines: { text: string; start: number }[] = []
+  let pos = 0
+  for (;;) {
+    const nl = src.indexOf("\n", pos)
+    const end = nl < 0 ? src.length : nl
+    lines.push({ text: src.slice(pos, end).replace(/\r$/, ""), start: pos })
+    if (nl < 0) break
+    pos = nl + 1
+  }
+  const heads: number[] = []
+  let cursor = 0
+  for (const rawTitle of list) {
+    const key = stripSectionNo(rawTitle)
+    if (key.length < 2) return null
+    let found = -1
+    for (let i = cursor; i < lines.length; i++) {
+      const line = lines[i].text
+      if (!SECTION_NO_PREFIX_RE.test(line)) continue
+      const body = stripSectionNo(line)
+      if (body.length >= 2 && (body === key || body.startsWith(key))) {
+        found = i
+        break
+      }
+    }
+    if (found < 0) return null
+    heads.push(found)
+    cursor = found + 1
+  }
+  return list.map((title, i) => {
+    const start = lines[heads[i]].start
+    const end = i + 1 < heads.length ? lines[heads[i + 1]].start : src.length
+    return { title, chars: src.slice(start, end).replace(/\s+$/, "").length }
+  })
+}
+
 /** R276：断点续跑种子规划结果 */
 export type SectionResumePlan = {
   /** 每小节保留片段（长度=sections.length，未产出为 ""），按小节序重建即得续跑正文 */

@@ -8,13 +8,13 @@ import { INTEL_TABS, INTEL_VISIBLE_TABS, intelTabHref, parseIntelTab, type Intel
 
 const readSrc = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf-8")
 
-describe("① Tab 口径：顺序与屏名对齐原型 manifest 的 intel 五屏", () => {
-  it("顺序固定为 审阅 → 浏览 → 详情 → 行业前沿 → 数据源", () => {
-    expect(INTEL_TABS.map((t) => t.key)).toEqual(["review", "browse", "detail", "industry", "sources"])
+describe("① Tab 口径：顺序与屏名（原型五屏 + 2026-11-17 新增项目台账）", () => {
+  it("顺序固定为 审阅 → 浏览 → 详情 → 项目台账 → 行业前沿 → 数据源", () => {
+    expect(INTEL_TABS.map((t) => t.key)).toEqual(["review", "browse", "detail", "ledger", "industry", "sources"])
   })
 
-  it("屏名与原型 manifest 的 tab 字段逐字一致", () => {
-    expect(INTEL_TABS.map((t) => t.label)).toEqual(["审阅", "浏览", "详情", "行业前沿", "数据源"])
+  it("屏名逐字一致（含新增「项目台账」）", () => {
+    expect(INTEL_TABS.map((t) => t.label)).toEqual(["审阅", "浏览", "详情", "项目台账", "行业前沿", "数据源"])
   })
 
   it("每屏都有一句话 hint（AUTHORING §屏内 Tab：右侧说明位不许空着）", () => {
@@ -31,7 +31,7 @@ describe("② ?tab= 解析与地址参数", () => {
   })
 
   it("合法值原样透传", () => {
-    const keys: IntelTab[] = ["review", "browse", "detail", "industry", "sources"]
+    const keys: IntelTab[] = ["review", "browse", "detail", "ledger", "industry", "sources"]
     for (const k of keys) expect(parseIntelTab(k)).toBe(k)
   })
 
@@ -62,7 +62,8 @@ describe("④ 拆屏零丢失：既有能力全部保留并归位", () => {
       "IntelToolbar",
       "IntelStatsRow",
       "IntelDailyBrief",
-      "IntelItemCard",
+      // 2026-11-24：旧大卡 IntelItemCard 已从页面壳退役（浏览屏统一走 IntelBrowseRow / DataTable），
+      // 组件文件仍在，此处不再要求页面壳引用它。
       "IntelBrowseRow",
       "IntelDetailPanel",
       "SourceManagerPanel",
@@ -99,11 +100,18 @@ describe("④ 拆屏零丢失：既有能力全部保留并归位", () => {
     expect(page.includes("setViewMode")).toBe(false)
     expect(page).toContain('const viewMode: "todo" | "browse" = tab === "browse" ? "browse" : "todo"')
   })
+
+  it("项目台账屏已挂载（2026-11-17 新增能力，不可回退丢失）", () => {
+    const page = readSrc("./IntelCenterPage.tsx")
+    expect(page).toContain("IntelLedgerPanel")
+    expect(page).toContain('tab === "ledger"')
+    expect(page).toContain("intelLedger")
+  })
 })
 
 describe("⑤ 主 Tab 栏不展示详情，但 ?tab=detail 仍可解析", () => {
-  it("可见 Tab 为 审阅 / 浏览 / 行业前沿 / 数据源，不含详情", () => {
-    expect(INTEL_VISIBLE_TABS.map((t) => t.key)).toEqual(["review", "browse", "industry", "sources"])
+  it("可见 Tab 为 审阅 / 浏览 / 项目台账 / 行业前沿 / 数据源，不含详情", () => {
+    expect(INTEL_VISIBLE_TABS.map((t) => t.key)).toEqual(["review", "browse", "ledger", "industry", "sources"])
     expect(INTEL_TABS.map((t) => t.key)).toContain("detail")
   })
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import * as HoverCard from "@radix-ui/react-hover-card"
-import { CheckCircle2, ChevronDown, ChevronRight, Copy, Inbox, Info, LayoutGrid, Loader2, Plus, RefreshCw, SlidersHorizontal, Star, Table2 } from "lucide-react"
+import { ChevronDown, ChevronRight, Copy, Inbox, Info, LayoutGrid, Loader2, Plus, RefreshCw, SlidersHorizontal, Star, Table2 } from "lucide-react"
 import { copyTextToClipboard } from "@/lib/clipboard"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -13,7 +13,6 @@ import { IntelToolbar } from "@/components/intel-center/IntelToolbar"
 import { IntelStatsRow } from "@/components/intel-center/IntelStatsRow"
 import { IntelHeadlines } from "@/components/intel-center/IntelHeadlines"
 import { IntelSubtabs } from "@/components/intel-center/IntelSubtabs"
-import { IntelItemCard } from "@/components/intel-center/IntelItemCard"
 import { IntelBrowseRow } from "@/components/intel-center/IntelBrowseRow"
 import { IntelDailyBrief } from "@/components/intel-center/IntelDailyBrief"
 import { IntelDetailPanel } from "@/components/intel-center/IntelDetailPanel"
@@ -23,11 +22,14 @@ import { PrefsDialog } from "@/components/intel-center/PrefsDialog"
 import { SourceManagerPanel } from "@/components/intel-center/SourceManagerPanel"
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable"
 import { localDateStamp } from "@/lib/dateStamp"
+import { triggerBlobDownload } from "@/lib/download"
 import { ITEM_STATUS_LABEL, SOURCE_TYPE_LABEL, type IntelItemRow, type IntelSourceType, type IntelListSortKey, type useIntelCenter } from "./useIntelCenter"
 import { parseIntelTab, type IntelTab } from "./intelTabs"
 import { summarizeSourceHealth, type HeadlineColumnKey } from "./intelTopics"
 import { shouldScrollDetailIntoView } from "./detailScroll"
 import { describeAutoFetch, describeWaitForNextRound } from "./intelAutoFetchCopy"
+// 2026-11-17：项目台账（对标《招投标信息雷达》——以项目为主体聚合公告生命周期）
+import { IntelLedgerPanel } from "@/components/intel-center/IntelLedgerPanel"
 
 // UX-R2: 情报中心 已按 docs/ux-review-2026-11 修复 2026-11-07
 // （双模式：待办（默认，仅待确认大卡 + 实心确认 + 滑出动画）/ 浏览（紧凑行 + 表格）；
@@ -120,25 +122,6 @@ export function IntelCenterPage(p: ReturnType<typeof useIntelCenter>) {
   const remainingPending = Math.max(0, p.highlightPendingCount - p.dailyWork.top.length)
   // UX-R2：高级筛选抽屉（时间/标签/地区/来源/排序收拢）
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  // UX-R2：确认/忽略后的滑出动画——条目状态已变但仍保留渲染 300ms 播退出动画
-  const [exitingIds, setExitingIds] = useState<string[]>([])
-  const markExiting = (id: string) => {
-    setExitingIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
-    window.setTimeout(() => setExitingIds((prev) => prev.filter((x) => x !== id)), 380)
-  }
-  // UX-R2：待办列表 = 待确认 + 正在播滑出动画的条目（避免确认瞬间消失、看不出去了哪）
-  const todoItems = useMemo(
-    () => p.displayItems.filter((i) => (i.my_status || "pending") === "pending" || exitingIds.includes(i.id)),
-    [p.displayItems, exitingIds],
-  )
-  const handleTodoConfirm = (item: IntelItemRow) => {
-    markExiting(item.id)
-    p.confirmItem(item)
-  }
-  const handleTodoIgnore = (item: IntelItemRow) => {
-    markExiting(item.id)
-    p.ignoreItem(item)
-  }
   // UX-R2：指标卡「待我确认」计数探针随页面挂载刷新一次
   useEffect(() => {
     void p.refreshPendingTotal()
@@ -743,6 +726,24 @@ export function IntelCenterPage(p: ReturnType<typeof useIntelCenter>) {
               </div>
             </div>
           )
+        ) : tab === "ledger" ? (
+          /* 2026-11-17：项目台账屏 —— 以项目为主体（而非单条情报），聚合公告生命周期。
+             判定全在 intelLedger.ts（纯函数、已单测），本屏只做呈现与导出。 */
+          <div className="pb-10">
+            <IntelLedgerPanel
+              items={p.itemList}
+              onOpenItem={(id) => {
+                const it = p.itemList.find((x) => x.id === id)
+                if (it) {
+                  p.openDetail(it)
+                  goTab("detail")
+                }
+              }}
+              onDownloadReport={(filename, content, mime) => {
+                triggerBlobDownload(new Blob([content], { type: mime }), filename)
+              }}
+            />
+          </div>
         ) : tab === "industry" ? (
           /* UX-v2：行业前沿收编 /ai-hot——同一组件共用同一份数据与 UI，两个入口不再两套界面
              （hook 只在本 Tab 挂载时才首拉，不给情报中心其他屏添请求） */

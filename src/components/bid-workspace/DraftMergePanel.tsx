@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import type { useBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
 import { importDraftChapters } from "@/pages/BidWorkspace/bidDraftImport"
 import { FormatSyncDialog } from "./FormatSyncDialog"
-import { isMeaningfulTemplateProfile, normalizeBidScope, type TemplateProfile } from "@/pages/BidWorkspace/bidTypes"
+import { isMeaningfulTemplateProfile, mergeFormatPatch, normalizeBidScope, type TemplateProfile } from "@/pages/BidWorkspace/bidTypes"
 import type { DraftChapter, DraftMergePlan, MergeAction } from "@/pages/BidWorkspace/bidDraftMerge"
 import {
   applyMergePlan,
@@ -102,9 +102,14 @@ export function DraftMergePanel(p: DraftMergePanelProps) {
       const { extractTemplateProfileBundle } = await import("@/pages/BidWorkspace/templateProfile")
       const { profile, fields } = await extractTemplateProfileBundle(file, { tenderText: proj.tender_text ?? "" })
       if (!fields.length && !isMeaningfulTemplateProfile(profile)) return
+      // R301：以**当前项目配置**为底，不用 DEFAULT 兜底覆盖。
+      // 补链路的 f.apply 内部以 DEFAULT_FORMAT_SETTINGS 起底（只给出「模板里识别到的」字段），
+      // 若这里直接 {...format_settings, ...patch}，则「正文行距」这类单字段更新会把
+      // 首行缩进、对齐、其余 5 级标题一起重置成系统缺省——用户之前调好的排版凭空消失。
+      // 因此先保留现有值，只在缺该项时才回落到默认。
       const patch: Record<string, unknown> = {}
       for (const f of fields) f.apply(patch as never)
-      const merged: Record<string, unknown> = { ...(proj.format_settings ?? {}), ...patch }
+      const merged: Record<string, unknown> = mergeFormatPatch(proj.format_settings, patch)
       if (isMeaningfulTemplateProfile(profile)) merged.templateProfile = profile
       p.updateProject({ format_settings: merged } as never)
       toast.success(
@@ -122,7 +127,7 @@ export function DraftMergePanel(p: DraftMergePanelProps) {
 
   /** 手动勾选应用：格式 patch 合入 format_settings，模板画像一并落库（空画像不覆盖旧画像） */
   const applyFormatPatch = (patch: Record<string, unknown>, profile?: TemplateProfile | null) => {
-    const merged: Record<string, unknown> = { ...(proj.format_settings ?? {}), ...patch }
+    const merged: Record<string, unknown> = mergeFormatPatch(proj.format_settings, patch)
     if (isMeaningfulTemplateProfile(profile ?? null)) merged.templateProfile = profile
     p.updateProject({ format_settings: merged } as never)
     setFormatOpen(false)

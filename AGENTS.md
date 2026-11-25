@@ -28,8 +28,8 @@
 |---|---|---|
 | 1 | `npx tsc -b` | 0 error |
 | 2 | `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 npx vite build` | 构建成功 |
-| 3 | `npx vitest run` | 全绿（基线 **301 files / 3513 passed / 7 skipped**，R63 分片实测） |
-| 4 | `npx eslint .` | error ≤ **116** 且 warning ≤ **11**（存量债预算，见 `eslint-budget.json`） |
+| 3 | `npx vitest run` | 全绿（基线 **546 files（543 passed + 3 skipped 文件） / 6182 passed / 11 skipped**，2026-11-25 单命令整包实测） |
+| 4 | `npx eslint .` | error ≤ **102** 且 warning ≤ **11**（存量债预算，见 `eslint-budget.json`；2026-11-25 按当场实测下调 105→102） |
 
 > 第 3、4 条基线随轮次下降，**以 `eslint-budget.json` 与 `docs/evolution/_loop_state.json` 的 `gatesBaseline` 为准**（两者必须同源，
 > `pnpm verify:eslint-budget` 会校验；不同源直接 exit 1）。改基线必须**同时**改这三处，否则会重演历史上「151 / 160 / 163 三个数字并存」的口径分裂。
@@ -46,6 +46,18 @@
 > `bidVisibility.test.ts` +6 例；另有 5 例因「本机夹具 / 盘符路径缺失」转 skip）。**R63 的分片口径照实理解**：沙盒 2 核、单次调用约 175 秒上限，
 > 整包一次跑不完，是把 301 个文件按 jsdom/node 分 15 片跑完、再用文件清单做集合校验「已跑 301 / 全部 301、未覆盖为空」得到的总数；
 > 宿主上单命令复跑如有 ±数例差异，以复跑为准。数字与账本不一致时以**当场实跑**为准。
+>
+> **2026-11-25 口径对齐（优化轮，非 loop 轮次）**：`npx vitest run` 在当前宿主上**整包单命令一次跑得完**（实测 80.97s），
+> 当场实测 **545 files（542 passed + 3 skipped 文件）/ 6169 passed / 11 skipped**，上表第 3 条已按此同步。
+> 与账本 `baseline.r083` 记的 6168 passed 差 1 例——以当场实跑为准；该差额来源是 R083 收尾时 `bidProjectListTable`
+> 为在途失败态（记 541 passed + 1 failed），现该文件已全绿。旧的分片口径（301 files / 3513 passed）属 R63 时期快照，
+> 保留在下方历史叙述中，不再作为基线。
+>
+> **同日正文串章修复轮**新增 `src/pages/BidWorkspace/bidChapterOwnership.test.ts`（6 例），实测 **546 files（543 passed + 3 skipped）/ 6175 passed / 11 skipped**，
+> 上表第 3 条已按此再同步（+1 文件 / +6 例）。**同日「快照恢复假成功」修复轮**在 `useBidWorkspace.behavior.test.tsx` 新增 1 例
+> （R84：PATCH 失败不得谎报成功），实测 **546 files（543 passed + 3 skipped）/ 6176 passed / 11 skipped**，上表再同步。
+> **同日 section_stats 漂移修复轮**新增 6 例（chapterCompletion.test.ts：按标题行重算统计，含「改写后旧统计切片漂移」回归），
+> 实测 **546 files（543 passed + 3 skipped）/ 6182 passed / 11 skipped**，上表再同步。
 
 **第 2 条的前缀是必需的**：本机沙箱通过 `NODE_OPTIONS` 注入了 safe-delete 守卫，
 `vite build` 清空 `dist/` 时会触发批量删除拦截（阈值 50，`dist/assets` 有 260+ 文件）。

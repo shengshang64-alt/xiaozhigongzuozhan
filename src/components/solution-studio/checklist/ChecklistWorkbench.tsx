@@ -65,7 +65,9 @@ export function ChecklistWorkbench({
   const chapters = useStandardChapters()
   const pptOutline = useChecklistPptOutline()
   const rec = ck.activeChecklist
-  const items = rec?.items ?? []
+  // 稳定 items 引用：下面三个 useMemo 都以 items 为依赖，行内 `?? []` 每次渲染都会造新数组，
+  // 导致 memo 全失效。这里单独 memo 一次，只有 activeChecklist 变化时才重新计算。
+  const items = useMemo(() => rec?.items ?? [], [rec])
   const checkedItems = items.filter((l) => l.checked !== false)
   const uncheckedItems = items.filter((l) => l.checked === false)
   const raw = rec?.customer_raw ?? ""

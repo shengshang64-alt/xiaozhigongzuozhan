@@ -29,6 +29,8 @@ const h = vi.hoisted(() => {
   const state = {
     calls: [] as { path: string; method: string; body: Record<string, unknown> | null }[],
     toasts: [] as string[],
+    /** 置 true 时所有写请求都抛错，用于验证「落库失败不得谎报成功」 */
+    failPatch: false,
     /** 唯一被「载入」的项目：没有 parse_report（= 还没做 AI 解析），正是 blocked_no_report 的前置条件 */
     project: {
       id: "p1",
@@ -47,11 +49,16 @@ const h = vi.hoisted(() => {
 })
 
 vi.mock("@/lib/pbJson", () => ({
+  // 落库失败分支要用它把根因拼进提示；只 mock 网络函数、不 mock 业务逻辑
+  saveFailureReason: (e: unknown) => (e instanceof Error ? e.message : String(e ?? "")),
   pbJsonRequest: async (path: string, init?: RequestInit) => {
     const method = String(init?.method ?? "GET").toUpperCase()
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null
     h.calls.push({ path, method, body })
-    if (method !== "GET") return { id: "rec-behavior", ...(body ?? {}) }
+    if (method !== "GET") {
+      if (h.failPatch) throw new Error("mock: write failed")
+      return { id: "rec-behavior", ...(body ?? {}) }
+    }
     // 深链 ?project=p1 冷启动时列表还没到位，会走「单条 GET 兜底打开」分支（见 hook 内注释），
     // 所以单条记录也必须能返回；否则只会得到一句「项目不存在或无权访问」。
     if (/^\/api\/bid_projects\/[^?]+$/.test(path)) return h.project
@@ -299,5 +306,74 @@ describe("R57 God Hook 行为网：快照恢复的成果判据", () => {
     await waitFor(() =>
       expect(h.calls.some((c) => c.method === "PATCH" && c.path.includes("/api/bid_projects/p1"))).toBe(true),
     )
+  })
+})
+
+describe("R84 快照恢复必须等落库：PATCH 失败不得谎报成功", () => {
+  it("章节快照：落库失败不回滚编辑器、不写恢复留痕、不提示已恢复；成功后终态正确", async () => {
+    const prevChapters = h.project.bid_chapters
+    const restore = () => {
+      h.project.bid_chapters = prevChapters as never
+    }
+    h.project.bid_chapters = [
+      {
+        node_id: "c1",
+        title: "第一章 项目理解",
+        sections: ["5.1 售后服务响应体系", "5.2 故障响应时效"],
+        content: "旧正文",
+        gen_status: "done",
+      },
+    ] as never
+    // 快照正文带小节标题行：恢复后 section_stats 必须按标题行重算（R85），不得沿用恢复前的旧统计
+    const restored = ["5.1 售后服务响应体系", "新的响应正文", "5.2 故障响应时效", "新的时效正文"].join("\n\n")
+    try {
+      const { result } = await mountWithProject()
+      const row = snapshotRow({
+        id: "s-ch",
+        stage: "chapter",
+        label: "章节正文生成：第一章 项目理解",
+        payload: { chapter_id: "c1", content: restored },
+      })
+      const chapter = () => result.current.activeProject?.bid_chapters.find((c) => c.node_id === "c1")
+      const chapterContent = () => chapter()?.content
+
+      // ① 落库失败：不得提示成功、不得写「恢复自」留痕，且本地态回滚为旧正文（不显示未落库内容）
+      h.failPatch = true
+      const before = h.calls.length
+      await act(async () => {
+        await result.current.restoreSnapshot(row, false)
+      })
+      const afterFail = h.calls.slice(before)
+      expect(afterFail.some((c) => c.method === "PATCH")).toBe(true) // 真的尝试过落库
+      expect(afterFail.some((c) => c.method === "POST" && c.path === "/api/bid_stage_snapshots")).toBe(false)
+      expect(h.toasts.join("\n")).not.toContain("已恢复该历史版本")
+      expect(chapterContent()).toBe("旧正文")
+      expect(chapter()?.section_stats ?? []).toEqual([])
+      expect(result.current.snapshotBusyId).toBeFalsy()
+
+      // ② 正向对照：同样的动作在落库成功时必须真的提示成功并落正文（证明上面的断言看得见恢复动作）
+      h.failPatch = false
+      await act(async () => {
+        await result.current.restoreSnapshot(row, false)
+      })
+      await waitFor(() => expect(chapterContent()).toBe(restored))
+      expect(h.toasts.join("\n")).toContain("已恢复该历史版本")
+      // R85：恢复后统计按正文标题行重算，切片与正文逐字对齐
+      expect(chapter()?.section_stats).toEqual([
+        { title: "5.1 售后服务响应体系", chars: "5.1 售后服务响应体系\n\n新的响应正文".length },
+        { title: "5.2 故障响应时效", chars: "5.2 故障响应时效\n\n新的时效正文".length },
+      ])
+      expect(
+        h.calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.path === "/api/bid_stage_snapshots" &&
+            String(c.body?.label ?? "").startsWith("恢复自"),
+        ),
+      ).toBe(true)
+    } finally {
+      restore()
+      h.failPatch = false
+    }
   })
 })

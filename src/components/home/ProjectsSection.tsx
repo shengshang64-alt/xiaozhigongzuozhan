@@ -94,18 +94,22 @@ export function ProjectsSection({
           项目加载中…
         </div>
       ) : projects.length === 0 ? (
-        <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-14 text-center shadow-md">
-          <FolderOpen className="h-8 w-8 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">
-            还没有登记跟进事项
-          </p>
-          <p className="text-xs text-muted-foreground">
-            项目按方案 / 标书 / PPT / 报价分类跟进，进度随时可改
-          </p>
+        // 空态瘦身：原来是一张 py-14 的大空卡，占掉近一屏；改成一行引导 + 动作，
+        // 与页头「新增项目」不重复讲两遍。
+        <div className="mt-4 flex flex-col gap-3 rounded-lg border border-dashed border-border bg-card px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <FolderOpen className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground">还没有登记跟进事项</p>
+              <p className="text-xs text-muted-foreground">
+                项目按方案 / 标书 / PPT / 报价分类跟进，进度随时可改
+              </p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={openNewProject}
-            className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-md border border-primary/40 px-4 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-primary/40 px-4 text-sm font-medium text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Plus className="h-4 w-4" />
             新增第一个项目
@@ -141,7 +145,14 @@ export function ProjectsSection({
                   <span className="text-muted-foreground">进度</span>
                   <span className="font-semibold text-primary">{item.progress}%</span>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label={`${item.project_name} 进度`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.min(100, Math.max(0, item.progress))}
+                >
                   <div
                     className="h-full rounded-full bg-primary transition-all"
                     style={{ width: `${Math.min(100, Math.max(0, item.progress))}%` }}

@@ -7,6 +7,7 @@ import { SolutionDeliveryCheckCard } from "@/components/solution-studio/Solution
 import { SolutionSelfCheckOverviewCard } from "@/components/solution-studio/SolutionSelfCheckOverviewCard"
 import { auditRequirementCoverage, requirementCoveragePercent, type RequirementCoverageResult } from "@/pages/SolutionStudio/requirementCoverage"
 import { auditSolutionDelivery } from "@/pages/SolutionStudio/solDeliveryCheck"
+import { FACT_GROUNDING_CATEGORIES } from "@/pages/SolutionStudio/solFactGrounding"
 import { summarizeGenFailures } from "@/pages/SolutionStudio/genFailureSummary"
 import type { UseSolutionStudio } from "@/pages/SolutionStudio/useSolutionStudio"
 
@@ -107,11 +108,8 @@ function buildGates(args: {
 
 /** ② 事实接地 · 诚实骨架：引擎未接入（见文件头注释），卡与三类骨架保留 */
 function FactGroundingColumn() {
-  const planned = [
-    { label: "数值", desc: "峰值 / 人数 / 时长等数字在知识库或客户附件是否有出处" },
-    { label: "厂商名", desc: "现网系统与承建厂商说法是否与客户档案一致" },
-    { label: "资质", desc: "引用的资质证书是否有效、是否临近有效期" },
-  ]
+  // 三类待核事实口径与编辑器右栏 FactGroundingRail 共用同一单一真源，避免两处各写一套、文案走偏
+  const planned = FACT_GROUNDING_CATEGORIES
   return (
     <section className="rounded-lg border border-border bg-card px-4 py-3 shadow-md">
       <div className="flex flex-wrap items-center gap-2">
