@@ -47,17 +47,23 @@ export function useScopeSkills(scope: SkillScope, userId?: string): UseScopeSkil
     () => loadSkillSelection(scope).vars,
   )
 
-  // 拉取该功能点用户自定义技能（用户隔离）；预置技能不依赖 userId，未登录也展示
-  useEffect(() => {
-    let cancelled = false
-    // 换功能点 / 换账号后旧列表不再具备校验资格，先复位标记（未登录时无从校验，同样保持 false）
+  // 拉取该功能点用户自定义技能（用户隔离）；预置技能不依赖 userId，未登录也展示。
+  // 「换功能点 / 换账号 / 重试」时先复位标记（旧列表不再具备校验资格）——
+  // 复位放在渲染期按 key 同步做（React 官方「prop 变化时调整 state」写法），
+  // 不在 effect 体内同步 setState（react-hooks/set-state-in-effect）。
+  const loadKey = `${scope}|${userId ?? ""}|${reloadTick}`
+  const [resetForKey, setResetForKey] = useState(loadKey)
+  if (resetForKey !== loadKey) {
+    setResetForKey(loadKey)
     setCustomLoaded(false)
     setCustomLoadFailed(false)
-    if (!userId) {
-      setCustomSkills([])
-      return
-    }
-    setSkillsLoading(true)
+    setCustomSkills([])
+    setSkillsLoading(Boolean(userId))
+  }
+
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
     loadSkillsForScope(scope, userId)
       .then((rows) => {
         if (cancelled) return
@@ -88,13 +94,17 @@ export function useScopeSkills(scope: SkillScope, userId?: string): UseScopeSkil
   // 技能列表变化后裁剪已失效的勾选（被删除 / scope 被改走的技能）。
   // R128：自定义技能是异步拉取，首屏可选池只有预置项——未拉取成功就裁剪会把持久化的自定义勾选
   // 当场裁空并立即回写 localStorage（刷新页面＝带过的技能永久失效）。校验资格由 customLoaded 决定。
-  useEffect(() => {
-    if (!scopeSkills.length) return
-    setSelectedIds((prev) => {
-      const valid = pruneSkillSelection(prev, scopeSkills.map((s) => s.id), customLoaded)
-      return valid.length === prev.length ? prev : valid
-    })
-  }, [scopeSkills, customLoaded])
+  // 裁剪在渲染期按「可选池 + 是否已拉到自定义」的 key 同步做（React 官方「prop 变化时调整 state」
+  // 写法），不做 effect 内 setState（react-hooks/set-state-in-effect）。
+  const pruneKey = `${scopeSkills.map((s) => s.id).join(",")}|${customLoaded}`
+  const [prunedForKey, setPrunedForKey] = useState("")
+  if (prunedForKey !== pruneKey) {
+    setPrunedForKey(pruneKey)
+    if (scopeSkills.length) {
+      const valid = pruneSkillSelection(selectedIds, scopeSkills.map((s) => s.id), customLoaded)
+      if (valid.length !== selectedIds.length) setSelectedIds(valid)
+    }
+  }
 
   // 持久化勾选与空位值
   useEffect(() => {
@@ -111,10 +121,15 @@ export function useScopeSkills(scope: SkillScope, userId?: string): UseScopeSkil
   )
   const skillBlock = useMemo(() => skillPromptBlock(orderedSkills, filledVars), [orderedSkills, filledVars])
 
+  // 渲染期不写 ref（React Compiler 判「渲染期改 ref」，见 react-hooks/refs）。
+  // 改到提交后同步：读取方 getSkillBlock / getSkillCount 只被事件回调与异步流程调用，
+  // 提交时先于下面注册 effect 执行，注册进去的取值仍是本轮最新值。
   const blockRef = useRef(skillBlock)
-  blockRef.current = skillBlock
   const countRef = useRef(orderedSkills.length)
-  countRef.current = orderedSkills.length
+  useEffect(() => {
+    blockRef.current = skillBlock
+    countRef.current = orderedSkills.length
+  }, [skillBlock, orderedSkills.length])
 
   const getSkillBlock = useCallback(() => blockRef.current, [])
   const getSkillCount = useCallback(() => countRef.current, [])

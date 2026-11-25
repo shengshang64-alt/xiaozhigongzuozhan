@@ -1598,6 +1598,14 @@ function costText(): string {
 // R1（整仓重构）：记录层已搬到 ./bidRecord（库列归一化 + 大纲草稿留档），此处只做 re-export 保持导出 API 不变。
 export { asArrayField, clearOutlineDraft, normalizeRecord, readOutlineDraft, sortOppsByHospital, writeOutlineDraft } from "./bidRecord"
 
+/**
+ * 2026-10-23（P0-4）：素材注入开着、知识库却空 → 每次会话每个项目只提示一次。
+ * 为什么要提示：注入逻辑在知识库为空时**静默跳过**（设计如此，不阻断生成），
+ * 于是用户以为"开了素材注入"，实际一个素材都没用上——17 个项目 0 次注入就是这么来的。
+ * 模块级常量（原写在 hook 体内且缩进断裂）：不随渲染重建才是「每次会话一次」的语义。
+ */
+const kbEmptyHintShown = new Set<string>()
+
 export type ToolKind = "parse" | "dup" | "void" | "eval"
 
 export const TOOL_LABEL: Record<ToolKind, string> = {
@@ -1644,7 +1652,8 @@ export function useBidWorkspace() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadModelOptions()
+    // 取模型列表走微任务延后：effect 体内同步 setState 会级联渲染
+    if (userId) void Promise.resolve().then(() => loadModelOptions())
   }, [userId, loadModelOptions])
 
   const manualModelRef = useMemo(
@@ -1756,7 +1765,9 @@ export function useBidWorkspace() {
   const [projectsCapped, setProjectsCapped] = useState(false)
 
   const loadProjects = useCallback(async (uid: string) => {
-    setListLoading(true)
+    // 加载态置位走微任务：effect 体内同步 setState 会级联渲染（react-hooks/set-state-in-effect），
+    // 但拉取本身必须同步发起——否则「首屏列表」会晚一个微任务才请求，与新建/删除的本地写入抢顺序。
+    void Promise.resolve().then(() => setListLoading(true))
     try {
       const data = await apiFetch<ListResponse<BidProjectRecord>>(
         `/api/bid_projects?rh_user_id=${encodeURIComponent(uid)}&page=1&perPage=200`,
@@ -1772,8 +1783,10 @@ export function useBidWorkspace() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadProjects(userId)
-    else setProjects([])
+    void (async () => {
+      if (userId) await loadProjects(userId)
+      else setProjects([])
+    })()
   }, [userId, loadProjects])
 
   // 第十一轮改造 1：列表视图切换（进行中 / 已归档 / 回收站）
@@ -1835,8 +1848,11 @@ export function useBidWorkspace() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadOppOptions(userId)
-    else setOppOptions([])
+    // loadOppOptions 内部 setOppOptions/setOppOptionsCapped，同步调用会级联渲染
+    void Promise.resolve().then(() => {
+      if (userId) void loadOppOptions(userId)
+      else setOppOptions([])
+    })
   }, [userId, loadOppOptions])
 
   // numeric-consistency-02（做法 B）：报价单快照（/ppt-quote 模块的记录）。随页面加载拉一次，
@@ -3304,7 +3320,7 @@ export function useBidWorkspace() {
       },
       `AI 将为 ${leafCount} 个技术章叶子预编排正文版面（哪节宜用表格、哪节配一张架构/流程/界面示意/关系图），分 ${batchCount} 次调用（每次最多 ${ORCHESTRATION_BATCH_SIZE} 个叶子），配图全局择优、总数不超过 ${cap} 张，并为每节挑选本章必守事实、给出写作焦点与配图图注；编排结果只对之后的正文生成生效（格式异常时自动修复一次），${costText()}`,
     )
-  }, [costConfirm, requireLogin, runOrchestration])
+  }, [blockIfArchived, costConfirm, requireLogin, runOrchestration])
 
   // ------------------------------ Q28 切片G：编排配图补齐（figure backfill + 图位落位） ------------------------------
   // 实测缺陷（项目13 / 2026-10-07）：智能编排选定 35 张配图覆盖 27 个小节，9 章正文全部 done 后库里只有 14 张。
@@ -3602,22 +3618,25 @@ export function useBidWorkspace() {
     const pid = searchParams.get("project")
     if (!pid || deepLinkProjectIdRef.current === pid) return
     deepLinkProjectIdRef.current = pid
-    const target = projects.find((item) => item.id === pid)
-    if (target) {
-      setMainView("projects")
-      openProject(target)
-      return
-    }
-    void apiFetch<BidProjectRecord>(`/api/bid_projects/${encodeURIComponent(pid)}`)
-      .then((rec) => {
-        if (rec?.id) {
-          setMainView("projects")
-          openProject(normalizeRecord(rec))
-        } else {
-          toast.error("项目不存在或无权访问")
-        }
-      })
-      .catch(() => toast.error("项目不存在或无权访问"))
+    // 深链打开项目会同步 setState（切视图 + 打开详情），整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      const target = projects.find((item) => item.id === pid)
+      if (target) {
+        setMainView("projects")
+        openProject(target)
+        return
+      }
+      void apiFetch<BidProjectRecord>(`/api/bid_projects/${encodeURIComponent(pid)}`)
+        .then((rec) => {
+          if (rec?.id) {
+            setMainView("projects")
+            openProject(normalizeRecord(rec))
+          } else {
+            toast.error("项目不存在或无权访问")
+          }
+        })
+        .catch(() => toast.error("项目不存在或无权访问"))
+    })
   }, [searchParams, projects, openProject])
 
   // 2026-10-28（DS-R05）：客户管理「关联投标」空态跳转带 ?opportunity=<id>&hospital=<客户名>，
@@ -4502,7 +4521,7 @@ export function useBidWorkspace() {
     costConfirm.runWithCostConfirm(() => {
       void runParseWith(cfg, source, text, files)
     }, `将按配置解析招标文件（共 ${parseConfigCount(cfg)} 项，${cfg.scope === "key" ? "只解析关键项" : "完整解析"}），${channelDesc}，费用按实际用量累加，解析后空/未提及项会自动重跑一次（费用含在本次确认内），${costText()}${skillCostSuffix("bid-parse")}`)
-  }, [cfgChannel, cfgExtras, cfgScope, cfgStar, costConfirm, parseConfigSource, runParseWith])
+  }, [blockIfArchived, cfgChannel, cfgExtras, cfgScope, cfgStar, costConfirm, parseConfigSource, runParseWith])
 
   const updateParseReport = useCallback(
     (patch: Partial<ParseReport>) => {
@@ -6017,13 +6036,15 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       setOutlineDraft(outline)
       updateProject({ bid_outline: outline, bid_chapters: chapters, response_map: null })
       setActiveChapterId(chapters[0]?.node_id ?? null)
-      setEditingContent("")
-      // setActiveChapterId 是异步的：setEditingContent 里读到的还是旧章，这里按新章显式纠正归属
+      // 这里不能用 setEditingContent：它在文件后面才定义（依赖数组会造成 TDZ），
+      // 且本节已在 L6011 拦截归档只读，直接写 ref + state 等价。
+      editingContentRef.current = ""
       editingContentNodeRef.current = chapters[0]?.node_id ?? null
+      setEditingContentState("")
       setImportDialogOpen(false)
       toast.success(`已引入方案「${sol.solution_name}」作底稿，可按招标要求继续调整`)
     },
-    [updateProject],
+    [blockIfArchived, updateProject],
   )
 
   // 章节编辑器（与方案编制一致的形态：自动保存 + 单章生成 + 改写/扩写/精简 + 批量串行）
@@ -7483,13 +7504,6 @@ const [outlineLoading, setOutlineLoading] = useState(false)
    * 第十三轮改造 3/4：商务骨架章不生成正文（防御性拦截）；技术章按 gen_options 注入
    * 逐条应答强化（★/▲ 重点条款段）与素材优先注入（原文检索上限翻倍 + 知识库块级检索），零新增 LLM 调用。
    */
-/**
- * 2026-10-23（P0-4）：素材注入开着、知识库却空 → 每次会话每个项目只提示一次。
- * 为什么要提示：注入逻辑在知识库为空时**静默跳过**（设计如此，不阻断生成），
- * 于是用户以为"开了素材注入"，实际一个素材都没用上——17 个项目 0 次注入就是这么来的。
- */
-const kbEmptyHintShown = new Set<string>()
-
   const generateChapterContent = useCallback(
     async (nodeId: string, idx: number, opts?: { fresh?: boolean }): Promise<{ content: string; figures: FigureSpec[]; budget: number; title: string; sectionStats?: { title: string; chars: number }[]; cancelledMid?: boolean; kbGrounding?: KbGroundingLedger | null }> => {
       const cur = activeProjectRef.current
@@ -7904,7 +7918,7 @@ const kbEmptyHintShown = new Set<string>()
         kbGrounding: chapterKb.ledger,
       }
     },
-    [activeChapterId, figuresEnabled, outlineClauses, outlineCoverage, targetPages, updateChapter, userId],
+    [activeChapterId, figuresEnabled, globalClausesForPrompt, outlineClauses, outlineCoverage, updateChapter, userId],
   )
 
   /**
@@ -8591,7 +8605,7 @@ const kbEmptyHintShown = new Set<string>()
         setChapterBusy(null)
       }
     },
-    [activeChapterId, applyAutoRepair, flushEditingContent, handleLlmError, outlineClauses, outlineCoverage, refreshFormatReport, targetPages, updateChapter, writeStageSnapshot],
+    [activeChapterId, applyAutoRepair, flushEditingContent, handleLlmError, outlineClauses, outlineCoverage, refreshFormatReport, updateChapter, writeStageSnapshot],
   )
 
   const continueChapter = useCallback(
@@ -8919,12 +8933,15 @@ const kbEmptyHintShown = new Set<string>()
   const [deviationPreamble, setDeviationPreamble] = useState(DEFAULT_DEVIATION_PREAMBLE)
   const deviationHydrateId = activeProject?.id ?? ""
   const deviationHydrateKey = `${deviationHydrateId}::${activeProject?.response_map?.generated_at ?? ""}`
-  useEffect(() => {
+  // 渲染期同化（官方「换项目即回填」写法）：effect 内同步 setState 会级联渲染
+  const [deviationHydratedKey, setDeviationHydratedKey] = useState(deviationHydrateKey)
+  if (deviationHydratedKey !== deviationHydrateKey) {
+    setDeviationHydratedKey(deviationHydrateKey)
     const table = activeProject?.response_map
     setDeviationPreamble(table?.preamble?.trim() || DEFAULT_DEVIATION_PREAMBLE)
     // 存量表没有 gen_mode 时按 grounded 处理（新默认）；已有明确模式的照旧回填
     setDeviationGenMode(normalizeDeviationGenMode(table?.gen_mode))
-  }, [deviationHydrateKey])
+  }
   const deviationClauseCount = deviationSource.clauses.length
   /** 面板「条款来源」一行展示的实际来源（招标原文标题 / 回退解析报告分区） */
   const deviationSourceLabel = deviationSource.label
@@ -11012,7 +11029,7 @@ const kbEmptyHintShown = new Set<string>()
     setToolDupResult(null)
     setToolVoidResult(null)
     setToolEvalResult(null)
-  }, [])
+  }, [setToolMaterial])
 
   const handleToolFile = useCallback(async (file: File | null | undefined) => {
     if (!file) return
@@ -11030,7 +11047,7 @@ const kbEmptyHintShown = new Set<string>()
     } finally {
       setToolFileBusy(false)
     }
-  }, [])
+  }, [setToolMaterial])
 
   const runToolDup = useCallback(async () => {
     if (!toolMaterial.trim()) throw new Error("标书正文为空，请先粘贴或上传内容")

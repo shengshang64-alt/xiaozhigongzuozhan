@@ -1,4 +1,4 @@
-import { createContext, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { Toaster } from "sonner"
 import { ErrorBoundary } from "@/components/common/ErrorBoundary"
@@ -16,17 +16,12 @@ import {
   getTabsSnapshot,
   subscribeTabs,
 } from "@/lib/workspaceTabStore"
+import { ShellAccountContext } from "./shellAccountContext"
 import { SidebarNav } from "./SidebarNav"
 import { TopBarShell } from "./TopBarShell"
 import { FloatingAssistant } from "./FloatingAssistant"
 import { TabbedOutlet } from "./TabbedOutlet"
 import { WorkspaceTabs } from "./WorkspaceTabs"
-
-/**
- * 壳级账号信息 context：RhAccountMenu 挂在壳顶栏，
- * 页面 View 可用 useContext(ShellAccountContext) 读取账号展示名。
- */
-export const ShellAccountContext = createContext<RhAccountInfo | null>(null)
 
 export function WorkbenchShell() {
   const [accountInfo, setAccountInfo] = useState<RhAccountInfo | null>(null)

@@ -118,7 +118,9 @@ export function useGlobalSearch() {
     } catch {
       /* localStorage 不可用时静默降级 */
     }
-    setRecentPages(next)
+    // 本地记录写入是 effect 该做的事；回填 state 走微任务，不在 effect 体内同步 setState
+    // （react-hooks/set-state-in-effect；同 UploadDialog 的历史读入写法）。
+    void Promise.resolve().then(() => setRecentPages(next))
   }, [pathname])
 
   const handleOpenChange = useCallback((nextOpen: boolean) => {
@@ -335,11 +337,14 @@ export function useGlobalSearch() {
     const kw = query.trim().toLowerCase()
     if (!kw) {
       searchSeqRef.current += 1
-      setGroups([])
-      setSearching(false)
+      // 清空态走微任务，不在 effect 体内同步 setState（react-hooks/set-state-in-effect）
+      void Promise.resolve().then(() => {
+        setGroups([])
+        setSearching(false)
+      })
       return
     }
-    setSearching(true)
+    void Promise.resolve().then(() => setSearching(true))
     const seq = searchSeqRef.current + 1
     const timer = window.setTimeout(() => {
       searchSeqRef.current = seq

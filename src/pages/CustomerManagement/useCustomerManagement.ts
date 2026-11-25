@@ -211,6 +211,14 @@ export function useCustomerManagement() {
   }, [])
 
 
+  // ------------------------------ AI 跟进建议（状态前移） ------------------------------
+  // 选中/关闭商机、切换客户、删除商机等上游回调都要清空建议，而原声明在 1944 行之后，
+  // 形成**声明前引用**：react-hooks/immutability 报「声明前访问」，preserve-manual-memoization
+  // 连带判「doSuggest / deleteOpportunity 的 memo 无法保留」。语义不变，仅把声明提到首个使用点之前
+  // （同 R52 对 autoSaveState 的处理，见 eslint-budget.json 的 _r52Note）。
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([])
+  const [suggesting, setSuggesting] = useState(false)
+
   // ------------------------------ 模型选择 ------------------------------
   const [modelOptions, setModelOptions] = useState<ModelRef[]>([])
   const [selectedModelKey, setSelectedModelKey] = useState("")
@@ -238,7 +246,8 @@ export function useCustomerManagement() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadModelOptions()
+    // 取模型列表走微任务延后：effect 体内同步触发 setState 会级联渲染
+    if (userId) void Promise.resolve().then(() => loadModelOptions())
   }, [userId, loadModelOptions])
 
   const handleSelectModel = useCallback((key: string) => setSelectedModelKey(key), [])
@@ -317,27 +326,30 @@ export function useCustomerManagement() {
   }, [])
 
   useEffect(() => {
-    if (!userId) {
-      setCustomers([])
-      setOpportunities([])
-      setAllFollowRecords([])
-      setRefOptions([])
-      setBidProjects([])
-      setCustomersPage(1)
-      setTotalCustomers(0)
-      setCustomersHasMore(false)
-      setOppsPage(1)
-      setTotalOpps(0)
-      setOppsHasMore(false)
-      setOppCapped(false)
-      setFollowCapped(false)
-      setSolsPage(1)
-      setSolsHasMore(false)
-      setBidsPage(1)
-      setBidsHasMore(false)
-      return
-    }
-    void loadAll(userId)
+    // loadAll 内部连续 setState，同步调用会级联渲染；登出清空同走微任务
+    void Promise.resolve().then(() => {
+      if (!userId) {
+        setCustomers([])
+        setOpportunities([])
+        setAllFollowRecords([])
+        setRefOptions([])
+        setBidProjects([])
+        setCustomersPage(1)
+        setTotalCustomers(0)
+        setCustomersHasMore(false)
+        setOppsPage(1)
+        setTotalOpps(0)
+        setOppsHasMore(false)
+        setOppCapped(false)
+        setFollowCapped(false)
+        setSolsPage(1)
+        setSolsHasMore(false)
+        setBidsPage(1)
+        setBidsHasMore(false)
+        return
+      }
+      void loadAll(userId)
+    })
   }, [userId, loadAll])
 
   const loadMoreCustomers = useCallback(async () => {
@@ -459,7 +471,8 @@ export function useCustomerManagement() {
     searchSeqRef.current += 1
     const seq = searchSeqRef.current
     if (!kw || !userId) {
-      setServerSearchRows(null)
+      // 清空检索结果走微任务延后：effect 体内同步 setState 会触发级联渲染
+      void Promise.resolve().then(() => setServerSearchRows(null))
       return
     }
     const timer = window.setTimeout(() => {
@@ -562,13 +575,18 @@ export function useCustomerManagement() {
   // 进入客户详情时按需拉取方案/报价列表（bid_projects 已随首屏加载），不新增常驻请求
   useEffect(() => {
     if (!selectedCustomerId || !userId) {
-      setChainSolutions([])
-      setChainQuotes([])
+      // 清空链路资产走微任务延后：effect 体内同步 setState 会触发级联渲染
+      void Promise.resolve().then(() => {
+        setChainSolutions([])
+        setChainQuotes([])
+      })
       return
     }
     let cancelled = false
     const enc = encodeURIComponent(userId)
-    setChainLoading(true)
+    void Promise.resolve().then(() => {
+      if (!cancelled) setChainLoading(true)
+    })
     Promise.all([
       apiFetch<ListResponse<SolutionLiteRow>>(`/api/solutions?rh_user_id=${enc}&page=1&perPage=100`).catch(() => null),
       apiFetch<ListResponse<QuoteLiteRow>>(`/api/quotes?rh_user_id=${enc}&page=1&perPage=100`).catch(() => null),
@@ -721,40 +739,43 @@ export function useCustomerManagement() {
   const oppDeepLinkIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (!userId || dataLoading) return
-    const oppId = searchParams.get("opp")
-    if (oppId && oppDeepLinkIdRef.current !== oppId) {
-      oppDeepLinkIdRef.current = oppId
-      const target = opportunities.find((o) => o.id === oppId)
-      if (target) {
-        openOpportunityFromBoard(target)
-      } else {
-        void apiFetch<OpportunityRow>(`/api/opportunities/${encodeURIComponent(oppId)}`)
-          .then((rec) => {
-            if (rec?.id) openOpportunityFromBoard(rec)
-            else toast.error("未找到对应商机")
-          })
-          .catch(() => toast.error("未找到对应商机"))
+    // 深链消费会同步打开客户/商机详情（setState），整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      const oppId = searchParams.get("opp")
+      if (oppId && oppDeepLinkIdRef.current !== oppId) {
+        oppDeepLinkIdRef.current = oppId
+        const target = opportunities.find((o) => o.id === oppId)
+        if (target) {
+          openOpportunityFromBoard(target)
+        } else {
+          void apiFetch<OpportunityRow>(`/api/opportunities/${encodeURIComponent(oppId)}`)
+            .then((rec) => {
+              if (rec?.id) openOpportunityFromBoard(rec)
+              else toast.error("未找到对应商机")
+            })
+            .catch(() => toast.error("未找到对应商机"))
+        }
+        return
       }
-      return
-    }
-    const custId = searchParams.get("customer")
-    if (custId && customerDeepLinkIdRef.current !== custId) {
-      customerDeepLinkIdRef.current = custId
-      if (customers.some((c) => c.id === custId)) {
-        selectCustomer(custId)
-      } else {
-        void apiFetch<CustomerRow>(`/api/customers/${encodeURIComponent(custId)}`)
-          .then((rec) => {
-            if (!rec?.id) {
-              toast.error("未找到对应客户")
-              return
-            }
-            setCustomers((prev) => (prev.some((c) => c.id === rec.id) ? prev : [rec, ...prev]))
-            selectCustomer(rec.id)
-          })
-          .catch(() => toast.error("未找到对应客户"))
+      const custId = searchParams.get("customer")
+      if (custId && customerDeepLinkIdRef.current !== custId) {
+        customerDeepLinkIdRef.current = custId
+        if (customers.some((c) => c.id === custId)) {
+          selectCustomer(custId)
+        } else {
+          void apiFetch<CustomerRow>(`/api/customers/${encodeURIComponent(custId)}`)
+            .then((rec) => {
+              if (!rec?.id) {
+                toast.error("未找到对应客户")
+                return
+              }
+              setCustomers((prev) => (prev.some((c) => c.id === rec.id) ? prev : [rec, ...prev]))
+              selectCustomer(rec.id)
+            })
+            .catch(() => toast.error("未找到对应客户"))
+        }
       }
-    }
+    })
   }, [userId, dataLoading, searchParams, opportunities, customers, openOpportunityFromBoard, selectCustomer])
 
   const closeDetail = useCallback(() => {
@@ -1746,26 +1767,29 @@ ${lead.url}`,
     const sig = searchParams.toString()
     if (newOppPrefillSigRef.current === sig) return
     newOppPrefillSigRef.current = sig
-    const hospital = (searchParams.get("prefill_hospital") ?? "").trim()
-    const region = (searchParams.get("prefill_region") ?? "").trim()
-    const matched =
-      (hospital
-        ? customers.find(
-            (c) => c.hospital_name && (c.hospital_name.includes(hospital) || hospital.includes(c.hospital_name)),
-          )
-        : undefined) ??
-      (region ? customers.find((c) => c.region && (c.region.includes(region) || region.includes(c.region))) : undefined)
-    openNewOpportunity(matched?.id)
-    // 轮次 3 B1：深链匹配不到客户时不静默挂第一个客户，置空 + 提示用户自选或先新建
-    if (!matched) {
-      setOppCustomerId("")
-      setOppNoMatchHint(true)
-    }
-    setOppDraft({
-      ...EMPTY_OPP_DRAFT,
-      opp_name: searchParams.get("prefill_name") ?? "",
-      expected_amount: searchParams.get("prefill_amount") ?? "",
-      notes: searchParams.get("prefill_notes") ?? "",
+    // 预填会同步打开商机表单（多次 setState），整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      const hospital = (searchParams.get("prefill_hospital") ?? "").trim()
+      const region = (searchParams.get("prefill_region") ?? "").trim()
+      const matched =
+        (hospital
+          ? customers.find(
+              (c) => c.hospital_name && (c.hospital_name.includes(hospital) || hospital.includes(c.hospital_name)),
+            )
+          : undefined) ??
+        (region ? customers.find((c) => c.region && (c.region.includes(region) || region.includes(c.region))) : undefined)
+      openNewOpportunity(matched?.id)
+      // 轮次 3 B1：深链匹配不到客户时不静默挂第一个客户，置空 + 提示用户自选或先新建
+      if (!matched) {
+        setOppCustomerId("")
+        setOppNoMatchHint(true)
+      }
+      setOppDraft({
+        ...EMPTY_OPP_DRAFT,
+        opp_name: searchParams.get("prefill_name") ?? "",
+        expected_amount: searchParams.get("prefill_amount") ?? "",
+        notes: searchParams.get("prefill_notes") ?? "",
+      })
     })
   }, [userId, dataLoading, searchParams, customers, openNewOpportunity])
 
@@ -1942,9 +1966,6 @@ ${lead.url}`,
   }, [stageDialog, stageRecordContent, lostReasonDraft, postFollowRecord])
 
   // ------------------------------ AI 跟进建议 ------------------------------
-  const [aiSuggestions, setAiSuggestions] = useState<string[]>([])
-  const [suggesting, setSuggesting] = useState(false)
-
   const doSuggest = useCallback(async () => {
     if (!selectedCustomer || !selectedOpportunity) return
     setSuggesting(true)

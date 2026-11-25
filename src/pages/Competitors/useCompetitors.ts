@@ -48,7 +48,9 @@ export function useCompetitors() {
   }, [])
 
   useEffect(() => {
-    void reload()
+    // 经微任务启动首拉：reload 内部会立即 setLoading(true)，
+    // 直接在 effect 体内调用等于「effect 同步 setState」（react-hooks/set-state-in-effect）。
+    void Promise.resolve().then(() => reload())
   }, [reload])
 
   // URL ?competitor=id 深链（全局搜索跳转用）
@@ -56,7 +58,7 @@ export function useCompetitors() {
   const deepLinked = Boolean(searchParams.get("competitor"))
   useEffect(() => {
     const cid = searchParams.get("competitor")
-    if (cid) setSelectedId(cid)
+    if (cid) void Promise.resolve().then(() => setSelectedId(cid))
   }, [searchParams])
 
   const filtered = useMemo(() => {

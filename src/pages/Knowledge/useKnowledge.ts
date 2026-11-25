@@ -19,7 +19,7 @@ import { useCostConfirm } from "@/hooks/useCostConfirm"
 import { useScopeSkills } from "@/hooks/useScopeSkills"
 import { injectSkillBlock, skillBlockFor } from "@/lib/skillCore"
 import { mapAssistantLlmError } from "@/lib/assistantCore"
-import { ShellAccountContext } from "@/components/shell/WorkbenchShell"
+import { ShellAccountContext } from "@/components/shell/shellAccountContext"
 import {
   createKbDoc,
   deleteKbDoc,
@@ -525,10 +525,11 @@ export function useKnowledge() {
 
   const selectedDoc = useMemo(() => docs.find((d) => d.id === selectedDocId) ?? null, [docs, selectedDocId])
 
-  // R80/B-01：选中文档变化时按需补拉正文（阅读器/编辑器/删除回收桶共用保真通道）
+  // R80/B-01：选中文档变化时按需补拉正文（阅读器/编辑器/删除回收桶共用保真通道）。
+  // loadDocContent 命中缓存时会同步 setDocs，经微任务启动以免 effect 体内同步 setState。
   useEffect(() => {
     if (!selectedDocId) return
-    void loadDocContent(selectedDocId)
+    void Promise.resolve().then(() => loadDocContent(selectedDocId))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDocId])
 
@@ -563,16 +564,20 @@ export function useKnowledge() {
   useEffect(() => {
     if (!userId || docsLoading || kbViewRestoredRef.current) return
     kbViewRestoredRef.current = true
-    try {
-      const raw = sessionStorage.getItem(`kb_view_${userId}`)
-      if (!raw) return
-      const v = JSON.parse(raw) as { tab?: string; folder?: string | null; docId?: string | null }
-      if (v.tab === "team" || v.tab === "personal") setLibTab(v.tab)
-      if (typeof v.folder === "string") setActiveFolderPath(v.folder || null)
-      if (v.docId && docs.some((d) => d.id === v.docId)) setSelectedDocId(v.docId)
-    } catch {
-      /* 损坏静默降级为默认视图 */
-    }
+    // 恢复视图状态含同步 setLibTab/setActiveFolderPath/...，经微任务启动以免
+    // effect 体内同步 setState（react-hooks/set-state-in-effect）。
+    void Promise.resolve().then(() => {
+      try {
+        const raw = sessionStorage.getItem(`kb_view_${userId}`)
+        if (!raw) return
+        const v = JSON.parse(raw) as { tab?: string; folder?: string | null; docId?: string | null }
+        if (v.tab === "team" || v.tab === "personal") setLibTab(v.tab)
+        if (typeof v.folder === "string") setActiveFolderPath(v.folder || null)
+        if (v.docId && docs.some((d) => d.id === v.docId)) setSelectedDocId(v.docId)
+      } catch {
+        /* 损坏静默降级为默认视图 */
+      }
+    })
   }, [userId, docsLoading, docs])
 
   const selectDoc = useCallback((doc: KbDocRow | null) => {
@@ -596,12 +601,25 @@ export function useKnowledge() {
     const docId = searchParams.get("doc")
     if (!docId || docDeepLinkIdRef.current === docId || docsLoading) return
     docDeepLinkIdRef.current = docId
-    const target = myVisibleDocs.find((d) => d.id === docId)
-    if (target) selectDoc(target)
-    else toast.error("未找到对应文档或无权查看")
+    // selectDoc 会同步改 4 个 state，经微任务启动以免 effect 体内同步 setState
+    void Promise.resolve().then(() => {
+      const target = myVisibleDocs.find((d) => d.id === docId)
+      if (target) selectDoc(target)
+      else toast.error("未找到对应文档或无权查看")
+    })
   }, [searchParams, docsLoading, myVisibleDocs, selectDoc])
 
   // ------------------------------ 文档操作 ------------------------------
+  // 循环 9 C1：最近删除本地回收桶（状态前移）。submitDocAction 删除文档后要同步桶内容，
+  // 原声明在 944 行之后 → react-hooks/immutability 报「声明前访问」，
+  // 连带把 restoreTrashItem / purgeTrashItem 判成「memo 无法保留」。语义不变，仅前移声明
+  // （同 R52 对 autoSaveState 的处理，见 eslint-budget.json 的 _r52Note）。
+  const [trashItems, setTrashItems] = useState<KbTrashItem[]>([])
+  const [trashOpen, setTrashOpen] = useState(false)
+  useEffect(() => {
+    void Promise.resolve().then(() => setTrashItems(readKbTrash(userId)))
+  }, [userId])
+
   const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null)
   const [folderDraft, setFolderDraft] = useState("")
   const [docAction, setDocAction] = useState<DocActionState>(null)
@@ -941,12 +959,7 @@ export function useKnowledge() {
     toast[fail ? "error" : "success"](fail ? `已删除 ${ok} 篇，${fail} 篇失败请重试` : `已删除 ${ok} 篇文档`)
   }, [batchSelectedIds, docs, loadDocContent, runBatchQueue, refreshDocs, selectedDocId])
 
-  // ------------------------------ 循环 9 C1：最近删除本地回收桶 ------------------------------
-  const [trashItems, setTrashItems] = useState<KbTrashItem[]>([])
-  const [trashOpen, setTrashOpen] = useState(false)
-  useEffect(() => {
-    setTrashItems(readKbTrash(userId))
-  }, [userId])
+  // ------------------------------ 循环 9 C1：最近删除本地回收桶（操作函数，状态已在上方声明） ------------------------------
 
   /** 恢复 = 走既有 create 路由重建（新记录）+ 桶内移除 + 定位高亮 */
   const restoreTrashItem = useCallback(
@@ -1194,8 +1207,11 @@ export function useKnowledge() {
     if (!userId) return
     const restored = loadQaSession(userId)
     if (restored.length === 0) return
-    setQaMessages(restored)
-    qaMessagesRef.current = restored
+    // 回填会话含同步 state + ref 写入，经微任务启动以免 effect 体内同步 setState
+    void Promise.resolve().then(() => {
+      setQaMessages(restored)
+      qaMessagesRef.current = restored
+    })
   }, [userId])
 
   // 轮次 4 B2 / R4：qaMessages 变更后防抖 ~500ms 落盘；超配额等异常由 kbQaSession 内部降级

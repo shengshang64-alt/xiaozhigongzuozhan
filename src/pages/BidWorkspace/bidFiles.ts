@@ -18,7 +18,7 @@ import {
   WidthType,
 } from "docx"
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url"
-import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/BidFigure"
+import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/bidFigureSvg"
 import { renderMermaidToSvg } from "./mermaidFigure"
 import type { Chapter, FigureSpec } from "@/pages/SolutionStudio/solutionTypes"
 import { DOCX_SIZE_HALFPT } from "./bidFormatConstants"

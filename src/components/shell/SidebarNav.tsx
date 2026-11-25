@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { ChevronDown, Layers, MoreHorizontal } from "lucide-react"
 import { preloadRoute } from "@/lib/routePreload"
@@ -84,9 +84,14 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
   const moreItems = MORE_ITEMS.filter((it) => !it.adminOnly || showAdminOnly)
   const moreActive = moreItems.some((it) => it.path === pathname)
   const [moreOpen, setMoreOpen] = useState(moreActive)
-  useEffect(() => {
+  // 进到「更多」里的页面时自动展开一次。改在渲染期按 moreActive 变化同步做
+  // （React 官方「prop 变化时调整 state」写法），不在 effect 里 setState
+  // （react-hooks/set-state-in-effect；原来多一次渲染）。
+  const [activeForMenu, setActiveForMenu] = useState(moreActive)
+  if (activeForMenu !== moreActive) {
+    setActiveForMenu(moreActive)
     if (moreActive) setMoreOpen(true)
-  }, [moreActive])
+  }
 
   return (
     <aside

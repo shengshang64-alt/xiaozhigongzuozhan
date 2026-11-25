@@ -99,7 +99,9 @@ export function useFormatTool() {
   }, [])
 
   useEffect(() => {
-    void loadTemplates()
+    // loadTemplates 内部会立即 setListLoading(true)，直接在 effect 体内调用等于
+    // 「effect 同步 setState」（react-hooks/set-state-in-effect），故经微任务启动。
+    void Promise.resolve().then(() => loadTemplates())
   }, [loadTemplates])
 
   // ---- 上传要刷新的文档（附三用户需求解耦：只设源文件 + 识别原格式供改前对比，

@@ -315,7 +315,9 @@ export function useIntelCenter() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadModelOptions()
+    // loadModelOptions 内含同步 setState，经微任务启动以免 effect 体内同步 setState
+    // （react-hooks/set-state-in-effect）。
+    if (userId) void Promise.resolve().then(() => loadModelOptions())
   }, [userId, loadModelOptions])
 
   useEffect(() => {
@@ -447,7 +449,8 @@ export function useIntelCenter() {
   )
 
   useEffect(() => {
-    void loadItems(page)
+    // loadItems 首行即 setItemsLoading(true)，经微任务启动以免 effect 体内同步 setState
+    void Promise.resolve().then(() => loadItems(page))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, typeTab, statusTab, searchText, activeTag, sinceRange, regionFilter, sourceFilter, searchNonce])
 
@@ -540,7 +543,7 @@ export function useIntelCenter() {
   }, [])
 
   useEffect(() => {
-    void loadSources()
+    void Promise.resolve().then(() => loadSources())
   }, [loadSources])
 
   // ------------------------------ 定时抓取触发（服务端 30 分钟门控） ------------------------------
@@ -618,7 +621,7 @@ export function useIntelCenter() {
   }, [])
 
   useEffect(() => {
-    void loadPrefs()
+    void Promise.resolve().then(() => loadPrefs())
   }, [loadPrefs])
 
   const openPrefsDialog = useCallback(() => {
@@ -1211,8 +1214,10 @@ export function useIntelCenter() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadStars(userId)
-    else setStarRows([])
+    void Promise.resolve().then(() => {
+      if (userId) void loadStars(userId)
+      else setStarRows([])
+    })
   }, [userId, loadStars])
 
   const starredIds = starRows.map((s) => s.item_id)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -27,13 +27,16 @@ export function RequirementExtractDialog({
   onConfirm: (payload: { items: RequirementItem[]; ratingSel: RatingSelection; context: string }) => void
 }) {
   const [checked, setChecked] = useState<Record<string, boolean>>({})
-
-  useEffect(() => {
-    if (!preview) return
-    const next: Record<string, boolean> = {}
-    for (const it of preview.items) next[it.norm] = true
-    setChecked(next)
-  }, [preview])
+  // 新预览到达时在渲染期重置勾选（官方「prop 变化即调整 state」写法；effect 内同步 setState 会级联渲染）
+  const [checkedFor, setCheckedFor] = useState<RequirementExtractPreview | null>(null)
+  if (checkedFor !== preview) {
+    setCheckedFor(preview)
+    if (preview) {
+      const next: Record<string, boolean> = {}
+      for (const it of preview.items) next[it.norm] = true
+      setChecked(next)
+    }
+  }
 
   const selected = useMemo(() => (preview?.items ?? []).filter((it) => checked[it.norm] !== false), [preview, checked])
   const hasItems = (preview?.items.length ?? 0) > 0

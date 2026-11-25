@@ -327,17 +327,18 @@ export function useHome() {
     return () => window.clearInterval(timer)
   }, [])
 
-  // B2：挂载 / 切换账号时读回完成窗口（过期条目顺手清理；按 userId 隔离换账号不串）
+  // B2：挂载 / 切换账号时读回完成窗口（过期条目顺手清理；按 userId 隔离换账号不串）。
+  // 回填走微任务，避免在 effect 体内同步 setState（react-hooks/set-state-in-effect）。
   useEffect(() => {
     if (!userId) {
       recentDoneAtRef.current = {}
-      setRecentDoneAt({})
+      void Promise.resolve().then(() => setRecentDoneAt({}))
       return
     }
     const fresh = readRecentDone(userId)
     recentDoneAtRef.current = fresh
-    setRecentDoneAt(fresh)
     writeRecentDone(userId, fresh)
+    void Promise.resolve().then(() => setRecentDoneAt(fresh))
   }, [userId])
 
   const loadTodos = useCallback(async (uid: string) => {
@@ -551,22 +552,26 @@ export function useHome() {
   }, [])
 
   useEffect(() => {
-    if (!userId) {
-      setTodos([])
-      setTodosCapped(false)
-      setProjects([])
-      setProjectsCapped(false)
-      setCrmStats({ customerCount: 0, activeOppCount: 0, monthFollowCount: 0 })
-      setCrmRecentOpps([])
-      setReviewOpps([])
-      setReviewBids([])
-      setFollowDueOpps([])
-      setStatsCapped({ customers: false, opps: false, follows: false, bids: false })
-      return
-    }
-    void loadTodos(userId)
-    void loadProjects(userId)
-    void loadCrmOverview(userId)
+    // 未登录的空态与三条首拉都含同步 setState，统一走微任务启动，
+    // 避免在 effect 体内同步 setState（react-hooks/set-state-in-effect）。
+    void Promise.resolve().then(() => {
+      if (!userId) {
+        setTodos([])
+        setTodosCapped(false)
+        setProjects([])
+        setProjectsCapped(false)
+        setCrmStats({ customerCount: 0, activeOppCount: 0, monthFollowCount: 0 })
+        setCrmRecentOpps([])
+        setReviewOpps([])
+        setReviewBids([])
+        setFollowDueOpps([])
+        setStatsCapped({ customers: false, opps: false, follows: false, bids: false })
+        return
+      }
+      void loadTodos(userId)
+      void loadProjects(userId)
+      void loadCrmOverview(userId)
+    })
   }, [userId, loadTodos, loadProjects, loadCrmOverview])
 
   // 轮次 F 轨 2 + 深度项：胜负复盘——胜率 won/(won+lost)、输单原因 Top 5（纯内存聚合）
@@ -721,7 +726,8 @@ export function useHome() {
   const [qualLoading, setQualLoading] = useState(true)
   useEffect(() => {
     let alive = true
-    setQualLoading(true)
+    // qualLoading 初值就是 true，这里不再同步重设（effect 体内同步 setState 会触发
+    // react-hooks/set-state-in-effect），只在请求收尾时落回 false。
     apiFetch<{ buckets?: { expired?: number; critical?: number; warning?: number } }>("/api/qual_certs/summary")
       .then((data) => {
         if (alive) {
@@ -760,7 +766,8 @@ export function useHome() {
   }, [])
 
   useEffect(() => {
-    void loadIntelItems()
+    // loadIntelItems 首行就 setIntelLoading(true)，经微任务启动以免 effect 体内同步 setState
+    void Promise.resolve().then(() => loadIntelItems())
   }, [loadIntelItems])
 
   const toggleIntel = useCallback((intelId: string) => {

@@ -62,9 +62,13 @@ export function UploadDialog({
     void Promise.resolve().then(() => setUploadHistory(readKbUploadHistory(null).slice(0, 10)))
   }, [uploadOpen])
 
-  useEffect(() => {
+  // 每次打开弹窗都复位「已手动选过分类」。改在渲染期同步做（React 官方「prop 变化时
+  // 调整 state」写法），不用 effect 里 setState（多一轮渲染 + set-state-in-effect）。
+  const [touchedForOpen, setTouchedForOpen] = useState(uploadOpen)
+  if (touchedForOpen !== uploadOpen) {
+    setTouchedForOpen(uploadOpen)
     if (uploadOpen) setCategoryTouched(false)
-  }, [uploadOpen])
+  }
 
   const handleFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || uploading) return

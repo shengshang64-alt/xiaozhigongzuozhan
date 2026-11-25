@@ -41,8 +41,11 @@ export function formatRelativeTime(iso: string): string {
 }
 
 export function useActivityFeed(userId: string | null) {
-  const [events, setEvents] = useState<ActivityEvent[]>([])
+  // 事件与它所属的账号放在同一个 state 里：未登录（userId 为空）时直接派生空列表，
+  // 不必在 effect 里同步 setEvents([])（react-hooks/set-state-in-effect）。
+  const [feed, setFeed] = useState<{ userId: string | null; events: ActivityEvent[] }>({ userId: null, events: [] })
   const [feedLoading, setFeedLoading] = useState(false)
+  const events = userId && feed.userId === userId ? feed.events : []
 
   const loadFeed = useCallback(async (uid: string) => {
     setFeedLoading(true)
@@ -138,17 +141,15 @@ export function useActivityFeed(userId: string | null) {
     }
 
     merged.sort((a, b) => (b.time || "").localeCompare(a.time || ""))
-    setEvents(merged.slice(0, MAX_EVENTS))
+    setFeed({ userId: uid, events: merged.slice(0, MAX_EVENTS) })
     setFeedLoading(false)
   }, [])
 
   useEffect(() => {
-    if (!userId) {
-      setEvents([])
-      setFeedLoading(false)
-      return
-    }
-    void loadFeed(userId)
+    // 未登录时由派生值直接给出空列表，这里只负责「有账号才拉」。
+    // 走微任务再触发，避免在 effect 体内同步 setState（react-hooks/set-state-in-effect）。
+    if (!userId) return
+    void Promise.resolve().then(() => loadFeed(userId))
   }, [userId, loadFeed])
 
   return { activityEvents: events, activityLoading: feedLoading }

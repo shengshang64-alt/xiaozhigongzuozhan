@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { toast } from "sonner"
 import { FileUp, Loader2, Save, ScanSearch, Scale, ShieldCheck, Wrench, Copy, ClipboardCheck, AlertTriangle, BadgeCheck, Wand2 } from "lucide-react"
 import { useRef } from "react"
@@ -91,13 +91,17 @@ const TOOLS: { kind: ToolKind; desc: string; icon: typeof ScanSearch; materialLa
 export function QuickToolsPanel(p: QuickToolsPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const tool = TOOLS.find((t) => t.kind === p.toolKind) ?? TOOLS[0]
-  // 工具结果为本地副本，可直接人工修改；「另存为项目」后进入流水线继续完善
-  const [localReport, setLocalReport] = useState<ParseReport | null>(null)
+  // 工具结果为本地副本，可直接人工修改；「另存为项目」后进入流水线继续完善。
+  // 新结果到达时在渲染期重置本地副本（React 官方「prop 变化时调整 state」写法），
+  // 不用 useEffect 里 setState（那会多一次渲染并触发 react-hooks/set-state-in-effect）。
+  const [localReport, setLocalReport] = useState<ParseReport | null>(p.toolParseResult)
+  const [syncedResult, setSyncedResult] = useState<ParseReport | null>(p.toolParseResult)
+  if (syncedResult !== p.toolParseResult) {
+    setSyncedResult(p.toolParseResult)
+    setLocalReport(p.toolParseResult)
+  }
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [complaintOpen, setComplaintOpen] = useState(false)
-  useEffect(() => {
-    setLocalReport(p.toolParseResult)
-  }, [p.toolParseResult])
 
   return (
     <main className="animate-in fade-in duration-500">

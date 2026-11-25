@@ -20,7 +20,7 @@ type BidReviewStats = {
   smallSample: boolean
 }
 
-export function summarizeBidResults(projects: BidProjectRecord[]): BidReviewStats {
+function summarizeBidResults(projects: BidProjectRecord[]): BidReviewStats {
   const active = (projects ?? []).filter((r) => !r.deleted_at)
   const won = active.filter((r) => r.bid_result === "won")
   const lost = active.filter((r) => r.bid_result === "lost")

@@ -11,6 +11,12 @@ import { BID_NODE_HORIZON_DAYS, buildBidNodeLists, type BidNodeRow } from "./bid
 
 const HORIZON_DAYS = BID_NODE_HORIZON_DAYS
 
+function rhUid(): string {
+  // 与 vibexAuthHeaders 同源：本地部署共享池身份由 headers 提供，这里仅用于 query 过滤
+  const h = vibexAuthHeaders() as Record<string, string>
+  return h["X-Rh-User-Id"] || "local-user"
+}
+
 export function BidNodesCard() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
@@ -35,12 +41,6 @@ export function BidNodesCard() {
       alive = false
     }
   }, [])
-
-  function rhUid(): string {
-    // 与 vibexAuthHeaders 同源：本地部署共享池身份由 headers 提供，这里仅用于 query 过滤
-    const h = vibexAuthHeaders() as Record<string, string>
-    return h["X-Rh-User-Id"] || "local-user"
-  }
 
   // R67：开标日期解析与分档一律走 bidNodesLogic 单一真源。
   // 旧实现是「把日期串拼上 T00:00:00 再 new Date()」，只认 date-only 串；库里 `bid_open_date`

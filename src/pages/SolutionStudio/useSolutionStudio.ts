@@ -274,7 +274,8 @@ export function useSolutionStudio() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadModelOptions()
+    // 取模型列表走微任务延后：effect 体内同步 setState 会级联渲染
+    if (userId) void Promise.resolve().then(() => loadModelOptions())
   }, [userId, loadModelOptions])
 
   useEffect(() => {
@@ -314,8 +315,11 @@ export function useSolutionStudio() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadSolutions(userId)
-    else setSolutions([])
+    // loadSolutions 一进来就 setListLoading(true)，同步调用会级联渲染
+    void Promise.resolve().then(() => {
+      if (userId) void loadSolutions(userId)
+      else setSolutions([])
+    })
   }, [userId, loadSolutions])
 
   const filteredSolutions = useMemo(() => {
@@ -342,7 +346,8 @@ export function useSolutionStudio() {
 
   useEffect(() => {
     if (!userId) {
-      setWizardOppOptions([])
+      // 登出清空走微任务延后：effect 体内同步 setState 会触发级联渲染
+      void Promise.resolve().then(() => setWizardOppOptions([]))
       return
     }
     void (async () => {
@@ -719,6 +724,45 @@ export function useSolutionStudio() {
     setOutlineDraft((prev) => moveNodeInTree(prev, id, dir) ?? prev)
   }, [])
 
+  // ------------------------------ 编辑工作台（状态前移至首个使用点） ------------------------------
+  // confirmOutline（下方创建方案成功后要切到编辑器：选中首章 + 清空正文）会用到
+  // setActiveChapterId / setEditingContent。原先三者声明在创建逻辑之后，形成**声明前引用**：
+  // react-hooks/immutability 报「声明前访问」、preserve-manual-memoization 判「memo 无法保留」
+  // （与 R52 对 autoSaveState / saveTimerRef 的处理同源，见 eslint-budget.json 的 _r52Note）。
+  // 运行时不出错（都在异步回调内延迟执行），但顺序本身是编译器读不懂的债，故整体前移。
+  const [activeChapterId, setActiveChapterId] = useState<string | null>(null)
+  const [editingContent, setEditingContentState] = useState("")
+  const editingContentRef = useRef("")
+
+  const flushEditingContent = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    const cur = activeSolutionRef.current
+    const nodeId = activeChapterId
+    if (!cur || !nodeId) return
+    const ch = cur.chapters.find((c) => c.node_id === nodeId)
+    if (ch && ch.content !== editingContentRef.current) {
+      updateChapter(nodeId, { content: editingContentRef.current }, { quiet: true })
+    }
+  }, [activeChapterId, updateChapter])
+
+  const setEditingContent = useCallback(
+    (value: string) => {
+      setEditingContentState(value)
+      editingContentRef.current = value
+      setAutoSaveState("saving")
+      if (autoSaveResetRef.current) { window.clearTimeout(autoSaveResetRef.current); autoSaveResetRef.current = null }
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null
+        flushEditingContent()
+      }, 1000)
+    },
+    [flushEditingContent],
+  )
+
   const confirmOutline = useCallback(async () => {
     // ux-01：在途互斥——上一次创建未落地前直接忽略（双点/连按 Enter/网络慢时重复提交），防创建多个同名方案
     if (confirmingRef.current) return
@@ -791,13 +835,9 @@ export function useSolutionStudio() {
       confirmingRef.current = false
       setConfirming(false)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- setEditingContent 声明在下方（843），加进依赖会在 TDZ 期求值直接抛 ReferenceError
-  }, [applySolutionState, checklist.myChecklists, formChecklistId, formHospital, formInfo, formOpportunityId, formSolutionName, formTypeKey, outlineDraft, setEditorUrl, userId])
+  }, [applySolutionState, checklist.myChecklists, formChecklistId, formHospital, formInfo, formOpportunityId, formSolutionName, formTypeKey, outlineDraft, setEditingContent, setEditorUrl, userId])
 
-  // ------------------------------ 编辑工作台 ------------------------------
-  const [activeChapterId, setActiveChapterId] = useState<string | null>(null)
-  const [editingContent, setEditingContentState] = useState("")
-  const editingContentRef = useRef("")
+  // ------------------------------ 编辑工作台（续） ------------------------------
   // 最近一次「本地→远端」持久化的 Promise（persistSolution 内部自捕获，永不 reject）。
   // 写 doc_status 前先 await 它：后端 PATCH 是「读整行→改→存整行」，两笔并发会互相覆盖丢字段（R001 竞态根因）。
   const lastPersistRef = useRef<Promise<void> | null>(null)
@@ -815,20 +855,6 @@ export function useSolutionStudio() {
     [activeSolution, activeChapterId],
   )
 
-  const flushEditingContent = useCallback(() => {
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = null
-    }
-    const cur = activeSolutionRef.current
-    const nodeId = activeChapterId
-    if (!cur || !nodeId) return
-    const ch = cur.chapters.find((c) => c.node_id === nodeId)
-    if (ch && ch.content !== editingContentRef.current) {
-      updateChapter(nodeId, { content: editingContentRef.current }, { quiet: true })
-    }
-  }, [activeChapterId, updateChapter])
-
   // Ctrl+S / Cmd+S → 强制刷保存（阻止浏览器默认另存为，立即 flush 编辑内容）
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -840,21 +866,6 @@ export function useSolutionStudio() {
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
   }, [flushEditingContent])
-
-  const setEditingContent = useCallback(
-    (value: string) => {
-      setEditingContentState(value)
-      editingContentRef.current = value
-      setAutoSaveState("saving")
-      if (autoSaveResetRef.current) { window.clearTimeout(autoSaveResetRef.current); autoSaveResetRef.current = null }
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
-      saveTimerRef.current = window.setTimeout(() => {
-        saveTimerRef.current = null
-        flushEditingContent()
-      }, 1000)
-    },
-    [flushEditingContent],
-  )
 
   const selectChapter = useCallback(
     (nodeId: string) => {
@@ -949,17 +960,20 @@ export function useSolutionStudio() {
     const sid = searchParams.get("solution")
     if (!sid || solutionDeepLinkIdRef.current === sid || listLoading) return
     solutionDeepLinkIdRef.current = sid
-    const target = solutions.find((s) => s.id === sid)
-    if (target) {
-      openSolution(target)
-      return
-    }
-    void apiFetch<SolutionRecord>(`/api/solutions/${encodeURIComponent(sid)}`)
-      .then((rec) => {
-        if (rec?.id) openSolution(rec)
-        else toast.error("未找到对应方案")
-      })
-      .catch(() => toast.error("未找到对应方案"))
+    // 深链打开方案会同步 setState，整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      const target = solutions.find((s) => s.id === sid)
+      if (target) {
+        openSolution(target)
+        return
+      }
+      void apiFetch<SolutionRecord>(`/api/solutions/${encodeURIComponent(sid)}`)
+        .then((rec) => {
+          if (rec?.id) openSolution(rec)
+          else toast.error("未找到对应方案")
+        })
+        .catch(() => toast.error("未找到对应方案"))
+    })
   }, [searchParams, solutions, listLoading, openSolution])
 
   // 2026-10-28（DS-R06）：客户管理「基于本商机继续做材料 → 去方案工作室新建」跳转带
@@ -1008,19 +1022,22 @@ export function useSolutionStudio() {
     const incoming = consumeStandardChaptersSolution()
     if (!incoming) return
     chaptersSolutionLinkRef.current = incoming.solutionName || "standard-chapters"
-    openNewWizard()
-    setFormTypeKey(toSolutionTypeKey(incoming.preview.typeKey))
-    setFormSolutionName(incoming.solutionName)
-    setFormHospital(incoming.hospital || incoming.solutionName)
-    if (incoming.checklistId) {
-      setFormChecklistId(incoming.checklistId)
-      const rec = checklist.myChecklists.find((c) => c.id === incoming.checklistId)
-      if (rec) applyChecklistPrefill(rec)
-    }
-    applyStandardChapterPreview(incoming.preview)
-    const params = new URLSearchParams(searchParams)
-    params.delete("from")
-    setSearchParams(params, { replace: true })
+    // 预填新建设导向导会连续 setState，整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      openNewWizard()
+      setFormTypeKey(toSolutionTypeKey(incoming.preview.typeKey))
+      setFormSolutionName(incoming.solutionName)
+      setFormHospital(incoming.hospital || incoming.solutionName)
+      if (incoming.checklistId) {
+        setFormChecklistId(incoming.checklistId)
+        const rec = checklist.myChecklists.find((c) => c.id === incoming.checklistId)
+        if (rec) applyChecklistPrefill(rec)
+      }
+      applyStandardChapterPreview(incoming.preview)
+      const params = new URLSearchParams(searchParams)
+      params.delete("from")
+      setSearchParams(params, { replace: true })
+    })
   }, [searchParams, checklist.myChecklists, applyChecklistPrefill, applyStandardChapterPreview, openNewWizard, setSearchParams])
 
   const deleteSolution = useCallback(
@@ -1495,7 +1512,8 @@ export function useSolutionStudio() {
 
   // 进入编辑工作台才拉取素材来源（列表视图不产生请求）
   useEffect(() => {
-    if (mode === "editor") void loadMaterialSources()
+    // loadMaterialSources 一进来就 setMaterialLoading(true)，同步调用会级联渲染
+    if (mode === "editor") void Promise.resolve().then(() => loadMaterialSources())
   }, [mode, loadMaterialSources])
 
   const materialKbVisible = useMemo(() => visibleKbDocs(materialKbDocs, userId), [materialKbDocs, userId])

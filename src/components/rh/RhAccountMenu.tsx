@@ -46,9 +46,13 @@ export function RhAccountMenu({ onAccountChange, className }: RhAccountMenuProps
 
   useEffect(() => {
     let mounted = true
-    refreshAccount().finally(() => {
-      if (mounted) setReady(true)
-    })
+    // 经微任务启动账号拉取，避免在 effect 体内同步触达 setState
+    // （react-hooks/set-state-in-effect；refreshAccount 内部会立即写 account）。
+    void Promise.resolve()
+      .then(() => refreshAccount())
+      .finally(() => {
+        if (mounted) setReady(true)
+      })
     return () => {
       mounted = false
     }

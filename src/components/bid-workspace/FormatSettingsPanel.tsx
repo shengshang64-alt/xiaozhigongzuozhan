@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Check, ChevronDown, Loader2, ShieldCheck, SlidersHorizontal, Wand2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -105,22 +105,25 @@ async function fetchFormatTemplates(): Promise<FormatTemplateLite[]> {
 export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
   const [open, setOpen] = useState(false)
   const fmt = p.effectiveFormatSettings
-  // 数字输入草稿：onBlur 才提交（避免每敲一键发一次 PATCH）
-  const [marginDrafts, setMarginDrafts] = useState({ top: "", bottom: "", left: "", right: "" })
-  const [indentDraft, setIndentDraft] = useState("")
-  const [fixedPtDraft, setFixedPtDraft] = useState("28")
-  const [borderDraft, setBorderDraft] = useState("")
-  const [sealedPagesDraft, setSealedPagesDraft] = useState("")
+  // 数字输入草稿：onBlur 才提交（避免每敲一键发一次 PATCH）。
+  // 草稿一律用「脏标记」：null = 跟随项目真值（未经用户编辑），非 null = 正在编辑的临时串。
+  // 之前用 useEffect 把 props 镜像进 state，既会多渲染一轮，也会在防抖落库回包前
+  // 把用户正在敲的值覆盖回旧值（react-hooks/set-state-in-effect 报的正是这类写法）。
+  const [marginDrafts, setMarginDrafts] = useState<{ top?: string; bottom?: string; left?: string; right?: string }>({})
+  const [indentDraft, setIndentDraft] = useState<string | null>(null)
+  const [fixedPtDraft, setFixedPtDraft] = useState<string | null>(null)
+  const [borderDraft, setBorderDraft] = useState<string | null>(null)
+  const [sealedPagesDraft, setSealedPagesDraft] = useState<string | null>(null)
   // 循环 2 批 1-4：自家身份词草稿（onBlur 提交，applySetting 防抖落库）
-  const [identityDraft, setIdentityDraft] = useState("")
-  // 格式刷新工具：从模板库套用
+  const [identityDraft, setIdentityDraft] = useState<string | null>(null)
+  // 格式刷新工具：从模板库套用（展开面板时在点击事件里拉取，不在 effect 里同步置 loading）
   const [ftTemplates, setFtTemplates] = useState<FormatTemplateLite[]>([])
   const [ftSel, setFtSel] = useState("")
   const [ftLoading, setFtLoading] = useState(false)
   const [ftLoaded, setFtLoaded] = useState(false)
 
-  useEffect(() => {
-    if (!open || ftLoaded || ftLoading) return
+  const loadFormatTemplates = () => {
+    if (ftLoading) return
     setFtLoading(true)
     fetchFormatTemplates()
       .then((items) => {
@@ -131,7 +134,14 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
       })
       .catch(() => setFtTemplates([]))
       .finally(() => setFtLoading(false))
-  }, [open, ftLoaded, ftLoading])
+  }
+
+  const togglePanel = () => {
+    const next = !open
+    setOpen(next)
+    // 只有「即将展开且尚未拉过」才取模板库；收起/重开不重复请求
+    if (next && !ftLoaded) loadFormatTemplates()
+  }
 
   const applyFormatTemplate = () => {
     const t = ftTemplates.find((x) => x.id === ftSel)
@@ -143,63 +153,71 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
     toast.success(`已套用模板「${t.name}」，导出前可再微调`)
   }
 
-  useEffect(() => {
-    setMarginDrafts({
-      top: String(fmt.margins.top),
-      bottom: String(fmt.margins.bottom),
-      left: String(fmt.margins.left),
-      right: String(fmt.margins.right),
+  // 各草稿的展示值：有脏标记就用草稿，否则回落到项目真值
+  const marginValue = (key: "top" | "bottom" | "left" | "right") => marginDrafts[key] ?? String(fmt.margins[key])
+  const indentValue = indentDraft ?? String(fmt.body.firstIndent)
+  const fixedPtValue = fixedPtDraft ?? String(parseFixedLineSpacing(fmt.body.lineSpacing) ?? 28)
+  const borderValue = borderDraft ?? fmt.table.border
+  const sealedPagesValue = sealedPagesDraft ?? (fmt.sealedPages === null ? "" : String(fmt.sealedPages))
+  const identityValue = identityDraft ?? p.identityWords
+
+  const clearMarginDraft = (key: "top" | "bottom" | "left" | "right") =>
+    setMarginDrafts((d) => {
+      const next = { ...d }
+      delete next[key]
+      return next
     })
-  }, [fmt.margins.top, fmt.margins.bottom, fmt.margins.left, fmt.margins.right])
-  useEffect(() => setIndentDraft(String(fmt.body.firstIndent)), [fmt.body.firstIndent])
-  useEffect(() => setFixedPtDraft(String(parseFixedLineSpacing(fmt.body.lineSpacing) ?? 28)), [fmt.body.lineSpacing])
-  useEffect(() => setBorderDraft(fmt.table.border), [fmt.table.border])
-  useEffect(() => setSealedPagesDraft(fmt.sealedPages === null ? "" : String(fmt.sealedPages)), [fmt.sealedPages])
-  useEffect(() => setIdentityDraft(p.identityWords), [p.identityWords])
 
   const commitMargin = (key: "top" | "bottom" | "left" | "right", raw: string) => {
     const n = Number(raw)
+    // 无效输入：丢草稿即回到项目真值（视觉上等同「恢复原值」）
     if (raw.trim() === "" || !Number.isFinite(n)) {
-      setMarginDrafts((d) => ({ ...d, [key]: String(fmt.margins[key]) }))
+      clearMarginDraft(key)
       return
     }
     p.setFormatMarginsPatch({ [key]: Math.min(10, Math.max(0.5, Math.round(n * 100) / 100)) })
+    clearMarginDraft(key)
   }
 
   const commitIndent = () => {
-    const n = Number(indentDraft)
-    if (indentDraft.trim() === "" || !Number.isFinite(n)) {
-      setIndentDraft(String(fmt.body.firstIndent))
+    const n = Number(indentDraft ?? "")
+    if (indentDraft === null || indentDraft.trim() === "" || !Number.isFinite(n)) {
+      setIndentDraft(null)
       return
     }
     p.setFormatBodyPatch({ firstIndent: Math.min(4, Math.max(0, Math.round(n * 10) / 10)) })
+    setIndentDraft(null)
   }
 
   const commitFixedPt = () => {
-    const n = Number(fixedPtDraft)
-    if (!Number.isFinite(n) || n <= 0) {
-      setFixedPtDraft(String(parseFixedLineSpacing(fmt.body.lineSpacing) ?? 28))
+    const n = Number(fixedPtDraft ?? "")
+    if (fixedPtDraft === null || !Number.isFinite(n) || n <= 0) {
+      setFixedPtDraft(null)
       return
     }
     p.setFormatBodyPatch({ lineSpacing: fixedLineSpacingValue(n) })
+    setFixedPtDraft(null)
   }
 
   const commitSealedPages = () => {
-    const raw = sealedPagesDraft.trim()
+    const raw = (sealedPagesDraft ?? "").trim()
     if (raw === "") {
       p.setFormatSettingsPatch({ sealedPages: null })
+      setSealedPagesDraft(null)
       return
     }
     const n = Number(raw)
     if (!Number.isFinite(n) || n < 1) {
-      setSealedPagesDraft(fmt.sealedPages === null ? "" : String(fmt.sealedPages))
+      setSealedPagesDraft(null)
       return
     }
     p.setFormatSettingsPatch({ sealedPages: Math.min(9999, Math.round(n)) })
+    setSealedPagesDraft(null)
   }
 
   const commitIdentityWords = () => {
-    p.setIdentityWords(identityDraft.slice(0, 500))
+    if (identityDraft !== null) p.setIdentityWords(identityDraft.slice(0, 500))
+    setIdentityDraft(null)
   }
 
   const fixedPt = parseFixedLineSpacing(fmt.body.lineSpacing)
@@ -211,7 +229,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
     <div className="rounded-lg border border-border bg-card shadow-md animate-in fade-in slide-in-from-bottom-4 duration-500">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={togglePanel}
         aria-expanded={open}
         className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg p-4 text-left transition-colors hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
@@ -321,9 +339,9 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
                   min={0.5}
                   max={10}
                   step={0.01}
-                  value={marginDrafts[m.key]}
+                  value={marginValue(m.key)}
                   onChange={(e) => setMarginDrafts((d) => ({ ...d, [m.key]: e.target.value }))}
-                  onBlur={() => commitMargin(m.key, marginDrafts[m.key])}
+                  onBlur={() => commitMargin(m.key, marginValue(m.key))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") e.currentTarget.blur()
                   }}
@@ -421,7 +439,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
                 min={0}
                 max={4}
                 step={0.5}
-                value={indentDraft}
+                value={indentValue}
                 onChange={(e) => setIndentDraft(e.target.value)}
                 onBlur={commitIndent}
                 onKeyDown={(e) => {
@@ -452,7 +470,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
                   onChange={(e) => {
                     const v = e.target.value
                     p.setFormatBodyPatch({
-                      lineSpacing: v === "固定值" ? fixedLineSpacingValue(Number(fixedPtDraft) || 28) : v,
+                      lineSpacing: v === "固定值" ? fixedLineSpacingValue(Number(fixedPtValue) || 28) : v,
                     })
                   }}
                   className={SELECT_CLASS}
@@ -468,7 +486,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
                     type="number"
                     min={9}
                     max={50}
-                    value={fixedPtDraft}
+                    value={fixedPtValue}
                     title="固定值行距（磅）"
                     onChange={(e) => setFixedPtDraft(e.target.value)}
                     onBlur={commitFixedPt}
@@ -486,9 +504,9 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
             <label className="grid gap-1">
               <FieldLabel>表格边框（如 0.5pt）</FieldLabel>
               <Input
-                value={borderDraft}
+                value={borderValue}
                 onChange={(e) => setBorderDraft(e.target.value)}
-                onBlur={() => p.setFormatTablePatch({ border: borderDraft.trim().slice(0, 12) || fmt.table.border })}
+                onBlur={() => p.setFormatTablePatch({ border: borderValue.trim().slice(0, 12) || fmt.table.border })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") e.currentTarget.blur()
                 }}
@@ -583,7 +601,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
                     min={1}
                     max={9999}
                     placeholder="留空=未填"
-                    value={sealedPagesDraft}
+                    value={sealedPagesValue}
                     onChange={(e) => setSealedPagesDraft(e.target.value)}
                     onBlur={commitSealedPages}
                     onKeyDown={(e) => {
@@ -616,7 +634,7 @@ export function FormatSettingsPanel(p: FormatSettingsPanelProps) {
               <Input
                 type="text"
                 placeholder="公司全称,简称,法人姓名"
-                value={identityDraft}
+                value={identityValue}
                 onChange={(e) => setIdentityDraft(e.target.value)}
                 onBlur={commitIdentityWords}
                 onKeyDown={(e) => {

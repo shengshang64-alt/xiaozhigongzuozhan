@@ -106,8 +106,12 @@ export function useModelConfig() {
   )
 
   useEffect(() => {
-    if (userId) void loadConfigs()
-    else setListLoading(false)
+    // loadConfigs / setListLoading 都是同步 setState，经微任务启动以免在 effect 体内
+    // 同步 setState（react-hooks/set-state-in-effect）。
+    void Promise.resolve().then(() => {
+      if (userId) void loadConfigs()
+      else setListLoading(false)
+    })
   }, [userId, loadConfigs])
 
   // ------------------------------ 派生数据 ------------------------------

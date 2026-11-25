@@ -257,7 +257,8 @@ export async function fileToBgDataUrl(file: File): Promise<string> {
 export function useAppearance() {
   const [cfg, setCfg] = useState<AppearanceConfig>(() => loadAppearance())
   const cfgRef = useRef(cfg)
-  cfgRef.current = cfg
+  // 不在渲染期写 ref（react-hooks/refs）：cfg 的每条变更路径（applyNext / 跨标签页 reload）
+  // 都已同步写 cfgRef，这里无需再兜一遍渲染期的同步。
 
   const applyNext = useCallback((next: AppearanceConfig): boolean => {
     if (saveAppearance(next).ok === false) return false

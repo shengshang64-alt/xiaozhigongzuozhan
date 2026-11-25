@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Coins, Loader2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,25 +39,35 @@ export function ModelMetaDialog({ open, modelId, configName, initial, busy, onCl
   const resolved = resolveModelProfile(modelId)
   const suggested = resolved.profile && resolved.source !== "user" ? resolved.profile : null
 
-  useEffect(() => {
-    if (!open) return
-    setSpecialty(initial?.specialty ?? "")
-    setTagsRaw((initial?.tags ?? []).join("、"))
-    const q = initial?.quota
-    if (q) {
-      setTier(q.tier)
-      setReq5h(q.requests5h != null ? String(q.requests5h) : "")
-      setMonthly(q.monthlyUsd != null ? String(q.monthlyUsd) : "")
-      setCustomText(q.customText ?? "")
-    } else {
-      // 默认跟随内置建议（若有）
-      setTier(quotaHint?.tier ?? "go")
-      setReq5h(quotaHint && quotaHint.requests5h >= 0 ? String(quotaHint.requests5h) : "")
-      setMonthly(quotaHint && quotaHint.monthlyUsd >= 0 ? String(quotaHint.monthlyUsd) : "")
-      setCustomText("")
+  // 打开弹窗 / 换模型 / 换已存元数据时重置表单，改在渲染期同步做（React 官方「prop 变化时
+  // 调整 state」写法）。旧写法在 effect 里连写 6 个 setState，一次打开要多渲染两轮，
+  // 且被 react-hooks/set-state-in-effect 判为「effect 同步置 state」。
+  const [loadKey, setLoadKey] = useState<{ open: boolean; modelId: string; initial: ModelMetaEntry | null }>({
+    open,
+    modelId,
+    initial,
+  })
+  if (loadKey.open !== open || loadKey.modelId !== modelId || loadKey.initial !== initial) {
+    setLoadKey({ open, modelId, initial })
+    if (open) {
+      setSpecialty(initial?.specialty ?? "")
+      setTagsRaw((initial?.tags ?? []).join("、"))
+      const q = initial?.quota
+      if (q) {
+        setTier(q.tier)
+        setReq5h(q.requests5h != null ? String(q.requests5h) : "")
+        setMonthly(q.monthlyUsd != null ? String(q.monthlyUsd) : "")
+        setCustomText(q.customText ?? "")
+      } else {
+        // 默认跟随内置建议（若有）
+        const hint = resolveQuotaHint(modelId)
+        setTier(hint?.tier ?? "go")
+        setReq5h(hint && hint.requests5h >= 0 ? String(hint.requests5h) : "")
+        setMonthly(hint && hint.monthlyUsd >= 0 ? String(hint.monthlyUsd) : "")
+        setCustomText("")
+      }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial, quotaHint?.tier])
+  }
 
   const handleUseSuggested = () => {
     if (!suggested) return

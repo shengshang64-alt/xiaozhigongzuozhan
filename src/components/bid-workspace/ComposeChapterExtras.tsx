@@ -212,7 +212,6 @@ export function ChapterArchitectureInsert({
 
   useEffect(() => {
     let cancelled = false
-    setError("")
     void (async () => {
       try {
         const data = await pbJsonRequest<{ items?: MaterialItem[] }>("/api/materials?perPage=200&mode=meta")

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import {
   Camera,
   Image as ImageIcon,
@@ -125,10 +125,14 @@ export function SlideEditor({
   const [figureQuery, setFigureQuery] = useState("")
   const fileRef = useRef<HTMLInputElement>(null)
   // B5：精修落定（slideAiKind 非空 → null）后清掉本地草稿，界面始终显示精修结果，
-  // 杜绝旧草稿优先显示导致的双向不一致与失焦回写覆盖
-  useEffect(() => {
+  // 杜绝旧草稿优先显示导致的双向不一致与失焦回写覆盖。
+  // 改在渲染期按 slideAiKind 变化同步做（React 官方「prop 变化时调整 state」写法），
+  // 不在 effect 里 setState（react-hooks/set-state-in-effect）。
+  const [aiKindForDraft, setAiKindForDraft] = useState(slideAiKind)
+  if (aiKindForDraft !== slideAiKind) {
+    setAiKindForDraft(slideAiKind)
     if (slideAiKind === null) setBulletsDraft(null)
-  }, [slideAiKind])
+  }
   const commitBulletsDraft = () => {
     if (bulletsDraft && slide && bulletsDraft.slideId === slide.id) {
       onBulletsChange(bulletsDraft.text)

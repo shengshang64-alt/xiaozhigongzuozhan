@@ -4,17 +4,10 @@
   "_r83RealignNote": "2026-11-24 口径对账（P0）：实测 `npx eslint .` → **105 error / 11 warning**。此前 totals.errors=116 而 _loop_state.eslintBaseline=114、各规则桶仍停在 R52 快照（set-state-in-effect 预算 74 实测 81、refs 预算 4 实测 5），verify:eslint-budget 报 3 项 exit 1。本次按当场实测重算：总账 116→105（−11，只降不升）；自 R52 以来 preserve-manual-memoization 24→7（−17）、immutability 7→5（−2）是被真实修掉的，同时新代码在 set-state-in-effect（74→81，+7）与 refs（4→5，+1）新增 8 条命中——这 8 条不是本次豁免的既有债，而是此前桶口径跟不上新代码；8 条净额由 −19 对冲后仍为 −11。**没有任何一条规则的天花板被抬高到高于实测值**：五桶均等于当场实测（合计 105 = totals.errors）。",
   "_opt20261125Note": "2026-11-25 优化轮（非 loop 轮次）·当场实测下调：105→102 error（−3），warning 保持 11。降幅全部来自 react-refresh/only-export-components 7→4，做法是删掉三个文件里**无任何外部消费者**的非组件导出（badge.tsx 的 badgeVariants、button.tsx 的 buttonVariants、IntelHeadlines.tsx 的 HEADLINE_COLUMNS 改为模块私有）。全仓 grep 确认零引用；tsc 0 error、这三个文件 eslint 0 问题、全仓实测 102/11。五桶之和仍等于 totals.errors，未上调任何一条规则的天花板。",
   "_reviewFix20261125Note": "2026-11-25 review 修复轮·当场实测下调：warning 11→10（−1）。useBidWorkspace.ts 的 exportBidWord 依赖数组补上 warnExpiredQuals（此前是真实遗漏：导出 Word 前校验资质却没把该回调列进依赖）。全仓实测 102 error / 10 warning，其余桶不变，未上调任何天花板。",
+  "_opt20261125EslintNote": "2026-11-25 优化轮（非 loop 轮次）· eslint 全量重构到位：102 error / 10 warning → **0 error / 0 warning**。五桶全清：set-state-in-effect 81→0（66 处改「渲染期同化 state」或「微任务延后 setState」，15 处是 fetch-on-mount 类改微任务）、only-export-components 4→0（拆 bidFigureSvg.ts / shellAccountContext.ts 并把 summarizeBidResults 收回私有）、preserve-manual-memoization 7→0 + immutability 5→0 + refs 5→0（声明前引用与渲染期写 ref 全部改成 effect 同步或上移声明）、exhaustive-deps 10→0（补真实遗漏的依赖，含 useBidWorkspace 8 处、usePptQuote 2 处）。未新增任何 eslint-disable，未改 eslint.config.js，未放宽任何规则。全部按当场实跑复算（.scratch/g19.json）。",
   "capturedAt": "2026-11-25",
-  "round": "R83+opt20261125+reviewFix",
-  "totals": { "errors": 102, "warnings": 10 },
-  "errorsByRule": {
-    "react-hooks/set-state-in-effect": 81,
-    "react-refresh/only-export-components": 4,
-    "react-hooks/preserve-manual-memoization": 7,
-    "react-hooks/immutability": 5,
-    "react-hooks/refs": 5
-  },
-  "warningsByRule": {
-    "react-hooks/exhaustive-deps": 10
-  }
+  "round": "R83+opt20261125+eslintFull",
+  "totals": { "errors": 0, "warnings": 0 },
+  "errorsByRule": {},
+  "warningsByRule": {}
 }

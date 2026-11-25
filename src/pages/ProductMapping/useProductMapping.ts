@@ -234,8 +234,11 @@ export function useProductMapping() {
   }, [])
 
   useEffect(() => {
-    void loadProducts()
-    void loadMappings()
+    // 挂载即取数走微任务延后：effect 体内同步 setState（loading 置 true）会触发级联渲染
+    void Promise.resolve().then(() => {
+      void loadProducts()
+      void loadMappings()
+    })
   }, [loadProducts, loadMappings])
 
   // ------------------------------ 三来源清单加载 ------------------------------
@@ -273,8 +276,11 @@ export function useProductMapping() {
   }, [])
 
   useEffect(() => {
-    if (sourceTab === "bid") void loadBids()
-    if (sourceTab === "solution") void loadSolutions()
+    // 同上：loadBids / loadSolutions 一开始就 setSourceLoading(true)，同步调用会级联渲染
+    void Promise.resolve().then(() => {
+      if (sourceTab === "bid") void loadBids()
+      if (sourceTab === "solution") void loadSolutions()
+    })
   }, [sourceTab, loadBids, loadSolutions])
 
   // ------------------------------ AI 语义匹配 + 映射回填 ------------------------------

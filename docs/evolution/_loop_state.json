@@ -5,10 +5,10 @@
     "theme": "资质核验闸门：全套导出主按钮旁路硬拦截 + 核验接口异常静默放行（B43 收口）；并删掉 R71 留下的 3 例「测试内自算布尔式」假覆盖，换成源码接线哨兵",
     "verdict": "pass"
   },
-  "eslintBaseline": 102,
+  "eslintBaseline": 0,
   "gatesBaseline": {
     "tsc": 0,
-    "eslint": 102
+    "eslint": 0
   },
   "gates": {
     "tsc": "pass",

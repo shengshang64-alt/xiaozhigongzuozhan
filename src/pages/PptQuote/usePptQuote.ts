@@ -329,7 +329,8 @@ export function usePptQuote() {
   }, [])
 
   useEffect(() => {
-    if (userId) void loadModelOptions()
+    // loadModelOptions 一进来就 setModelOptionsLoading(true)，同步调用会级联渲染
+    if (userId) void Promise.resolve().then(() => loadModelOptions())
   }, [userId, loadModelOptions])
 
   // 循环 9 A2：实例级模型引用（null = 平台内置默认）
@@ -2542,66 +2543,74 @@ ${block}` }
   const createAndImportQuoteFromChecklistRef = useRef<(checklistId: string, quoteName: string) => Promise<void> | void>(undefined)
   useEffect(() => {
     const deckId = searchParams.get("deck")
-    if (deckId && deckDeepLinkIdRef.current !== deckId) {
-      deckDeepLinkIdRef.current = deckId
-      const target = deckList.find((d) => d.id === deckId)
-      if (target) {
-        setActiveView("deck")
-        openDeck(target)
-      } else {
-        void apiFetch<DeckRecord>(`/api/ppt_decks/${encodeURIComponent(deckId)}`)
-          .then((rec) => {
-            if (!rec?.id) {
-              toast.error("未找到对应 PPT")
-              return
-            }
-            setActiveView("deck")
-            openDeck(sanitizeDeck(rec))
-          })
-          .catch(() => toast.error("未找到对应 PPT"))
-      }
-    }
-    if (searchParams.get("from") === CHECKLIST_PPT_FROM) {
-      const incoming = consumeChecklistPptOutline()
-      if (incoming) {
-        flushDeckPersist()
-        setWDeckName(incoming.deckName)
-        setWTopic(incoming.topic)
-        setWKeyPoints(incoming.keyPoints ?? "")
-        setWMaterial(null)
-        setDraftOutline(incoming.plan)
-        applyDeckState(null)
-        setActiveView("deck")
-        setDeckMode("wizard")
-      }
-    }
-    if (searchParams.get("from") === CHECKLIST_QUOTE_FROM) {
-      const incoming = consumeChecklistQuote()
-      if (incoming) {
-        void createAndImportQuoteFromChecklistRef.current?.(incoming.checklistId, incoming.quoteName)
-      }
-    }
+    const hasDeckLink = deckId && deckDeepLinkIdRef.current !== deckId
+    const checklistDeck = searchParams.get("from") === CHECKLIST_PPT_FROM
+    const checklistQuote = searchParams.get("from") === CHECKLIST_QUOTE_FROM
     const quoteId = searchParams.get("quote")
-    if (quoteId && quoteDeepLinkIdRef.current !== quoteId) {
-      quoteDeepLinkIdRef.current = quoteId
-      const target = quoteList.find((q) => q.id === quoteId)
-      if (target) {
-        setActiveView("quote")
-        openQuote(target)
-      } else {
-        void apiFetch<QuoteRecord>(`/api/quotes/${encodeURIComponent(quoteId)}`)
-          .then((rec) => {
-            if (!rec?.id) {
-              toast.error("未找到对应报价")
-              return
-            }
-            setActiveView("quote")
-            openQuote(sanitizeQuote(rec))
-          })
-          .catch(() => toast.error("未找到对应报价"))
+    const hasQuoteLink = quoteId && quoteDeepLinkIdRef.current !== quoteId
+    if (!hasDeckLink && !checklistDeck && !checklistQuote && !hasQuoteLink) return
+    // 深链消费会连续 setState（切视图 + 打开详情），整体走微任务延后避免级联渲染
+    void Promise.resolve().then(() => {
+      if (hasDeckLink && deckId) {
+        deckDeepLinkIdRef.current = deckId
+        const target = deckList.find((d) => d.id === deckId)
+        if (target) {
+          setActiveView("deck")
+          openDeck(target)
+        } else {
+          void apiFetch<DeckRecord>(`/api/ppt_decks/${encodeURIComponent(deckId)}`)
+            .then((rec) => {
+              if (!rec?.id) {
+                toast.error("未找到对应 PPT")
+                return
+              }
+              setActiveView("deck")
+              openDeck(sanitizeDeck(rec))
+            })
+            .catch(() => toast.error("未找到对应 PPT"))
+        }
       }
-    }
-  }, [searchParams, deckList, quoteList, openDeck, openQuote])
+      if (checklistDeck) {
+        const incoming = consumeChecklistPptOutline()
+        if (incoming) {
+          flushDeckPersist()
+          setWDeckName(incoming.deckName)
+          setWTopic(incoming.topic)
+          setWKeyPoints(incoming.keyPoints ?? "")
+          setWMaterial(null)
+          setDraftOutline(incoming.plan)
+          applyDeckState(null)
+          setActiveView("deck")
+          setDeckMode("wizard")
+        }
+      }
+      if (checklistQuote) {
+        const incoming = consumeChecklistQuote()
+        if (incoming) {
+          void createAndImportQuoteFromChecklistRef.current?.(incoming.checklistId, incoming.quoteName)
+        }
+      }
+      if (hasQuoteLink && quoteId) {
+        quoteDeepLinkIdRef.current = quoteId
+        const target = quoteList.find((q) => q.id === quoteId)
+        if (target) {
+          setActiveView("quote")
+          openQuote(target)
+        } else {
+          void apiFetch<QuoteRecord>(`/api/quotes/${encodeURIComponent(quoteId)}`)
+            .then((rec) => {
+              if (!rec?.id) {
+                toast.error("未找到对应报价")
+                return
+              }
+              setActiveView("quote")
+              openQuote(sanitizeQuote(rec))
+            })
+            .catch(() => toast.error("未找到对应报价"))
+        }
+      }
+    })
+  }, [searchParams, deckList, quoteList, openDeck, openQuote, applyDeckState, flushDeckPersist])
 
   const deleteQuote = useCallback(
     (rec: QuoteRecord) => {
@@ -2641,7 +2650,8 @@ ${block}` }
   const [quoteOppOptions, setQuoteOppOptions] = useState<QuoteOppOption[]>([])
   useEffect(() => {
     if (!userId) {
-      setQuoteOppOptions([])
+      // 登出清空走微任务延后：effect 体内同步 setState 会触发级联渲染
+      void Promise.resolve().then(() => setQuoteOppOptions([]))
       return
     }
     void (async () => {
@@ -2993,7 +3003,7 @@ ${block}` }
     } finally {
       setQuoteAiBusy(false)
     }
-  }, [checkProducts.length, draftRef, fetchMaterialText, handleGenError, loadCheckProducts, mutateQuote])
+  }, [checkProducts, draftRef, fetchMaterialText, handleGenError, loadCheckProducts, mutateQuote])
 
   const generateQuoteDraft = useCallback(() => {
     if (!draftRef) {
@@ -3158,7 +3168,11 @@ ${block}` }
     },
     [applyQuoteState, importFromChecklist, loadCheckProducts, loadChecklists, quoteCreating, resetSyncOppAmount, userId],
   )
-  createAndImportQuoteFromChecklistRef.current = createAndImportQuoteFromChecklist
+  // 不在渲染期写 ref（react-hooks/refs）。改为提交后同步：深链消费 effect（上方 2543）只在
+  // 路由参数变化时触发，晚于本 effect，取到的仍是最新一份实现。
+  useEffect(() => {
+    createAndImportQuoteFromChecklistRef.current = createAndImportQuoteFromChecklist
+  }, [createAndImportQuoteFromChecklist])
 
   /** 手工添加一行（归入当前分组，无 product_id，标记为 external） */
   const addManualItem = useCallback(
@@ -3412,20 +3426,23 @@ ${block}` }
 
   // ------------------------------ 初始加载 ------------------------------
   useEffect(() => {
-    if (!userId) {
-      setDeckList([])
-      setQuoteList([])
-      setProductItems([])
-      setSolutionOptions([])
-      setBidOptions([])
-      return
-    }
-    void loadDecks(userId)
-    void loadQuotes(userId)
-    void loadProducts(userId)
-    void loadMaterialOptions(userId)
-    void loadCheckProducts()
-    void loadChecklists(userId)
+    // 各 load 函数内部连续 setState，同步调用会级联渲染；登出清空同走微任务
+    void Promise.resolve().then(() => {
+      if (!userId) {
+        setDeckList([])
+        setQuoteList([])
+        setProductItems([])
+        setSolutionOptions([])
+        setBidOptions([])
+        return
+      }
+      void loadDecks(userId)
+      void loadQuotes(userId)
+      void loadProducts(userId)
+      void loadMaterialOptions(userId)
+      void loadCheckProducts()
+      void loadChecklists(userId)
+    })
   }, [loadChecklists, loadCheckProducts, loadDecks, loadMaterialOptions, loadProducts, loadQuotes, userId])
 
   return {

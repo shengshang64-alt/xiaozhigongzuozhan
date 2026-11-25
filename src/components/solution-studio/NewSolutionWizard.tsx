@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { ArrowLeft, ArrowRight, BookOpen, Layers, Loader2, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -93,17 +93,17 @@ export function NewSolutionWizard(p: NewSolutionWizardProps) {
     setInfo({ ...info, systems: has ? info.systems.filter((s) => s !== sys) : [...info.systems, sys] })
   }
 
-  // 自定义系统清单用本地草稿编辑：输入「、」不再被瞬间吃掉，失焦/提交时归一回 info.systems
+  // 自定义系统清单用本地草稿编辑：输入「、」不再被瞬间吃掉，失焦/提交时归一回 info.systems。
+  // 每次「向导重新打开」时按当前 info.systems 重置草稿——在渲染期同步做（React 官方
+  // 「prop 变化时调整 state」写法），不用 effect 里 setState（多一轮渲染 + set-state-in-effect）。
   const [customSystemsDraft, setCustomSystemsDraft] = useState("")
-  useEffect(() => {
+  const [draftSyncedOpen, setDraftSyncedOpen] = useState(p.wizardOpen)
+  if (draftSyncedOpen !== p.wizardOpen) {
+    setDraftSyncedOpen(p.wizardOpen)
     if (p.wizardOpen) {
-      setCustomSystemsDraft(
-        p.formInfo.systems.filter((s) => !inPresets(s)).join("、"),
-      )
+      setCustomSystemsDraft(p.formInfo.systems.filter((s) => !inPresets(s)).join("、"))
     }
-    // 仅在向导打开时重置草稿
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.wizardOpen])
+  }
   const customPreview = customSystemsDraft
     .split(/[、,，]/)
     .map((s) => s.trim())

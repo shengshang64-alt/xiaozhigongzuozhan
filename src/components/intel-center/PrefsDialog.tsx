@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Loader2, Plus, SlidersHorizontal, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -26,13 +26,18 @@ export function PrefsDialog({ open, prefs, sourceNames, saving, onClose, onSave 
   const [focusTopics, setFocusTopics] = useState<string[]>([])
   const [topicInput, setTopicInput] = useState("")
 
-  useEffect(() => {
-    if (!open) return
-    setRegionFocus(prefs.region_focus)
-    setFocusSources([...prefs.focus_sources])
-    setFocusTopics(prefs.focus_topics.length > 0 ? [...prefs.focus_topics] : [...DEFAULT_FOCUS_TOPICS])
-    setTopicInput("")
-  }, [open, prefs])
+  // 打开弹窗（或偏好回包变化）时把草稿重置为已保存值。改在渲染期同步做（React 官方
+  // 「prop 变化时调整 state」写法），不再用 effect 里 setState（多一轮渲染 + set-state-in-effect）。
+  const [loadedFrom, setLoadedFrom] = useState<{ open: boolean; prefs: IntelPrefs }>({ open, prefs })
+  if (loadedFrom.open !== open || loadedFrom.prefs !== prefs) {
+    setLoadedFrom({ open, prefs })
+    if (open) {
+      setRegionFocus(prefs.region_focus)
+      setFocusSources([...prefs.focus_sources])
+      setFocusTopics(prefs.focus_topics.length > 0 ? [...prefs.focus_topics] : [...DEFAULT_FOCUS_TOPICS])
+      setTopicInput("")
+    }
+  }
 
   const toggleSource = (sourceName: string) => {
     setFocusSources((prev) =>

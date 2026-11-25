@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Check, ChevronDown, Gauge, Loader2 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import {
@@ -80,24 +80,28 @@ export function GenerationSettingsBar(p: GenerationSettingsBarProps) {
   // 2026-10-27 P1：生成设置默认收起（减少首屏控件过载）。用户点「调整」才展开。
   // 不持久化：这是「当前这一屏的展开态」，不是用户偏好；每次进项目默认收起最清爽。
   const [open, setOpen] = useState(false)
-  const [pagesDraft, setPagesDraft] = useState(p.targetPages === null ? "" : String(p.targetPages))
-  const [wordsDraft, setWordsDraft] = useState(String(p.sectionWords))
+  // 三个数值框的草稿一律用「脏标记」：null = 跟随项目真值，非 null = 用户正在编辑的临时串。
+  // 旧写法用 useEffect 把 props 镜像回 state（每一轮落库回包都要多渲染一次，
+  // 且防抖 PATCH 未回包时会把用户刚敲的值覆盖回旧值）；改为派生展示值后一并消失。
+  const [pagesDraft, setPagesDraft] = useState<string | null>(null)
+  const [wordsDraft, setWordsDraft] = useState<string | null>(null)
   // 第十六轮 B2：全文配图上限草稿（空=不限）
-  const [figsDraft, setFigsDraft] = useState("")
+  const [figsDraft, setFigsDraft] = useState<string | null>(null)
   // A2-8：onBlur clamp + 行内提示，不再静默归一
   const [pagesHint, setPagesHint] = useState("")
   const [wordsHint, setWordsHint] = useState("")
   const [figsHint, setFigsHint] = useState("")
 
-  useEffect(() => setPagesDraft(p.targetPages === null ? "" : String(p.targetPages)), [p.targetPages])
-  useEffect(() => setWordsDraft(String(p.sectionWords)), [p.sectionWords])
+  const pagesValue = pagesDraft ?? (p.targetPages === null ? "" : String(p.targetPages))
+  const wordsValue = wordsDraft ?? String(p.sectionWords)
   // 留空（=不限）时输入框显示空（占位符已标「留空=不限」），避免误导成手动设置
-  useEffect(() => setFigsDraft(p.maxFigures >= FIGURES_UNLIMITED ? "" : String(p.maxFigures)), [p.maxFigures])
+  const figsValue = figsDraft ?? (p.maxFigures >= FIGURES_UNLIMITED ? "" : String(p.maxFigures))
 
   const handlePagesBlur = () => {
-    const raw = pagesDraft.trim()
+    const raw = pagesValue.trim()
     if (raw === "") {
       setPagesHint("")
+      setPagesDraft(null)
       p.setTargetPages("")
       return
     }
@@ -105,46 +109,47 @@ export function GenerationSettingsBar(p: GenerationSettingsBarProps) {
     if (!Number.isFinite(n) || n < 1) {
       const fixed = Number.isFinite(n) ? "1" : p.targetPages === null ? "" : String(p.targetPages)
       setPagesHint(Number.isFinite(n) ? "页数至少 1 页，已自动调整" : "请输入有效页数，已恢复原值")
-      setPagesDraft(fixed)
+      setPagesDraft(null)
       p.setTargetPages(fixed)
       return
     }
     const clamped = Math.min(9999, Math.round(n))
     setPagesHint(clamped !== n ? "页数最大 9999，已自动调整" : "")
-    setPagesDraft(String(clamped))
+    setPagesDraft(null)
     p.setTargetPages(String(clamped))
   }
 
   const handleWordsBlur = () => {
-    const raw = wordsDraft.trim()
+    const raw = wordsValue.trim()
     const n = Number(raw)
     if (raw === "" || !Number.isFinite(n)) {
       setWordsHint("请输入 400–5000 的数字，已恢复原值")
-      setWordsDraft(String(p.sectionWords))
+      setWordsDraft(null)
       return
     }
     const clamped = Math.max(400, Math.min(5000, Math.round(n)))
     setWordsHint(clamped !== n ? `每小节字数应在 400–5000 之间，已自动调整为 ${clamped}` : "")
-    setWordsDraft(String(clamped))
+    setWordsDraft(null)
     p.setSectionWords(String(clamped))
   }
 
   const handleFigsBlur = () => {
-    const raw = figsDraft.trim()
+    const raw = figsValue.trim()
     if (raw === "") {
       setFigsHint("")
+      setFigsDraft(null)
       p.setMaxFigures("")
       return
     }
     const n = Number(raw)
     if (!Number.isFinite(n) || n < 0) {
       setFigsHint("请输入 0–99 的数字，已恢复原值")
-      setFigsDraft(p.maxFigures >= FIGURES_UNLIMITED ? "" : String(p.maxFigures))
+      setFigsDraft(null)
       return
     }
     const clamped = Math.min(99, Math.round(n))
     setFigsHint(clamped !== n ? `配图上限应在 0–99 之间，已自动调整为 ${clamped}` : "")
-    setFigsDraft(clamped >= FIGURES_UNLIMITED ? "" : String(clamped))
+    setFigsDraft(null)
     p.setMaxFigures(String(clamped))
   }
 
@@ -233,7 +238,7 @@ export function GenerationSettingsBar(p: GenerationSettingsBarProps) {
               min={1}
               max={9999}
               placeholder="如 200"
-              value={pagesDraft}
+              value={pagesValue}
               aria-invalid={Boolean(pagesHint)}
               onChange={(e) => {
                 setPagesDraft(e.target.value)
@@ -256,7 +261,7 @@ export function GenerationSettingsBar(p: GenerationSettingsBarProps) {
               max={5000}
               step={100}
               placeholder="800"
-              value={wordsDraft}
+              value={wordsValue}
               aria-invalid={Boolean(wordsHint)}
               onChange={(e) => {
                 setWordsDraft(e.target.value)
@@ -357,7 +362,7 @@ export function GenerationSettingsBar(p: GenerationSettingsBarProps) {
               min={0}
               max={99}
               placeholder="不限"
-              value={figsDraft}
+              value={figsValue}
               aria-invalid={Boolean(figsHint)}
               onChange={(e) => {
                 setFigsDraft(e.target.value)

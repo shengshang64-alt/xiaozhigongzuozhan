@@ -39,15 +39,27 @@ export function FormatSyncDialog({ open, file, current, tenderText, onClose, onA
   const [autoNext, setAutoNext] = useState(false)
   const [error, setError] = useState("")
 
+  // 换文件 / 重开弹窗时在渲染期整体重置（React 官方「prop 变化时调整 state」写法）。
+  // 旧写法在 effect 里同步 setFields/setProfile/... 再 setBusy(true)，一次打开要多渲染两轮，
+  // 且被 react-hooks/set-state-in-effect 判为「effect 同步置 state」。
+  const syncKey = open && file ? `${file.name}|${file.size}|${file.lastModified}` : ""
+  const [loadedKey, setLoadedKey] = useState("")
+  if (loadedKey !== syncKey) {
+    setLoadedKey(syncKey)
+    setFields([])
+    setProfile(null)
+    setSelected(new Set())
+    setError("")
+    setAutoNext(syncKey ? localStorage.getItem(AUTO_KEY) === "1" : false)
+    setBusy(syncKey !== "")
+  }
+
   useEffect(() => {
-    if (!open || !file) {
-      setFields([]); setProfile(null); setSelected(new Set()); setError("")
-      return
-    }
-    setBusy(true)
-    setAutoNext(localStorage.getItem(AUTO_KEY) === "1")
+    if (!open || !file) return
+    let alive = true
     void extractTemplateProfileBundle(file, { tenderText })
       .then(({ profile: p, fields: fs }) => {
+        if (!alive) return
         setProfile(p)
         setFields(fs)
         setSelected(new Set(fs.map((f) => f.key)))
@@ -55,8 +67,15 @@ export function FormatSyncDialog({ open, file, current, tenderText, onClose, onA
           setError("未从这份 docx 里提取到可识别的格式或要求（可能是扫描版或无样式模板）")
         }
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "格式提取失败"))
-      .finally(() => setBusy(false))
+      .catch((e) => {
+        if (alive) setError(e instanceof Error ? e.message : "格式提取失败")
+      })
+      .finally(() => {
+        if (alive) setBusy(false)
+      })
+    return () => {
+      alive = false
+    }
   }, [open, file, tenderText])
 
   const toggle = (key: string) => {

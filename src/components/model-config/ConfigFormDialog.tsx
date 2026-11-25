@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { KeyRound, Link2, Loader2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,13 +27,17 @@ export function ConfigFormDialog({ open, editing, busy, errorText, onClose, onSu
   const [baseUrl, setBaseUrl] = useState("")
   const [apiKey, setApiKey] = useState("")
 
-  useEffect(() => {
+  // 打开（或切换编辑对象）时把表单重置为该配置的值。改在渲染期同步做（React 官方
+  // 「prop 变化时调整 state」写法），不用 effect 里 setState（多一轮渲染 + set-state-in-effect）。
+  const [loadedFrom, setLoadedFrom] = useState<{ open: boolean; editing: GatewayConfig | null }>({ open, editing })
+  if (loadedFrom.open !== open || loadedFrom.editing !== editing) {
+    setLoadedFrom({ open, editing })
     if (open) {
       setConfigName(editing?.config_name ?? "")
       setBaseUrl(editing?.base_url ?? "")
       setApiKey("")
     }
-  }, [open, editing])
+  }
 
   const handleSubmit = () => {
     if (!configName.trim() || !baseUrl.trim()) return

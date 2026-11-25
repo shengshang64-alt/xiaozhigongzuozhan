@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useState, type KeyboardEvent, type ReactNode } from "react"
 import { AlertTriangle, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -105,9 +105,12 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
   const [parseFocus, setParseFocus] = useState<{ key: string; nonce: number } | null>(null)
   // 解析明细默认折叠；目录条目每次点击（parseFocus 变化）都自动展开
   const [parseDetailsOpen, setParseDetailsOpen] = useState(false)
-  useEffect(() => {
-    if (parseFocus) setParseDetailsOpen(true)
-  }, [parseFocus])
+  // 渲染期同化：parseFocus 一变化就展开（effect 内 setState 会级联渲染，见 react-hooks/set-state-in-effect）
+  const [openForFocus, setOpenForFocus] = useState(parseFocus)
+  if (openForFocus !== parseFocus) {
+    setOpenForFocus(parseFocus)
+    if (!parseDetailsOpen) setParseDetailsOpen(true)
+  }
   return (    <div className="animate-in fade-in duration-500 text-foreground">
       <BidToolbar
         mainView={p.mainView}

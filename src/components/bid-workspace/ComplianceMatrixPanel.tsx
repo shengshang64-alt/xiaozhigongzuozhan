@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Copy, Loader2, ShieldAlert, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState, ErrorState } from "@/components/common/DataStates"
@@ -115,15 +115,19 @@ export function ComplianceMatrixPanel({
   /** R47（B19）：按环节取模型（自动档=该环节选型；手选档=用户选的模型）；不传则维持平台内置口径 */
   modelRefForRole?: (role: ModelRole) => ModelRef | null
 }) {
-  const [progress, setProgress] = useState<ComplianceProgressMap>({})
+  const [progress, setProgress] = useState<ComplianceProgressMap>(() => readComplianceProgress(projectId))
   const [scanning, setScanning] = useState(false)
   const [scanError, setScanError] = useState("")
   const [kindFilter, setKindFilter] = useState<ComplianceKind | "all">("all")
   const [onlyUncovered, setOnlyUncovered] = useState(false)
 
-  useEffect(() => {
+  // 切项目时在渲染期同步重置进度（React 官方「prop 变化时调整 state」写法），
+  // 不再用 useEffect 里 setState（会多一次渲染并触发 react-hooks/set-state-in-effect）。
+  const [loadedProjectId, setLoadedProjectId] = useState(projectId)
+  if (loadedProjectId !== projectId) {
+    setLoadedProjectId(projectId)
     setProgress(readComplianceProgress(projectId))
-  }, [projectId])
+  }
 
   const rows = useMemo(() => buildComplianceRows(report), [report])
 

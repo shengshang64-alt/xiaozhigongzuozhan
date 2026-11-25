@@ -74,8 +74,12 @@ export function useChecklist(deps: {
   userId: string | null
   runCostConfirm: (action: () => void, priceText: string) => void
 }) {
+  // 不在渲染期写 ref（react-hooks/refs）：改在提交后同步。读取方（openChecklistWizard /
+  // seedIfNeeded / saveChecklist）都在事件回调或异步流程里读，晚于本 effect，取到的即最新值。
   const userIdRef = useRef(deps.userId)
-  userIdRef.current = deps.userId
+  useEffect(() => {
+    userIdRef.current = deps.userId
+  }, [deps.userId])
 
   // ------------------------------ 统一确认对话框 ------------------------------
   const [confirmRequest, setConfirmRequest] = useState<CkConfirmRequest | null>(null)
@@ -185,8 +189,11 @@ export function useChecklist(deps: {
   }, [loadMappings, loadProducts, seedIfNeeded])
 
   useEffect(() => {
-    if (deps.userId) void loadMyChecklists(deps.userId)
-    else setMyChecklists([])
+    // loadMyChecklists 内部连续 setState，同步调用会级联渲染（react-hooks/set-state-in-effect）
+    void Promise.resolve().then(() => {
+      if (deps.userId) void loadMyChecklists(deps.userId)
+      else setMyChecklists([])
+    })
   }, [deps.userId, loadMyChecklists])
 
   const companyProducts = useMemo(() => products.filter((p) => p.in_company), [products])

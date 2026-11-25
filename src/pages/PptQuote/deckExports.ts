@@ -14,7 +14,7 @@ import { buildFidelityDeck, type FidelitySlideSpec } from "./templateFidelity"
 import { effectiveLayout, planFidelityExport } from "./deckFidelityPlan"
 import type { TemplateMappingZ } from "./deckSchema"
 import type { FigureSpec } from "@/pages/SolutionStudio/solutionTypes"
-import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/BidFigure"
+import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/bidFigureSvg"
 // P0-2：结构化图示优先用原生可编辑形状（架构/流程/表格/要点矩阵），不再整张栅格化
 import {
   NATIVE_AREA,

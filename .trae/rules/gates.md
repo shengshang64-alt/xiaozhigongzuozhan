@@ -24,18 +24,18 @@ alwaysApply: true
 
 第 3 条整包一次跑不完（沙盒 2 核、单次约 175 秒上限）。301 个测试文件要按 jsdom / node 分 15 片跑，再用文件清单做集合校验「已跑 N / 全部 N、未覆盖为空」。分片口径与整包口径不一致时，以当场实跑为准并在轮报里说明。
 
-## 当前基线（R83，2026-11-24 当场实测）
+## 当前基线（2026-11-26 当场实测）
 
 - `tsc`：0 error，pass
 - `build`：pass
-- `vitest`：301 files / 3513 passed / 7 skipped（R63 分片实测；宿主单命令复跑允许 ±数例）
-- `eslint`：**105 error / 11 warning**（`eslint-budget.json` 的 `totals`，R83 已按实测重算）
+- `vitest`：546 files（543 passed + 3 skipped）/ 6186 passed / 11 skipped（单命令整包实测）
+- `eslint`：**0 error / 0 warning**（2026-11-25 eslint 全量重构轮，`eslint-budget.json` 的 `totals` 与账本同步）
 
 ## 口径纪律
 
 1. **只认当场实跑。** 没有真实命令输出，不许写"已通过"。禁止用"读代码想象"代替运行，禁止把"应该会好"写成"已修复"。
 2. **基线三处同源**：`eslint-budget.json` 的 `totals`、`docs/evolution/_loop_state.json` 的 `eslintBaseline`、`AGENTS.md` 门禁表里的数字，改一处必须同时改三处，`pnpm verify:eslint-budget` 会校验。
-3. **目前仍有已知口径漂移**：`_loop_state.json` 记 114/116，`eslint-budget.json` 记 105/11。对账前**不许改任何基线数字**，只按实跑报数；对账本身单独作为一轮任务（backlog B47）。
+3. ~~**目前仍有已知口径漂移**：`_loop_state.json` 记 114/116，`eslint-budget.json` 记 105/11。~~ 2026-11-25 eslint 全量重构轮后三处已统一为 0/0，`verify:eslint-budget` 实测 PASS。**轮次账本漂移（`round` 与 `.loop/ledger.json` 不一致）仍未对账**，单列 backlog B47，对账前不许顺手改 `round`。
 4. **只许下降，不许上调。** 要上调必须在当轮轮报里写明理由，且不得把上限抬到高于实测值。
 
 ## 假覆盖禁令

@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { Eye, Image as ImageIcon, Network, Pencil } from "lucide-react"
 import { SLIDE_ROLE_LABEL, type Slide, type SlideRole } from "@/pages/PptQuote/pptQuoteTypes"
-import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/BidFigure"
+import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/bidFigureSvg"
 
 type SlidePreviewGridProps = {
   slides: Slide[]

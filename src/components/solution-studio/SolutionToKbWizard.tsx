@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Archive, Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -53,16 +53,22 @@ export function SolutionToKbWizard({ solution, userId, open, onOpenChange, onImp
     [solution],
   )
 
-  // 打开时初始化：默认全选有正文的章，目录默认「方案素材/<方案名>」
-  useEffect(() => {
-    if (!open || !solution) return
-    setStep(1)
-    setImporting(false)
-    setSelectedIds(chapterRows.filter((c) => c.charCount > 0).map((c) => c.node_id))
-    setFolderPath(`方案素材/${solution.solution_name}`)
-    setDocCategory("项目案例")
-    setVisibility("personal")
-  }, [open, solution, chapterRows])
+  // 打开时初始化：默认全选有正文的章，目录默认「方案素材/<方案名」。
+  // 改在渲染期同步重置（React 官方「prop 变化时调整 state」写法），不用 effect 里 setState
+  // （一次打开会多渲染两轮，且被 react-hooks/set-state-in-effect 判为「effect 同步置 state」）。
+  const syncKey = open && solution ? `${solution.id}|${chapterRows.length}` : ""
+  const [loadedKey, setLoadedKey] = useState("")
+  if (loadedKey !== syncKey) {
+    setLoadedKey(syncKey)
+    if (syncKey) {
+      setStep(1)
+      setImporting(false)
+      setSelectedIds(chapterRows.filter((c) => c.charCount > 0).map((c) => c.node_id))
+      setFolderPath(`方案素材/${solution?.solution_name ?? ""}`)
+      setDocCategory("项目案例")
+      setVisibility("personal")
+    }
+  }
 
   const toggleChapter = (nodeId: string) => {
     setSelectedIds((prev) => (prev.includes(nodeId) ? prev.filter((x) => x !== nodeId) : [...prev, nodeId]))

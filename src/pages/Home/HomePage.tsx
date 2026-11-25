@@ -20,7 +20,7 @@ import { ProjectsSection } from "@/components/home/ProjectsSection"
 import { QuickActionButtons } from "@/components/home/QuickActionButtons"
 import { StatsRow } from "@/components/home/StatsRow"
 import { TodoCard } from "@/components/home/TodoCard"
-import { ShellAccountContext } from "@/components/shell/WorkbenchShell"
+import { ShellAccountContext } from "@/components/shell/shellAccountContext"
 import {
   eventsTodayOf,
   keyMetricsOf,

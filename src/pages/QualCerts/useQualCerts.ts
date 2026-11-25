@@ -79,7 +79,9 @@ export function useQualCerts() {
   }, [])
 
   useEffect(() => {
-    void reload()
+    // reload 内部会立即 setLoading(true)，直接在 effect 体内调用等于
+    // 「effect 同步 setState」（react-hooks/set-state-in-effect），故经微任务启动。
+    void Promise.resolve().then(() => reload())
   }, [reload])
 
   const summary: QualSummary = useMemo(() => summarizeQuals(rows, new Date(new Date().toDateString()).getTime()), [rows])

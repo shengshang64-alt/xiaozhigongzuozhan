@@ -142,12 +142,13 @@ export function useAssistant(options?: UseAssistantOptions) {
     contextPathRef.current = contextPath
   }, [contextPath])
 
-  useEffect(() => {
-    if (!floatMode) return
+  // 悬浮迷你窗跟随当前页面路径（渲染期同化，不用 effect 内 setState：会级联渲染）
+  const [floatPathKey, setFloatPathKey] = useState(floatMode ? loc.pathname : "")
+  if (floatMode && floatPathKey !== loc.pathname) {
+    setFloatPathKey(loc.pathname)
     setContextPath(loc.pathname)
-    contextPathRef.current = loc.pathname
     setContextEnabled(true)
-  }, [floatMode, loc.pathname])
+  }
 
   const contextLabel = useMemo(
     () => (contextEnabled ? pageLabel(contextPath) : null),
@@ -192,11 +193,14 @@ export function useAssistant(options?: UseAssistantOptions) {
   // fetchSiteData/下一轮 LLM，用户体感为「停止思考、回到输入态」
   const sendAbortRef = useRef<AbortController | null>(null)
   const [sendElapsedTick, setSendElapsedTick] = useState(0)
+  // 回到 idle 时清零计时（渲染期同化，避免 effect 内同步 setState）
+  const [elapsedForState, setElapsedForState] = useState(sendState)
+  if (elapsedForState !== sendState) {
+    setElapsedForState(sendState)
+    if (sendState === "idle" && sendElapsedTick !== 0) setSendElapsedTick(0)
+  }
   useEffect(() => {
-    if (sendState === "idle") {
-      setSendElapsedTick(0)
-      return
-    }
+    if (sendState === "idle") return
     const timer = window.setInterval(() => setSendElapsedTick((t) => t + 1), 1000)
     return () => window.clearInterval(timer)
   }, [sendState])
@@ -218,8 +222,11 @@ export function useAssistant(options?: UseAssistantOptions) {
     const q = new URLSearchParams(loc.search).get("q")
     if (!q) return
     qPrefillHandledRef.current = true
-    setDraftInput(q)
-    setComposerFocusTick((t) => t + 1)
+    // 预填走微任务延后：effect 体内同步 setState 会触发级联渲染
+    void Promise.resolve().then(() => {
+      setDraftInput(q)
+      setComposerFocusTick((t) => t + 1)
+    })
   }, [loc.search, floatMode])
 
   // B1：挂载时恢复「尚未建会话」桶里的失败消息（首问即失败场景），刷新后仍可见可重试。
@@ -232,8 +239,10 @@ export function useAssistant(options?: UseAssistantOptions) {
     if (!floatMode) mergeFloatPendingIntoPending(userId)
     const entries = readFailedMsgs(userId, failedPendingBucket(floatMode))
     if (entries.length === 0) return
-    setConvMessages(failedMsgsToChatMsgs(entries))
+    const restored = failedMsgsToChatMsgs(entries)
     lastUserTextRef.current = entries[entries.length - 1].userText ?? ""
+    // 恢复失败消息走微任务延后：effect 体内同步 setState 会触发级联渲染
+    void Promise.resolve().then(() => setConvMessages(restored))
   }, [userId, floatMode])
 
   // ------------------------------ 记忆 ------------------------------
@@ -293,13 +302,16 @@ export function useAssistant(options?: UseAssistantOptions) {
   }, [sessionsLoadingMore])
 
   useEffect(() => {
-    if (!userId) {
-      setSessions([])
-      setMemoryRows([])
-      setCustomSkills([])
-      return
-    }
-    void loadAll(userId)
+    // loadAll 内部连续 setState，同步调用会级联渲染；登出清空同走微任务
+    void Promise.resolve().then(() => {
+      if (!userId) {
+        setSessions([])
+        setMemoryRows([])
+        setCustomSkills([])
+        return
+      }
+      void loadAll(userId)
+    })
   }, [userId, loadAll])
 
   // ------------------------------ 会话操作 ------------------------------

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Link2, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -62,9 +62,13 @@ export function ManualEntryDialog({
   onFetchUrl,
 }: ManualEntryDialogProps) {
   const [titleTouched, setTitleTouched] = useState(false)
-  useEffect(() => {
+  // 弹窗每次打开都清掉「已碰过标题」的校验态。放在渲染期同步（React 官方「prop 变化时调整 state」写法），
+  // 不用 useEffect 里 setState——那会多一轮渲染并触发 react-hooks/set-state-in-effect。
+  const [validatedForOpen, setValidatedForOpen] = useState(open)
+  if (validatedForOpen !== open) {
+    setValidatedForOpen(open)
     if (open) setTitleTouched(false)
-  }, [open])
+  }
   const titleInvalid = titleTouched && !title.trim()
   const handleSubmit = () => {
     if (!title.trim()) {

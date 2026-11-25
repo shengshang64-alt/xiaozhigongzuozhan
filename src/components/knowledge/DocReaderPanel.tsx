@@ -69,9 +69,12 @@ export function DocReaderPanel({
   const editable = canEditDoc(selectedDoc)
   const policy = selectedDoc ? effectivePolicy(selectedDoc) : null
   const scrollBoxRef = useRef<HTMLDivElement>(null)
-  const [focusBanner, setFocusBanner] = useState<string | null>(null)
+  // 引用跳转近似定位：按 chunkStart/总长比例滚动 + 片段高亮 2 秒。
+  // 高亮文案不再在 effect 里同步 setState（react-hooks/set-state-in-effect），改为派生值：
+  // 当前 citationFocus 尚未「过期」时直接展示它的片段；2 秒后的定时器回调把它记为已过期。
+  const [expiredFocus, setExpiredFocus] = useState<CitationFocus | null>(null)
+  const focusBanner = citationFocus && citationFocus !== expiredFocus ? citationFocus.snippet : null
 
-  // 引用跳转近似定位：按 chunkStart/总长比例滚动 + 片段高亮 2 秒
   useEffect(() => {
     if (!citationFocus || !selectedDoc || citationFocus.docId !== selectedDoc.id || editMode) return
     const el = scrollBoxRef.current
@@ -80,8 +83,7 @@ export function DocReaderPanel({
         el.scrollTop = Math.max(0, el.scrollHeight * citationFocus.ratio - el.clientHeight / 3)
       })
     }
-    setFocusBanner(citationFocus.snippet)
-    const timer = window.setTimeout(() => setFocusBanner(null), 2200)
+    const timer = window.setTimeout(() => setExpiredFocus(citationFocus), 2200)
     return () => window.clearTimeout(timer)
   }, [citationFocus, selectedDoc, editMode])
 

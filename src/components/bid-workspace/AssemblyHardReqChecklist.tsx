@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { ClipboardCheck } from "lucide-react"
 import {
   extractAssemblyHardRequirements,
@@ -27,11 +27,14 @@ export function AssemblyHardReqChecklist({
   locked?: boolean
 }) {
   const extracted = useMemo(() => extractAssemblyHardRequirements(report ?? null), [report])
-  const [overrides, setOverrides] = useState<AssemblyReqOverrides>({})
-
-  useEffect(() => {
+  const [overrides, setOverrides] = useState<AssemblyReqOverrides>(() => readAssemblyReqOverrides(projectId))
+  // 切项目时按 React 官方「prop 变化时在渲染期调整 state」的写法同步重读，
+  // 不用 useEffect 里同步 setState（那会多一次渲染并触发 react-hooks/set-state-in-effect）。
+  const [loadedProjectId, setLoadedProjectId] = useState(projectId)
+  if (loadedProjectId !== projectId) {
+    setLoadedProjectId(projectId)
     setOverrides(readAssemblyReqOverrides(projectId))
-  }, [projectId])
+  }
 
   const rows = useMemo(() => mergeAssemblyOverrides(extracted, overrides), [extracted, overrides])
 
