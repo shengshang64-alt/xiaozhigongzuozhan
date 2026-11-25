@@ -26,24 +26,9 @@ echarts.use([
 ])
 
 // 与 index.css 主题令牌对应的十六进制色板（echarts 不读 CSS 变量，需显式给出）。
-export const CHART_COLORS = {
-  primary: "#0E7C99",
-  primaryDeep: "#0A5D76",
-  ink: "#122A31",
-  ink3: "#4A6169",
-  danger: "#D9534F",
-  dangerSoft: "#F3D9D7",
-  warn: "#E8973C",
-  track: "#E2ECEE",
-} as const
-
-// 商机漏斗（阶段分布）配色：由浅青灰渐变到品牌青蓝，阶段越靠后越深。
-export const FUNNEL_STAGE_COLORS = [
-  "#C6DCE3",
-  "#9CC9D4",
-  "#7FBAC8",
-  "#3CAEC4",
-  "#0E7C99",
-] as const
+// 2026-11-25 首屏优化：色板本体已移到 lib/chartTheme.ts（零 echarts 依赖），此处
+// 仅 re-export 保持既有 import 路径不变；历史上色板与本文件的 echarts 注册代码同居，
+// 首页为读色板会把整个 echarts 运行时静态拉进首屏。
+export { CHART_COLORS, FUNNEL_STAGE_COLORS } from "@/lib/chartTheme"
 
 export { echarts }

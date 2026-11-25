@@ -1,9 +1,13 @@
-import { useMemo } from "react"
+import { lazy, Suspense, useMemo } from "react"
 import { Loader2, TrendingUp, Trophy, XCircle } from "lucide-react"
 import type { EChartsOption } from "echarts"
-import { EChart } from "@/components/common/EChart"
+import { CHART_COLORS } from "@/lib/chartTheme"
 import { EmptyHintLine } from "@/components/home/EmptyHintLine"
-import { CHART_COLORS } from "@/lib/echarts"
+
+// 2026-11-25 首屏体积：同上，EChart 改为渲染该卡时才动态拉取 echarts 运行时。
+const EChart = lazy(() =>
+  import("@/components/common/EChart").then((m) => ({ default: m.EChart })),
+)
 
 /** 胜负复盘聚合数据（内存聚合当前用户商机 stage/lost_reason + 标书 bid_result，零后端） */
 export type BidReview = {
@@ -91,7 +95,9 @@ export function BidReviewCard({ review, loading }: BidReviewCardProps) {
         <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-[2fr_3fr]">
           <div className="flex items-center gap-4 rounded-lg border border-border bg-background p-4 shadow-sm">
             <div className="h-[108px] w-[108px] shrink-0">
-              <EChart option={donutOption} height={108} />
+              <Suspense fallback={<div className="h-[108px] w-[108px]" />}>
+                <EChart option={donutOption} height={108} />
+              </Suspense>
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">胜率（赢单 / 已出结果）</p>

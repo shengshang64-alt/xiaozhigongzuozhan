@@ -1,9 +1,15 @@
-import { useMemo } from "react"
+import { lazy, Suspense, useMemo } from "react"
 import { Loader2, BarChart3 } from "lucide-react"
 import type { EChartsOption } from "echarts"
-import { EChart } from "@/components/common/EChart"
-import { CHART_COLORS, FUNNEL_STAGE_COLORS } from "@/lib/echarts"
+import { CHART_COLORS, FUNNEL_STAGE_COLORS } from "@/lib/chartTheme"
 import type { FunnelDatum } from "@/pages/Home/useHome"
+
+// 2026-11-25 首屏体积：EChart 静态引入会把 echarts 运行时（约 570KB raw / 192KB gz）
+// 打进首页首载。改为点击/渲染时才拉取——首页无数据时（新用户常态）连请求都不发。
+// 组件名与导出保持不变（homeTabs.test.ts 断言卡片名）。
+const EChart = lazy(() =>
+  import("@/components/common/EChart").then((m) => ({ default: m.EChart })),
+)
 
 type FunnelCardProps = {
   /** 各在跟阶段的商机数（顺序即展示顺序：线索 → 投标） */
@@ -81,7 +87,9 @@ export function FunnelCard({ data, total, loading }: FunnelCardProps) {
             <p className="text-xs text-muted-foreground">去客户管理创建商机，阶段分布会自动汇总到这里</p>
           </div>
         ) : (
-          <EChart option={option} height={240} />
+          <Suspense fallback={<div className="h-[240px] w-full" />}>
+            <EChart option={option} height={240} />
+          </Suspense>
         )}
       </div>
     </section>

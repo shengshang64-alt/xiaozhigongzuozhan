@@ -1,6 +1,8 @@
-import { BID_STAGE_LABEL } from "@/pages/CustomerManagement/customerTypes"
-import { DOC_STATUS_LABEL, type DocStatus } from "@/pages/SolutionStudio/solutionTypes"
-import { DECK_STATUS_LABEL, type DeckStatus } from "@/pages/PptQuote/pptQuoteTypes"
+// 首屏体积：本模块只做字符串映射，若从三个工作台的 types 文件引 LABEL，会把
+// 各页的 zod schema 链（pptQuoteTypes → deckSchema → zod、solutionTypes → jsonTolerant）
+// 一并静态拖进首页 chunk。故就地内联这三张文案表，与各页原定义逐字一致
+// （原址：customerTypes.ts 的 BID_STAGE_LABEL、solutionTypes.ts 的 DOC_STATUS_LABEL、
+// pptQuoteTypes.ts 的 DECK_STATUS_LABEL）；改动状态文案时三处需同步。
 
 // ---------------------------------------------------------------------------
 // R196 驾驶舱「进行中的项目」数据打通（docs/13 §3.2）：
@@ -78,6 +80,26 @@ export const ACTIVE_WORK_KIND_LABEL: Record<ActiveWorkKind, string> = {
   quote: "报价",
 }
 
+/** 三个工作台的「进行中」状态文案（与本文件头部注记的原始定义逐字一致） */
+const BID_STAGE_LABEL: Record<string, string> = {
+  pending_parse: "待解析",
+  composing: "编制中",
+  checking: "检查中",
+  evaluated: "已评标",
+  archived: "已归档",
+}
+const DOC_STATUS_LABEL: Record<string, string> = {
+  outline: "大纲中",
+  generating: "生成中",
+  partial: "部分成稿",
+  done: "已完成",
+}
+const DECK_STATUS_LABEL: Record<string, string> = {
+  draft: "草稿",
+  generating: "生成中",
+  done: "已完成",
+}
+
 /** 单卡最多展示的在制事项数：驾驶舱是总览不是清单，超出按更新时间截断 */
 const MAX_ITEMS = 12
 
@@ -120,7 +142,7 @@ export function buildActiveWork(rows: ActiveWorkSourceRows): ActiveWorkItem[] {
       kind: "solution",
       name: s.solution_name || "未命名方案",
       subtitle: s.hospital || "",
-      statusLabel: DOC_STATUS_LABEL[(s.doc_status || "outline") as DocStatus] || "进行中",
+      statusLabel: DOC_STATUS_LABEL[s.doc_status || "outline"] || "进行中",
       route: `/solution-studio?solution=${s.id}`,
       updated: s.updated || "",
     })
@@ -132,7 +154,7 @@ export function buildActiveWork(rows: ActiveWorkSourceRows): ActiveWorkItem[] {
       kind: "deck",
       name: d.deck_name || "未命名 PPT",
       subtitle: d.audience ? `汇报对象 · ${d.audience}` : "",
-      statusLabel: DECK_STATUS_LABEL[(d.doc_status || "draft") as DeckStatus] || "进行中",
+      statusLabel: DECK_STATUS_LABEL[d.doc_status || "draft"] || "进行中",
       route: `/ppt-quote?deck=${d.id}`,
       updated: d.updated || "",
     })

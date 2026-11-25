@@ -134,4 +134,18 @@ describe("R124 重型导出库不进静态首载图（防回潮）", () => {
     ).toEqual([])
     // 超时给足：即使缓存未热，17 个入口的 BFS 也不该被 5s 默认值误判为失败
   }, 60_000)
+
+  // 2026-11-25 首屏体积轮：echarts（约 585KB raw / 198KB gz）与 zod 也曾从首页静态泄漏——
+  // 首页商机漏斗 / 胜负复盘两张小卡引 EChart 就拖来整个 echarts 运行时；activeWork.ts 引三个
+  // 工作台 types 的 *STATUS_LABEL 就拖来 zod schema 链。两条链都已切到「打卡时才加载 / 就地内联文案」，
+  // 本条钉住，防止以后又有人为了图省事在首页加一条静态 import。
+  it("Home 路由壳静态不可达 echarts / zod（首页首载不背图表库与 schema 校验链）", () => {
+    const r = findStaticReach(path.join(SRC, "pages", "Home", "index.tsx"), ["echarts", "zod"])
+    expect(r.hit, `静态链：${r.chain.join(" > ")}`).toBeNull()
+  })
+
+  it("入口 main.tsx 静态不可达 echarts（图表只由用到它的页面按需拉取）", () => {
+    const r = findStaticReach(path.join(SRC, "main.tsx"), ["echarts"])
+    expect(r.hit, `静态链：${r.chain.join(" > ")}`).toBeNull()
+  })
 })
