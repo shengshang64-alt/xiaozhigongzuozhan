@@ -21,27 +21,8 @@ import { nativeFigureToXml } from "./deckNativeFigureXml"
 export type FidelitySlideSpec = {
   /** 标题文本（必填） */
   title: string
-  /**
-   * P0-2 补完（2026-11-21）：本页结构化图示规划（planNativeFigure 的结果）。
-   *
-   * 为什么放在 spec 上、而不是在引擎里重新规划：标准通道与保真通道必须用同一份规划，
-   * 否则「套模板」与「不套模板」会得到两个样子的架构图。导出侧规划一次、两条通道共用。
-   * 缺省 = 该页无原生图示，行为与旧版逐字一致。
-   */
-  nativeOps?: NativeOp[]
   /** 正文行；为空/省略时该页使用标题样张页 */
   lines?: string[]
-  /**
-   * 卡片式目录页的导出侧入参：置 true 且有 lines 时，保真通道按 skill 目录规范
-   * 把 items 填进模板的「序号 / 项标题」两列卡片形状（1/3/5 左列、2/4/6 右列），
-   * 不走通用「清空其余文字」路径——通用路径会把目录卡片的序号与项标题全部清空，
-   * 导致目录变空卡片（实测确认）。填充失败（样张不是卡片式目录）时回退通用通道。
-   * 缺省 false = 旧行为不变。运行时实现随卡片式目录功能落库；本字段先行声明，
-   * 保证 deckExports 的目录页 spec 类型一致（tsc -b 可过）。
-   */
-  agendaCards?: boolean
-  /** 卡片式目录的起始序号（目录分批时每批延续编号，默认 1） */
-  agendaStartNo?: number
   /** R189：演讲者备注；逐行成段写入 notesSlide，备注非空要求模板含 notesMaster */
   notes?: string
   /**
@@ -52,13 +33,33 @@ export type FidelitySlideSpec = {
   /**
    * 2026-11-05：本页应使用的**版式文件名**（如 `slideLayout3.xml`）。
    * 缺省时按「有无正文行」退回标题/正文样张页（旧行为，逐字不变）。
-   *
-   * 为什么必须显式指定：保真引擎原本**只克隆一张样张页**，于是整册所有页共用同一个版式。
-   * 实测公司官方模板 6 页导出后，6 页 layout 全是「封面」——封面/目录/章节/内页/封底
-   * 的差异被完全抹平，用户看到的仍是"一个版式复制 6 遍"。
-   * 现在按 kind→版式映射挑「该版式下的样张页」来克隆，母版版式才真正生效。
    */
   layoutFile?: string
+  /**
+   * 2026-11-17（方案 C·A 线）：本页是否按「两列卡片式目录」填充。
+   * 置 true 且有 lines 时，按 skill 目录规范把 items 填进模板的「序号 / 项标题」形状
+   * （1/3/5 左列、2/4/6 右列），而不是走通用「清空其余文字」路径——
+   * 通用路径会把目录卡片的序号与项标题全部清空，导致目录变空卡片。
+   */
+  agendaCards?: boolean
+  /**
+   * 2026-11-17（方案 C·A 线）：内容页副标题（skill 规范：左对齐 + 色值 #4E5969）。
+   * 仅在有明确副标题时传入；写入后与主标题安全区左对齐。缺省不写副标题（不猜测）。
+   */
+  subtitle?: string
+  /**
+   * 2026-11-17（方案 C·A 线）：目录项序号起始值（1 基），用于拆页时序号连续
+   * （第一张 01–05、第二张 06–10）。缺省 1。
+   */
+  agendaStartNo?: number
+  /**
+   * P0-2 补完（2026-11-21）：本页结构化图示规划（planNativeFigure 的结果）。
+   *
+   * 为什么放在 spec 上、而不是在引擎里重新规划：标准通道与保真通道必须用**同一份**规划，
+   * 否则「套模板」与「不套模板」会得到两个样子的架构图。导出侧规划一次、两条通道共用。
+   * 缺省 = 该页无原生图示，行为与旧版逐字一致。
+   */
+  nativeOps?: NativeOp[]
 }
 
 export type FidelityTemplateSlide = {
@@ -486,6 +487,110 @@ function injectSlideText(xml: string, title: string, lines: string[]): string | 
   return out
 }
 
+// ---------------------------- 目录两列卡片填充 -------------------------------
+
+/**
+ * 目录页「两列卡片」精确填充器（2026-11-17，方案 C·A 线，对齐 GordenPPTSkill 规范）。
+ *
+ * 为什么必须单独实现：通用 injectSlideText 是「写标题 + 写正文 + 清空其余文字」口径，
+ * 用在智业目录样张页上会把 6 个卡片的「序号 01/03/05」与「项标题」全部清空——
+ * 目录变成 6 个空卡片，等于丢失目录信息（实测确认）。
+ *
+ * skill 规范（SKILL.md「目录页构建规则」）：
+ *   · 标题固定「目录」；两列卡片；1/3/5 左列、2/4/6 右列；每项 = 两位序号 + 目录标题；
+ *   · 1–6 项用 2 列 × 3 行；7–12 项用紧凑双列；超过 12 项必须拆页（此处超限则截断并上报）。
+ *
+ * 实现口径（不猜坐标，只按形状名与几何配对，模板换版式也不至于错位）：
+ *   ① 标题占位符写「目录」；
+ *   ② 找所有名为「序号」/含「序号」的形状，按几何排序（先列后行）编号；
+ *   ③ 找所有名为「项标题」/含「项标题」的形状，按几何排序；
+ *   ④ 第 k 个目录项 → 第 k 个序号形状写 `01`、第 k 个项标题形状写标题文本；
+ *   ⑤ 序号与项标题数量不足时，仅填充可配对的项（不越界、不猜测），返回 filled 与实际 capacity 供上层自行拆页；
+ *   ⑥ 剩余未配对的序号/项标题形状清空文字（防模板示例文案冒充内容），形状本身保留。
+ *
+ * @param xml 目录样张页 XML
+ * @param items 目录项标题（按顺序）
+ * @param startNo 序号起始值（1 基，拆页时保证连续）
+ * @returns {{xml:string, filled:number, capacity:number} | null} null = 该样张不是卡片式目录
+ */
+function fillAgendaCards(xml: string, items: string[], startNo = 1): { xml: string; filled: number; capacity: number } | null {
+  const re = /<p:sp>[\s\S]*?<\/p:sp>/g
+  const blocks: { start: number; end: number; text: string }[] = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(xml)) !== null) blocks.push({ start: m.index, end: m.index + m[0].length, text: m[0] })
+  if (!blocks.length) return null
+
+  /** 从形状块取名字（<p:cNvPr name="...">） */
+  const nameOf = (b: string) => /<p:cNvPr\b[^>]*\bname="([^"]*)"/.exec(b)?.[1] ?? ""
+  /** 从形状块取几何（EMU），取不到按 0 处理 */
+  const geomOf = (b: string) => {
+    const off = /<a:off x="(-?\d+)" y="(-?\d+)"\/>/.exec(b)
+    const ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(b)
+    return { x: off ? Number(off[1]) : 0, y: off ? Number(off[2]) : 0, cx: ext ? Number(ext[1]) : 0, cy: ext ? Number(ext[2]) : 0 }
+  }
+
+  // ① 标题占位符：写「目录」
+  const titleIdx = blocks.findIndex((b) => TITLE_PH_RE.test(b.text))
+  // ②③ 收集序号 / 项标题形状索引
+  const seqIdxs: number[] = []
+  const itemIdxs: number[] = []
+  blocks.forEach((b, i) => {
+    if (i === titleIdx) return
+    const nm = nameOf(b.text)
+    if (/序号/.test(nm)) seqIdxs.push(i)
+    else if (/项标题/.test(nm)) itemIdxs.push(i)
+  })
+  // 必须同时有标题 + 至少一个序号 + 至少一个项标题，才认定为卡片式目录
+  if (titleIdx < 0 || !seqIdxs.length || !itemIdxs.length) return null
+
+  // 按几何排序：先按 y（行）再按 x（列），保证 1/3/5 左列、2/4/6 右列的自然阅读序
+  const byRowThenCol = (idxs: number[]) =>
+    [...idxs].sort((a, b) => {
+      const ga = geomOf(blocks[a].text)
+      const gb = geomOf(blocks[b].text)
+      // 行容差：同一行的 y 差值小于该形状高度一半视为同行
+      const rowTol = Math.max(ga.cy, gb.cy) / 2 || 1
+      if (Math.abs(ga.y - gb.y) > rowTol) return ga.y - gb.y
+      return ga.x - gb.x
+    })
+  const seqOrdered = byRowThenCol(seqIdxs)
+  const itemOrdered = byRowThenCol(itemIdxs)
+
+  const capacity = Math.min(seqOrdered.length, itemOrdered.length, items.length)
+  const writes = new Map<number, string>()
+
+  // ① 标题
+  const tRewrite = rewriteShapeTxBody(blocks[titleIdx].text, ["目录"])
+  if (tRewrite !== null) writes.set(titleIdx, tRewrite)
+
+  // ④ 逐项填充：序号两位 + 项标题（序号从 startNo 起，拆页时保持连续）
+  for (let k = 0; k < capacity; k++) {
+    const seqNo = String(startNo + k).padStart(2, "0")
+    const seqWrite = rewriteShapeTxBody(blocks[seqOrdered[k]].text, [seqNo])
+    if (seqWrite !== null) writes.set(seqOrdered[k], seqWrite)
+    const itemWrite = rewriteShapeTxBody(blocks[itemOrdered[k]].text, [items[k]])
+    if (itemWrite !== null) writes.set(itemOrdered[k], itemWrite)
+  }
+
+  // ⑥ 未配对的序号/项标题：清空文字（保留形状与样式），防模板示例文案冒充内容
+  for (const i of [...seqOrdered.slice(capacity), ...itemOrdered.slice(capacity)]) {
+    if (writes.has(i)) continue
+    const empty = clearShapeText(blocks[i].text)
+    if (empty !== null) writes.set(i, empty)
+  }
+
+  // 重组 XML
+  let out = ""
+  let last = 0
+  for (let i = 0; i < blocks.length; i++) {
+    out += xml.slice(last, blocks[i].start)
+    out += writes.get(i) ?? blocks[i].text
+    last = blocks[i].end
+  }
+  out += xml.slice(last)
+  return { xml: out, filled: capacity, capacity: Math.min(seqOrdered.length, itemOrdered.length) }
+}
+
 /** 标准 notesSlide 部件：body 占位 + 备注逐行成段，每行 XML 转义 */
 function notesDoc(text: string): string {
   const paras = text
@@ -721,11 +826,34 @@ export function buildFidelityDeck(template: Uint8Array, specs: FidelitySlideSpec
     const byLayout = spec.layoutFile ? pickSampleByLayout(ctx, spec.layoutFile, fitsQuadrant(lines) ? "quadrant" : undefined) : null
     const sample = byLayout ?? (lines.length || (useImage && bodySample) ? bodySample : titleSample)
     const src = ctx.xmls.get(sample.idx) ?? ""
-    // 带图页：正文限 3 行避让右侧图（正文加右内边距，不与图重叠）
-    const effLines = useImage ? lines.slice(0, 3) : lines
-    const inj = injectSlideText(src, spec.title, effLines)
-    if (inj === null) return { ok: false, reason: `sample slide ${sample.idx} cannot host title/body text` }
-    let xml = inj
+
+    // -------------------------------------------------------------------
+    // 2026-11-17（方案 C·A 线）：目录页走「两列卡片精确填充」通道。
+    // 为什么不走 injectSlideText：通用口径会把目录卡片的序号/项标题当「其余文字」
+    // 全部清空 → 目录变 6 个空卡片（实测确认）。卡片式目录必须按形状名配对填充。
+    // 填充失败（该样张不是卡片式目录）时回退通用通道，保证不倒退。
+    // -------------------------------------------------------------------
+    let xml: string
+    if (spec.agendaCards && lines.length) {
+      const filled = fillAgendaCards(src, lines, spec.agendaStartNo ?? 1)
+      if (filled) {
+        xml = filled.xml
+      } else {
+        const inj = injectSlideText(src, spec.title, lines)
+        if (inj === null) return { ok: false, reason: `sample slide ${sample.idx} cannot host agenda text` }
+        xml = inj
+      }
+    } else {
+      // 带图页：正文限 3 行避让右侧图（正文加右内边距，不与图重叠）
+      const effLines = useImage ? lines.slice(0, 3) : lines
+      const inj = injectSlideText(src, spec.title, effLines)
+      if (inj === null) return { ok: false, reason: `sample slide ${sample.idx} cannot host title/body text` }
+      xml = inj
+      // 2026-11-17（方案 C·A 线）：内容页副标题 —— skill 规范：左对齐 + 色值 #4E5969
+      if (spec.subtitle && spec.subtitle.trim()) {
+        xml = appendSubtitleShape(xml, spec.subtitle.trim(), ctx.pres)
+      }
+    }
     let rels = ctx.relss.get(sample.idx) ?? ""
     if (useImage) {
       mediaSeq += 1
@@ -762,22 +890,29 @@ export function buildFidelityDeck(template: Uint8Array, specs: FidelitySlideSpec
     }
     // P0-2 补完：结构化图示 → 可编辑形状，注入同一 spTree。
     //
-    // 为什么不复用配图通道：配图是位图（<p:pic>），客户改不了里面的模块名；
-    // 这里写的是真形状（<p:sp> / <p:cxnSp> / 表格），在 PowerPoint/WPS 里可直接改字、挪盒子。
-    // 几何：规划按 13.333×7.5 英寸版心产出，这里按模板实际版心等比缩放并居中留边，
-    // 避免 4:3 或窄版心模板上溢出到页面外。
+    // 为什么要单独一段而不是复用配图通道：配图是位图（<p:pic>），客户改不了里面的模块名；
+    // 这里写的是真形状（<p:sp>/<p:cxnSp>/表格），在 PowerPoint/WPS 里可以直接改字、挪盒子。
+    // 几何：规划按 13.333×7.5 英寸版心产出，这里按模板实际版心宽高比整体缩放并右移留边，
+    // 避免在 4:3 或窄版心模板上溢出到页面外。
     if (spec.nativeOps?.length) {
       const szm2 = /<p:sldSz cx="(\d+)" cy="(\d+)"/.exec(ctx.pres)
       const CW2 = Number(szm2?.[1]) || 12192000
       const CH2 = Number(szm2?.[2]) || 6858000
       const IN2EMU = 914400
+      // 规划坐标系：宽 12.03 英寸、版心起始 y=1.45（见 NATIVE_AREA），按可用区等比缩放
       const scale = Math.min((CW2 * 0.94) / (12.03 * IN2EMU), (CH2 * 0.72) / (5.45 * IN2EMU))
-      const dx = Math.round((CW2 - 12.03 * IN2EMU * scale) / 2) / IN2EMU
-      const scaled = spec.nativeOps.map((op) => {
-        if (op.op === "table") return { ...op, x: op.x * scale + dx, y: op.y * scale, w: op.w * scale }
-        return { ...op, x: op.x * scale + dx, y: op.y * scale, w: op.w * scale, h: op.h * scale }
+      const dx = Math.round((CW2 - 12.03 * IN2EMU * scale) / 2)
+      const topAligned = spec.nativeOps.map((op) => {
+        if (op.op === "table") return { ...op, x: op.x * scale + dx / IN2EMU, y: op.y * scale, w: op.w * scale }
+        return {
+          ...op,
+          x: op.x * scale + dx / IN2EMU,
+          y: op.y * scale,
+          w: op.w * scale,
+          h: op.h * scale,
+        }
       })
-      const { xml: figXml, count } = nativeFigureToXml(scaled, 1200 + specs.indexOf(spec) * 400)
+      const { xml: figXml, count } = nativeFigureToXml(topAligned, 1200 + specs.indexOf(spec) * 400)
       if (count > 0 && figXml) {
         const close = xml.lastIndexOf("</p:spTree>")
         if (close >= 0) xml = xml.slice(0, close) + figXml + xml.slice(close)
@@ -805,6 +940,69 @@ function bytesFromBase64(b64: string): Uint8Array {
   } catch {
     return new Uint8Array()
   }
+}
+
+/**
+ * 追加内容页副标题形状（2026-11-17，方案 C·A 线，对齐 GordenPPTSkill 规范）。
+ *
+ * skill 规范：副标题「左对齐 + 色值 #4E5969」，位于主标题下方的副标题带。
+ * 实现口径：
+ *   · 从 presentation.xml 读版心尺寸（与幻灯片同宽），按主标题占位符几何定位：
+ *     x/宽度 = 标题占位符的 x 与宽度（即「标题安全区」），y = 标题底边 + 少量间距；
+ *   · 字号 14pt、颜色 #4E5969、左对齐，不加描边；
+ *   · 插入为独立 <p:sp>（不占用母版已有形状，清理后模板无残留）。
+ * 失败（找不到标题占位符几何）时原样返回，不写副标题（不猜测位置）。
+ *
+ * @param xml 页面 XML（已注入标题/正文）
+ * @param text 副标题文本
+ * @param pres presentation.xml 文本（取版心尺寸）
+ * @returns 追加副标题后的 XML
+ */
+function appendSubtitleShape(xml: string, text: string, pres: string): string {
+  // 取标题占位符几何作为「标题安全区」；样张页标题无 xfrm 时按版心比例推导安全区
+  // （内页1 样张的标题几何继承自版式，样张 XML 里没有 <a:off>，因此必须允许推导）。
+  const spRe = /<p:sp>[\s\S]*?<\/p:sp>/g
+  let titleBlock: string | null = null
+  let m: RegExpExecArray | null
+  while ((m = spRe.exec(xml)) !== null) {
+    if (TITLE_PH_RE.test(m[0])) {
+      titleBlock = m[0]
+      break
+    }
+  }
+  if (!titleBlock) return xml
+
+  const szm = /<p:sldSz cx="(\d+)" cy="(\d+)"/.exec(pres)
+  const CW = Number(szm?.[1]) || 12192000
+  const CH = Number(szm?.[2]) || 6858000
+
+  const off = /<a:off x="(-?\d+)" y="(-?\d+)"\/>/.exec(titleBlock)
+  const ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(titleBlock)
+  // 标题安全区：有显式几何就用它；没有则按智业内页惯例推导（左边距 5%、宽 90%）
+  const titleX = off ? Number(off[1]) : Math.round(CW * 0.05)
+  const titleY = off ? Number(off[2]) : Math.round(CH * 0.03)
+  const titleCx = ext ? Number(ext[1]) : Math.round(CW * 0.9)
+  const titleCy = ext ? Number(ext[2]) : Math.round(CH * 0.1)
+
+  // 副标题几何：与标题同 x/同宽（左对齐到标题安全区），紧贴标题下方
+  const gap = Math.round(titleCy * 0.12)
+  const subY = titleY + titleCy + gap
+  const subCy = Math.max(Math.round(titleCy * 0.62), Math.round(CH * 0.045))
+  // 越界保护：副标题底部不进入业务内容区（顶部 22% 之后，与 skill QA 口径一致）
+  if (subY + subCy > Math.round(CH * 0.22)) return xml
+
+  const shapeId = 850
+  const sp =
+    `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="副标题"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
+    `<p:spPr><a:xfrm><a:off x="${titleX}" y="${subY}"/><a:ext cx="${titleCx}" cy="${subCy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>` +
+    `<p:txBody><a:bodyPr wrap="square" lIns="0" rIns="0"/><a:lstStyle/>` +
+    // 字号 14pt=1400、颜色 #4E5969（skill 规范）、左对齐
+    `<a:p><a:pPr algn="l"/><a:r><a:rPr lang="zh-CN" sz="1400" b="0"><a:solidFill><a:srgbClr val="4E5969"/></a:solidFill></a:rPr>` +
+    `<a:t>${xmlEscape(text)}</a:t></a:r></a:p></p:txBody></p:sp>`
+  const close = xml.lastIndexOf("</p:spTree>")
+  if (close < 0) return xml
+  return xml.slice(0, close) + sp + xml.slice(close)
 }
 
 /** 给正文形状的 bodyPr 补右内边距（EMU），把要点文字从右侧图片区推开 */
