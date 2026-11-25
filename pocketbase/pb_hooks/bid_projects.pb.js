@@ -76,6 +76,11 @@ onBootstrap(function (e) {
       addField({ name: 'bid_external_text', type: 'text' })
       // UX-R3 S12：主观分逐条确认（json；键=评分项编号 R1/B1，值={confirmed,strategy,confirmed_at}）
       addField({ name: 'subjective_confirmations', type: 'json' })
+      // Z02：工作区隔离 + 真实身份审计 + 乐观锁 revision（全部可空，双写期不碰旧身份字段）
+      addField({ name: 'workspace_id', type: 'text' })
+      addField({ name: 'created_by', type: 'text' })
+      addField({ name: 'updated_by', type: 'text' })
+      addField({ name: 'revision', type: 'number' })
       addField({ name: "created", type: "autodate", onCreate: true })
       addField({ name: "updated", type: "autodate", onCreate: true, onUpdate: true })
       // 用户反馈轮（2026-09-18）：长文本字段存量限制拦截十万字级招标文件保存（500 update_failed）
@@ -442,6 +447,17 @@ routerAdd("POST", "/api/bid_projects", function (e) {
     rec.set("bid_external_text", body.bid_external_text === undefined || body.bid_external_text === null ? "" : String(body.bid_external_text))
     // UX-R3 S12：主观分确认表（新项目默认空表，确认动作走 PATCH 写入）
     rec.set("subjective_confirmations", body.subjective_confirmations === undefined || body.subjective_confirmations === null ? {} : body.subjective_confirmations)
+    // Z02：revision 起点 + 真实身份审计字段 + 默认工作区（双写期旧身份字段 rh_user_id 不动）
+    try { rec.set("revision", 1) } catch (_) {}
+    var __authzUid = String(e.get("authzUserId") || "")
+    if (__authzUid) {
+      try { rec.set("created_by", __authzUid) } catch (_) {}
+      try { rec.set("updated_by", __authzUid) } catch (_) {}
+    }
+    try {
+      var __wsFound = $app.findRecordsByFilter("workspaces", "is_default = true", "-created", 1, 0)
+      if (__wsFound.length > 0) rec.set("workspace_id", String(__wsFound[0].id))
+    } catch (_) {}
     $app.save(rec)
     return e.json(200, rec.publicExport())
   } catch (err) {
@@ -512,6 +528,16 @@ routerAdd("PATCH", "/api/bid_projects/{id}", function (e) {
       }
     } catch (_) {}
     // IDOR fix: owner transfer disabled
+    // Z02 乐观锁合同：body.expected_revision 提供时校验（不匹配 → 409 + 最新 revision，不丢本地稿由前端处理）；
+    // 未提供时保持旧行为（过渡期兼容）。无论是否提供，成功保存都会 revision+1（单调递增）。
+    var __currentRevision = 0
+    try { __currentRevision = Number(rec.get("revision") || 0) } catch (_) { __currentRevision = 0 }
+    if ("expected_revision" in body && body.expected_revision !== undefined && body.expected_revision !== null && body.expected_revision !== "") {
+      var __expected = Number(body.expected_revision)
+      if (isNaN(__expected) || __expected !== __currentRevision) {
+        return e.json(409, { error: "revision_conflict", message: "项目已被他人保存新版本，请查看差异后重试", latest_revision: __currentRevision })
+      }
+    }
     if ("project_name" in body) rec.set("project_name", body.project_name === undefined || body.project_name === null ? "" : String(body.project_name))
     if ("tender_no" in body) rec.set("tender_no", body.tender_no === undefined || body.tender_no === null ? "" : String(body.tender_no))
     if ("hospital" in body) rec.set("hospital", body.hospital === undefined || body.hospital === null ? "" : String(body.hospital))
@@ -562,7 +588,49 @@ routerAdd("PATCH", "/api/bid_projects/{id}", function (e) {
     if ("bid_external_text" in body) rec.set("bid_external_text", body.bid_external_text === undefined || body.bid_external_text === null ? "" : String(body.bid_external_text))
     // UX-R3 S12：主观分逐条确认表（json；键=评分项编号 R1/B1，值={confirmed,strategy,confirmed_at}）
     if ("subjective_confirmations" in body) rec.set("subjective_confirmations", body.subjective_confirmations)
+    // Z02：updated_by 审计 + revision 单调递增（revision 字段不进 PATCH 白名单，客户端不可伪造）
+    var __authzUid2 = String(e.get("authzUserId") || "")
+    if (__authzUid2) {
+      try { rec.set("updated_by", __authzUid2) } catch (_) {}
+    }
+    try { rec.set("revision", __currentRevision + 1) } catch (_) {}
     $app.save(rec)
+    // Z03 失效传播：内容字段变化 → 该项目 pending/approved 复核全部置 superseded 并留事件。
+    // 非内容字段（派生分析产物/工作流/结果/生命周期）不触发——stage_gates 等已降级为 checklist。
+    // 判据是「补集」：新增业务字段默认按内容处理（失败关闭方向，宁多失效不漏失效）。
+    // 即便此处失效遗漏，审批与导出前的哈希重算仍会拒绝（三重判据兜底）。
+    try {
+      var NON_CONTENT_FIELDS = ["stage", "stage_gates", "manual_review", "parse_report", "dup_report", "void_check", "ai_review", "text_audit", "submission_check", "archived", "deleted_at", "bid_result", "bid_amount", "lost_reason", "result_synced_at", "opportunity_id"]
+      var contentChanged = false
+      for (var ck in body) {
+        if (ck === "expected_revision") continue
+        if (NON_CONTENT_FIELDS.indexOf(ck) === -1) { contentChanged = true; break }
+      }
+      if (contentChanged) {
+        var __stale = []
+        try { __stale = $app.findRecordsByFilter("deliverable_reviews", "project_id = {:pid} && (status = 'pending' || status = 'approved')", "-created", 50, 0, { pid: id }) } catch (_) { __stale = [] }
+        for (var tsi = 0; tsi < __stale.length; tsi++) {
+          try {
+            __stale[tsi].set("status", "superseded")
+            $app.save(__stale[tsi])
+            try {
+              var __evRec = new Record($app.findCollectionByNameOrId("review_events"))
+              __evRec.set("review_id", String(__stale[tsi].id))
+              __evRec.set("project_id", id)
+              __evRec.set("deliverable_type", String(__stale[tsi].get("deliverable_type") || ""))
+              __evRec.set("content_hash", String(__stale[tsi].get("content_hash") || ""))
+              __evRec.set("event", "invalidate")
+              __evRec.set("actor", __authzUid2)
+              __evRec.set("comment", "项目内容修改，复核自动失效")
+              $app.save(__evRec)
+            } catch (_) {}
+          } catch (_) {}
+        }
+        if (__stale.length > 0) {
+          try { $app.logger().warn("bid_projects content changed, reviews invalidated", "id", id, "count", __stale.length) } catch (_) {}
+        }
+      }
+    } catch (_) {}
     return e.json(200, rec.publicExport())
   } catch (err) {
     var msg = String(err && err.message || err)

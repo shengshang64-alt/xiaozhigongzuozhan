@@ -1,0 +1,124 @@
+{
+  "algorithm": "sha256(canonicalJson)",
+  "canonical_rules": [
+    "object keys sorted by codepoint",
+    "arrays keep order",
+    "strings CRLF/CR normalized to LF",
+    "compact serialization, no whitespace",
+    "numbers via JSON.stringify, non-finite to null"
+  ],
+  "cases": [
+    {
+      "name": "simple_object",
+      "input": {
+        "a": 1,
+        "b": "x"
+      },
+      "canonical": "{\"a\":1,\"b\":\"x\"}",
+      "content_hash": "ecf9e98ec0641e23113ff3ce8bdc78d0ddd249886517fd4a7f68cc83d4e65667"
+    },
+    {
+      "name": "key_order_permuted",
+      "input": {
+        "b": "x",
+        "a": 1
+      },
+      "canonical": "{\"a\":1,\"b\":\"x\"}",
+      "content_hash": "ecf9e98ec0641e23113ff3ce8bdc78d0ddd249886517fd4a7f68cc83d4e65667"
+    },
+    {
+      "name": "crlf_normalized",
+      "input": {
+        "t": "line1\r\nline2\rline3\nline4"
+      },
+      "canonical": "{\"t\":\"line1\\nline2\\nline3\\nline4\"}",
+      "content_hash": "7bbacffd1b78438a83265f144f2f02480912d1f78f7245c402433d111d2a11c0"
+    },
+    {
+      "name": "lf_equivalent",
+      "input": {
+        "t": "line1\nline2\nline3\nline4"
+      },
+      "canonical": "{\"t\":\"line1\\nline2\\nline3\\nline4\"}",
+      "content_hash": "7bbacffd1b78438a83265f144f2f02480912d1f78f7245c402433d111d2a11c0"
+    },
+    {
+      "name": "array_order_a",
+      "input": {
+        "arr": [
+          1,
+          2,
+          3
+        ]
+      },
+      "canonical": "{\"arr\":[1,2,3]}",
+      "content_hash": "302ccb1b18ee904077285b8dabc9f1f078ee4f89312844fc11a4cf4a26e1801e"
+    },
+    {
+      "name": "array_order_b",
+      "input": {
+        "arr": [
+          3,
+          2,
+          1
+        ]
+      },
+      "canonical": "{\"arr\":[3,2,1]}",
+      "content_hash": "1cfbb6e16dd68e057f2ae5021f74a7a51d71f75115d9894a1316ccc04dc10de5"
+    },
+    {
+      "name": "nested_realistic",
+      "input": {
+        "schema": "openbidkit.review-content/v1",
+        "project_id": "p1",
+        "bid_chapters": [
+          {
+            "id": "c1",
+            "title": "方案",
+            "content": "正文A"
+          },
+          {
+            "id": "c2",
+            "title": "运维",
+            "content": "正文B"
+          }
+        ],
+        "response_map": {
+          "rows": [
+            {
+              "clause": "C-01",
+              "level": "full"
+            }
+          ]
+        },
+        "figures_enabled": true,
+        "section_words": 1500
+      },
+      "canonical": "{\"bid_chapters\":[{\"content\":\"正文A\",\"id\":\"c1\",\"title\":\"方案\"},{\"content\":\"正文B\",\"id\":\"c2\",\"title\":\"运维\"}],\"figures_enabled\":true,\"project_id\":\"p1\",\"response_map\":{\"rows\":[{\"clause\":\"C-01\",\"level\":\"full\"}]},\"schema\":\"openbidkit.review-content/v1\",\"section_words\":1500}",
+      "content_hash": "7fb33b0d86c687caf91f269d3c4a46ee5304f45e198d984488b0631729e292e6"
+    },
+    {
+      "name": "unicode",
+      "input": {
+        "hospital": "某市人民医院",
+        "terms": [
+          "血液净化",
+          "中医康复"
+        ]
+      },
+      "canonical": "{\"hospital\":\"某市人民医院\",\"terms\":[\"血液净化\",\"中医康复\"]}",
+      "content_hash": "8dc9fb12bd4e9def38aa7b4d44435a6ba78143d440c2f99d289a772ccfc9a6f6"
+    },
+    {
+      "name": "null_and_empty",
+      "input": {
+        "a": null,
+        "b": "",
+        "c": 0,
+        "d": false
+      },
+      "canonical": "{\"a\":null,\"b\":\"\",\"c\":0,\"d\":false}",
+      "content_hash": "e87377cc0654073805eca372e7ef9ffb876f7baa8c3366742e2c45de29d87520"
+    }
+  ]
+}

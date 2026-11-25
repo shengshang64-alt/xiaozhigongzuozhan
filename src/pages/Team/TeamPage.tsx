@@ -38,7 +38,8 @@ const ROLE_BADGE_VARIANT: Record<string, "success" | "neutral" | "warning"> = {
 // UX-R2（docs/ux-review-2026-11 §二十二）：各角色一行权限说明
 const ROLE_DESC: Record<string, string> = {
   admin: "全部权限，含团队管理与模型配置",
-  editor: "业务数据读写（客户 / 商机 / 标书 / 方案）",
+  writer: "业务数据读写（客户 / 商机 / 标书 / 方案）",
+  reviewer: "独立复核：通过/驳回，不写正文（不得审自己的提交）",
   viewer: "仅查看，不能修改任何数据",
 }
 
@@ -222,7 +223,7 @@ export function TeamPage(p: UseTeam) {
             <DialogDescription>选择新角色后点「确认修改」生效；改角色不会删除该成员的数据。</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            {(p.roleOptions ?? ["admin", "editor", "viewer"]).map((r) => (
+            {(p.roleOptions ?? ["admin", "writer", "reviewer", "viewer"]).map((r) => (
               <label
                 key={r}
                 className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${

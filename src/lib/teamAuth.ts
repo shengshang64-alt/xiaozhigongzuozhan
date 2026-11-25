@@ -7,7 +7,17 @@ import { getPocketBaseUrl } from "@/lib/pb"
 import { clearKbCache } from "@/lib/kbDocCache"
 import { clearLlmCache } from "@/lib/llmCache"
 
-export type TeamRole = "admin" | "editor" | "viewer"
+// Z01 角色值域：admin | writer | reviewer | viewer。旧值 editor 由 normalizeTeamRole 永久兼容为 writer
+// （服务端 AUTHZ-SHARED 区同规则；存量档案由 pb_hooks bootstrap 一次性迁移）。
+export type TeamRole = "admin" | "writer" | "reviewer" | "viewer"
+
+/** 旧值/未知值归一化：editor→writer；未知角色返回 null（失败关闭，调用方按无权限处理）。 */
+export function normalizeTeamRole(raw: string | null | undefined): TeamRole | null {
+  const s = String(raw ?? "").trim().toLowerCase()
+  if (s === "editor") return "writer"
+  if (s === "admin" || s === "writer" || s === "reviewer" || s === "viewer") return s
+  return null
+}
 
 export type TeamProfile = {
   id: string
@@ -33,7 +43,11 @@ export function getCachedTeamProfile(): TeamProfile | null {
     const raw = localStorage.getItem(PROFILE_KEY)
     if (!raw) return null
     const p = JSON.parse(raw) as TeamProfile
-    return p && p.id && p.role ? p : null
+    if (!p || !p.id) return null
+    // Z01：角色归一化后复检——旧 editor 档案透明升级为 writer；未知角色档案视为无效（失败关闭）
+    const role = normalizeTeamRole(p.role)
+    if (!role) return null
+    return { ...p, role }
   } catch {
     return null
   }
@@ -208,6 +222,7 @@ export async function teamUpdateMember(
 
 export const TEAM_ROLE_LABELS: Record<TeamRole, string> = {
   admin: "管理员",
-  editor: "编辑",
+  writer: "编写员",
+  reviewer: "复核员",
   viewer: "只读",
 }

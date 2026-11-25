@@ -13,11 +13,12 @@ import {
   type TeamRole,
 } from "@/lib/teamAuth"
 
-const ROLE_OPTIONS: TeamRole[] = ["admin", "editor", "viewer"]
+// Z01 角色值域：admin/writer/reviewer/viewer（旧 editor 由 teamAuth 归一化兼容）
+const ROLE_OPTIONS: TeamRole[] = ["admin", "writer", "reviewer", "viewer"]
 
 export type NewMemberForm = { name: string; email: string; password: string; role: TeamRole }
 
-const EMPTY_FORM: NewMemberForm = { name: "", email: "", password: "", role: "editor" }
+const EMPTY_FORM: NewMemberForm = { name: "", email: "", password: "", role: "writer" }
 
 export function useTeam() {
   const currentProfile = getCachedTeamProfile()
