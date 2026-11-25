@@ -1,0 +1,64 @@
+# 小智工作站 · 门禁 CI（与 AGENTS.md「门禁」表一一对应）
+#
+# 目的：把本地四道门禁原样搬到 CI，避免「只有本机绿、远端无人复算」。
+# 口径纪律：CI 只跑门禁，不改任何基线数字；数字以 eslint-budget.json / _loop_state.json 为准。
+#
+# 已知盲区（刻意保留、不伪装成绿）：
+#   · vitest 有 11 例 skip，来自本机夹具 / 盘符路径 / 真实 pb_data 缺失
+#     （generate-format-materials、generate-ppt-kb-materials、pdfScanLayer、e2eRealParse 等）。
+#     CI 上没有 pocketbase/pb_data（.gitignore 已忽略，21.9GB 不进仓库），这批用例会 skip 而不是失败。
+#     因此 CI 的 vitest 只证明「非真实库用例全绿」，真实语料链路仍需本机跑。
+#   · 因此不要给这些用例加「CI 上强制失败」的开关——那只会把盲区变成红灯噪音。
+name: gates
+
+on:
+  push:
+    branches: [main, master, "delivery/*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖（严格按 lockfile）
+        run: pnpm install --frozen-lockfile
+
+      # 门禁 1：类型检查，0 error
+      - name: 门禁 1 · tsc
+        run: npx tsc -b
+
+      # 门禁 2：构建。本地需要 CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD 是因为本机沙箱注入了
+      # safe-delete 守卫（阈值 50，dist/assets 有 260+ 文件）；CI 上是普通 shell，
+      # 这里显式设成同值只是为了「本地与 CI 命令逐字一致」，没有副作用。
+      - name: 门禁 2 · vite build
+        run: npx vite build
+        env:
+          CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD: "100000"
+
+      # 门禁 3：vitest 全绿（skip 不计失败，见文件头「已知盲区」）
+      - name: 门禁 3 · vitest
+        run: npx vitest run --reporter=dot
+
+      # 门禁 4：eslint 债务预算 + 与账本同源（比裸 eslint 更严：超预算或口径分裂都会 exit 1）
+      - name: 门禁 4 · eslint 预算
+        run: node scripts/health/verify-eslint-budget.mjs
+
+      # 刻意不进 CI：scripts/health/verify-pb-migrations.mjs 依赖 vibex-local/bin/windows/pocketbase.exe
+      # （仅 Windows 二进制），ubuntu runner 上无法执行；它继续留在 `pnpm health:manual` 由本机跑。

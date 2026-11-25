@@ -71,3 +71,11 @@ _intel_audit.js
 # 常驻守护运行时产物（PID 与误落盘的锁文件路径，不入库）
 dev-supervisor.pid
 *.pid
+
+# Z04 导出执行器运行时数据(payload/输出/共享令牌),不入库
+pocketbase/export-store/
+
+# 临时取证/诊断产物(eslint JSON 快照、pptx/pdf 试渲染、打包压测件),不入库
+.scratch/
+# 根目录散落的 .scratch-* 临时文件（.scratch/ 目录之外的历史写法），同口径不入库
+.scratch-*

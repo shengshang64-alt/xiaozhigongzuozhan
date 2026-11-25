@@ -4,3 +4,16 @@ allowBuilds:
   core-js: false
   less: false
   protobufjs: false
+minimumReleaseAgeExclude:
+  - '@types/react@19.3.1'
+  - 'dompurify@3.4.18'
+overrides:
+  # 仅拉传递依赖的补丁/次版本，不改直接依赖声明：
+  # lodash-es 4.17.23 命中 1 high（_.template 键名注入）+ 1 moderate（_.unset 原型污染），补丁线 ≥4.17.24
+  lodash-es: ^4.18.1
+  # dompurify 3.4.16 命中 3 low（IN_PLACE / SAFE_FOR_TEMPLATES / SMIL），补丁线 ≥3.4.17
+  dompurify: ^3.4.18
+  # image-size 1.2.1 命中 2 high（ICNS / JXL 解析越界），补丁线 ≥2.0.3。
+  # 只限 pptxgenjs 这一条链：已核 dist 四个产物（cjs/es/bundle/min）对 image-size 引用 0 次，
+  # 属「声明了但没用」的依赖，升级到 2.x 不影响运行时；不动 less 那条（image-size@0.5.5 属 devDependency 链）。
+  'pptxgenjs>image-size': ^2.0.3
