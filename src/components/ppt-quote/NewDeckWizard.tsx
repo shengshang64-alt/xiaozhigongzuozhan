@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Camera, Loader2, Sparkles, X } from "lucide-react"
 import { AUDIENCES, DECK_TYPES, type DeckTypeKey, type MaterialRef, type MaterialOption } from "@/pages/PptQuote/pptQuoteTypes"
-import type { ImageSearchProvider } from "@/pages/PptQuote/imageSearch"
 import { MaterialPicker } from "./MaterialPicker"
 import { DeckMaterialPanel } from "./DeckMaterialPanel"
 import { DeckTemplateStep } from "./DeckTemplateStep"
@@ -39,11 +38,9 @@ type NewDeckWizardProps = {
   onGenerate: () => void
   /** 「AI 生成 PPT」按钮旁的带入技能选择器（页面注入） */
   deckPickerSlot?: ReactNode
-  /** 自动配图开关与参数（"search+ai" = 搜图 + AI 插画） */
+  /** 整册配图开关（2026-11-19：只取本地 01_架构图；"search+ai" 保留为兼容值，行为同 "search"） */
   autoFigureMode: "off" | "search" | "search+ai"
   setAutoFigureMode: (v: "off" | "search" | "search+ai") => void
-  autoFigureProvider: ImageSearchProvider
-  setAutoFigureProvider: (v: ImageSearchProvider) => void
   // 2026-10-30 四步向导：素材 / 模板 / 大纲
   templateName?: string | null
   templateOutline?: TemplateOutline | null
@@ -96,8 +93,6 @@ export function NewDeckWizard({
   deckPickerSlot,
   autoFigureMode,
   setAutoFigureMode,
-  autoFigureProvider,
-  setAutoFigureProvider,
   templateName = null,
   templateOutline = null,
   layoutMapping = {},
@@ -443,12 +438,12 @@ export function NewDeckWizard({
               {targetPageCount > 10 ? "（页数较多时分批生成，请耐心等待）" : ""}，生成后可逐页精修、真实配图后导出。按实际 token 用量扣费。
             </p>
 
-            {/* 自动配图开关 */}
+            {/* 整册配图来源（2026-11-19：只取本地架构图，不联网、不生图） */}
             <div className="mt-3.5 rounded-md border border-border bg-muted/40 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Camera className="h-3.5 w-3.5 text-indigo-500" />
-                  自动为推荐配图页拉真实图片
+                  整册配图：从本地架构图库取
                 </p>
                 <select
                   value={autoFigureMode}
@@ -457,28 +452,13 @@ export function NewDeckWizard({
                   className="ml-auto h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                 >
                   <option value="off">不自动（逐页手动）</option>
-                  <option value="search">仅联网搜图（免费）</option>
-                  <option value="search+ai">搜图 + AI 插画（抽象页走生图）</option>
+                  <option value="search">生成后自动匹配本地架构图</option>
                 </select>
-                {autoFigureMode !== "off" ? (
-                  <select
-                    value={autoFigureProvider}
-                    onChange={(e) => setAutoFigureProvider(e.target.value as ImageSearchProvider)}
-                    disabled={deckGenerating}
-                    className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
-                  >
-                    <option value="pixabay">Pixabay（中文直搜）</option>
-                    <option value="pexels">Pexels</option>
-                    <option value="unsplash">Unsplash</option>
-                  </select>
-                ) : null}
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 {autoFigureMode === "off"
-                  ? "不自动配图，逐页在图框内部手工选图；可随时切回自动（默认：搜图 + AI 插画）。"
-                  : autoFigureMode === "search+ai"
-                    ? "抽象概念页（AI 插画）走服务端 AI 生图，其余页仍按 Pexels/Unsplash/Pixabay 搜图，素材库本地命中优先。生图需在 sidecar 配好 ZX_AI_IMAGE_*（或数据库里的图像模型凭据）；未配置或生图失败会自动退回搜图，不阻断生成。真实产品界面/资质/Logo 类页面永不生图。"
-                    : "仅 Pexels/Unsplash/Pixabay 图库（素材库本地命中优先）。需先在逐页编辑里的 “API Key” 面板写好 Key（或写入 .env.local）；无 Key 会自动跳过。"}
+                  ? "不自动配图，生成后在编辑器逐页手动匹配或上传。"
+                  : "只匹配素材库里分类为「01_架构图」的图；配不上的页标「缺本地架构图」，改用自绘架构/流程/表格页。不联网搜图、不生成 AI 插画，产品界面/资质/Logo 也不会生图。"}
               </p>
             </div>
             {deckGenerating && (

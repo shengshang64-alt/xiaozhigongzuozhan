@@ -107,6 +107,7 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
         detailLabel={p.activeView === "deck" ? "PPT 列表" : "报价列表"}
         onBackToList={p.activeView === "deck" ? backToDeckListTab : backToQuoteListTab}
         modelOptions={p.modelOptions}
+        modelsLoading={p.modelOptionsLoading}
         selectedModelKey={p.selectedModelKey}
         onSelectModel={p.handleSelectModel}
       />
@@ -190,8 +191,6 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               deckPickerSlot={<SkillPickerFor scope="ppt-deck" source={p.deckSkills} />}
               autoFigureMode={p.autoFigureMode}
               setAutoFigureMode={p.setAutoFigureMode}
-              autoFigureProvider={p.autoFigureProvider}
-              setAutoFigureProvider={p.setAutoFigureProvider}
               // 2026-10-30 四步向导：素材 / 模板 / 大纲
               templateName={p.deckTemplateName ?? null}
               templateOutline={p.templateOutline}
@@ -262,8 +261,6 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               searchAndAttachImage={p.searchAndAttachImage}
               attachImageFromLibrary={p.attachImageFromLibrary}
               reloadLocalMaterials={p.reloadLocalMaterials}
-              autoFigureProvider={p.autoFigureProvider}
-              setAutoFigureProvider={p.setAutoFigureProvider}
               slideFigureBusy={p.slideFigureBusy}
               blankSlideCount={p.blankSlideCount}
               fillingBlank={p.fillingBlank}

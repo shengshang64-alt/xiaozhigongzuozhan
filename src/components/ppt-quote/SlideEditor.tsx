@@ -3,7 +3,6 @@ import {
   Camera,
   Image as ImageIcon,
   Images,
-  Key,
   Link2,
   Loader2,
   Minimize2,
@@ -25,18 +24,7 @@ import {
   type Slide,
   type SlideLayout,
 } from "@/pages/PptQuote/pptQuoteTypes"
-import {
-  getImageSearchKey,
-  setImageSearchKey,
-  type ImageSearchProvider,
-} from "@/pages/PptQuote/imageSearch"
 import { BidFigure } from "@/components/bid-workspace/BidFigure"
-import {
-  AI_PROVIDER_PRESETS,
-  getAiImageConfig,
-  setAiImageConfig,
-  type AiProviderKind,
-} from "@/pages/PptQuote/aiImageProvider"
 
 type ImagePool = { source: string; loading: boolean; urls: string[]; error: string }
 
@@ -69,9 +57,6 @@ type SlideEditorProps = {
   onApplyPoolImagesToHinted: () => void
   /** 逐页联网搜图（默认拿本页 imageHint/标题作为 query） */
   onSearchImage?: (query?: string) => Promise<boolean>
-  /** 当前首选图搜 Provider，受控于上层 */
-  autoFigureProvider?: ImageSearchProvider
-  setAutoFigureProvider?: (v: ImageSearchProvider) => void
   /** 本页当前正在跑的图相关任务（逐页 busy） */
   figureBusyKind?: "search" | ""
   /** R-008：打开「从素材库选图」弹窗（弹窗由上层承载） */
@@ -128,8 +113,6 @@ export function SlideEditor({
   onClearImage,
   onApplyPoolImagesToHinted,
   onSearchImage,
-  autoFigureProvider = "pexels",
-  setAutoFigureProvider,
   figureBusyKind = "",
   onPickFromLibrary,
 }: SlideEditorProps) {
@@ -140,11 +123,6 @@ export function SlideEditor({
   const [pastedUrl, setPastedUrl] = useState("")
   // 逐页搜图：临时关键词（默认取本页 imageHint，不传则后端自动取）
   const [figureQuery, setFigureQuery] = useState("")
-  const [keyPanelOpen, setKeyPanelOpen] = useState(false)
-  const [pexelsKeyDraft, setPexelsKeyDraft] = useState(() => getImageSearchKey("pexels"))
-  // 2026-10-31：AI 生图配置（用户反馈"在哪配置"——原来只能改环境变量重启 sidecar）
-  const [aiCfgDraft, setAiCfgDraft] = useState(() => getAiImageConfig())
-  const [unsplashKeyDraft, setUnsplashKeyDraft] = useState(() => getImageSearchKey("unsplash"))
   const fileRef = useRef<HTMLInputElement>(null)
   // B5：精修落定（slideAiKind 非空 → null）后清掉本地草稿，界面始终显示精修结果，
   // 杜绝旧草稿优先显示导致的双向不一致与失焦回写覆盖
@@ -171,6 +149,8 @@ export function SlideEditor({
   const hasChart = !!slide.chart
   const hasKpi = !!slide.kpi?.length
   const imageDisabled = refineLocked || imageBusy
+  // 已标缺的页给一枚可见标记：用户一眼能看出"这页不是漏配，是本地没有架构图"
+  const missingLocalArchitecture = (slide.pendingFields ?? []).some((f) => f.includes("缺本地架构图"))
   return (
     <div className="rounded-lg border border-border bg-card shadow-md">
       <div className="flex min-h-14 items-center justify-between gap-2 border-b border-border px-4">
@@ -329,9 +309,14 @@ export function SlideEditor({
           <div className="mt-3.5 border-t border-border pt-3.5">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <ImageIcon className="h-3.5 w-3.5 text-primary" />
-              真实配图
+              本页配图
               {slide.imageHint ? (
-                <span className="badge-neutral font-normal">AI 建议：{slide.imageHint}</span>
+                <span className="badge-neutral font-normal">配图意图：{slide.imageHint}</span>
+              ) : null}
+              {missingLocalArchitecture && !slide.image ? (
+                <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-normal text-warning">
+                  缺本地架构图
+                </span>
               ) : null}
             </p>
 
@@ -357,6 +342,10 @@ export function SlideEditor({
                   </button>
                 </div>
               </div>
+            ) : missingLocalArchitecture ? (
+              <p className="mt-1 text-xs text-warning">
+                本页缺本地架构图：素材库里没有匹配的「01_架构图」。补一张后点下方「匹配本地架构图」，或手动上传。
+              </p>
             ) : (
               <p className="mt-1 text-xs text-muted-foreground">本页尚未配图</p>
             )}
@@ -461,153 +450,23 @@ export function SlideEditor({
               图片经服务端代理下载后以数据内嵌，导出的 PPT 无外链、离线可看。
             </p>
 
-            {/* 联网搜图 / 素材库 */}
+            {/* 本地架构图 / 素材库 */}
             <div className="mt-3.5 border-t border-border pt-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Camera className="h-3.5 w-3.5 text-indigo-500" />
-                  联网搜图 / 素材库
+                  本地架构图 / 素材库
                 </p>
-                <select
-                  value={autoFigureProvider}
-                  onChange={(e) => setAutoFigureProvider?.(e.target.value as ImageSearchProvider)}
-                  disabled={imageDisabled}
-                  className="ml-auto h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
-                >
-                  <option value="pixabay">Pixabay 图库（中文直搜）</option>
-                  <option value="pexels">Pexels 图库</option>
-                  <option value="unsplash">Unsplash 图库</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setKeyPanelOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <Key className="h-3 w-3" />
-                  API Key
-                </button>
+                <span className="ml-auto text-[10px] text-muted-foreground">
+                  只匹配素材库里分类为「01_架构图」的图，不联网
+                </span>
               </div>
-
-              {keyPanelOpen ? (
-                <div className="mt-2 space-y-2 rounded-md border border-border bg-background/60 p-2.5">
-                  <p className="text-[11px] text-muted-foreground">
-                    国内无网墙时 Pexels 一般可达；Unsplash 需能访问国际接口。Key 仅存本地 localStorage，不上传。
-                  </p>
-                  <label className="block">
-                    <span className="text-[11px] text-muted-foreground">Pexels API Key</span>
-                    <input
-                      value={pexelsKeyDraft}
-                      onChange={(e) => setPexelsKeyDraft(e.target.value)}
-                      onBlur={() => setImageSearchKey("pexels", pexelsKeyDraft)}
-                      placeholder="例：xxxxxxxxxxxxxx"
-                      className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[11px] text-muted-foreground">Unsplash Access Key</span>
-                    <input
-                      value={unsplashKeyDraft}
-                      onChange={(e) => setUnsplashKeyDraft(e.target.value)}
-                      onBlur={() => setImageSearchKey("unsplash", unsplashKeyDraft)}
-                      placeholder="例：xxxxxxxxxxxxxx"
-                      className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    />
-                  </label>
-                  <p className="text-[10px] text-muted-foreground">
-                    一次性写入环境变量则取 <code className="rounded bg-muted px-1">VITE_PEXELS_API_KEY</code> / <code className="rounded bg-muted px-1">VITE_UNSPLASH_ACCESS_KEY</code>（需重启 Vite）。
-                  </p>
-
-                  {/* 2026-10-31：AI 生图配置（用户问「AI 生图在哪配置」——原来只能改环境变量重启 sidecar） */}
-                  <div className="mt-3 space-y-2 border-t border-border pt-2.5">
-                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
-                      <Wand2 className="h-3 w-3 text-indigo-500" />
-                      AI 生图（用于抽象概念配图）
-                    </p>
-                    <label className="block">
-                      <span className="text-[11px] text-muted-foreground">服务商</span>
-                      <select
-                        value={aiCfgDraft.provider}
-                        onChange={(e) => {
-                          const provider = e.target.value as AiProviderKind | ""
-                          const preset = provider ? AI_PROVIDER_PRESETS[provider as AiProviderKind] : null
-                          const next = {
-                            provider,
-                            key: aiCfgDraft.key,
-                            model: preset?.defaultModel ?? "",
-                            base: aiCfgDraft.base,
-                          }
-                          setAiCfgDraft(next)
-                          setAiImageConfig(next)
-                        }}
-                        className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <option value="">（未配置，用图库搜图）</option>
-                        {(Object.keys(AI_PROVIDER_PRESETS) as AiProviderKind[]).map((k) => (
-                          <option key={k} value={k}>
-                            {AI_PROVIDER_PRESETS[k].label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {aiCfgDraft.provider ? (
-                      <>
-                        <label className="block">
-                          <span className="text-[11px] text-muted-foreground">
-                            API Key
-                            {AI_PROVIDER_PRESETS[aiCfgDraft.provider as AiProviderKind]?.keyUrl ? (
-                              <a
-                                href={AI_PROVIDER_PRESETS[aiCfgDraft.provider as AiProviderKind].keyUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="ml-1 text-primary hover:underline"
-                              >
-                                去申请
-                              </a>
-                            ) : null}
-                          </span>
-                          <input
-                            type="password"
-                            value={aiCfgDraft.key}
-                            onChange={(e) => {
-                              const next = { ...aiCfgDraft, key: e.target.value }
-                              setAiCfgDraft(next)
-                              setAiImageConfig(next)
-                            }}
-                            placeholder="粘贴 Key，仅存本地"
-                            className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="text-[11px] text-muted-foreground">模型</span>
-                          <input
-                            value={aiCfgDraft.model}
-                            onChange={(e) => {
-                              const next = { ...aiCfgDraft, model: e.target.value }
-                              setAiCfgDraft(next)
-                              setAiImageConfig(next)
-                            }}
-                            placeholder={AI_PROVIDER_PRESETS[aiCfgDraft.provider as AiProviderKind]?.defaultModel}
-                            className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                        </label>
-                        <p className="text-[10px] leading-relaxed text-muted-foreground">
-                          {AI_PROVIDER_PRESETS[aiCfgDraft.provider as AiProviderKind]?.note}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-[10px] leading-relaxed text-muted-foreground">
-                        不配置也能用：抽象概念页会退回图库搜图。想用 AI 画插画再选服务商。
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : null}
 
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                   value={figureQuery}
                   onChange={(e) => setFigureQuery(e.target.value)}
-                  placeholder={slide.imageHint ? `默认使用 AI 关键词：“${slide.imageHint}”，留空即可` : "默认使用页标题，或自定义关键词…"}
+                  placeholder={slide.imageHint ? `默认用本页配图意图：“${slide.imageHint}”，留空即可` : "默认用页标题，或填要匹配的架构主题…"}
                   disabled={imageDisabled}
                   className="h-8 min-w-[220px] flex-1 rounded-md border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                 />
@@ -617,11 +476,11 @@ export function SlideEditor({
                     void onSearchImage?.(figureQuery.trim() || undefined)
                   }}
                   disabled={imageDisabled || figureBusyKind !== "" || !onSearchImage}
-                  title={onSearchImage ? "" : "本页当前不支持搜图"}
+                  title={onSearchImage ? "在本地素材库「01_架构图」里匹配本页配图" : "本页当前不支持配图匹配"}
                   className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-card-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {figureBusyKind === "search" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                  联网搜图首张
+                  匹配本地架构图
                 </button>
                 <button
                   type="button"
@@ -635,7 +494,7 @@ export function SlideEditor({
                 </button>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                搜图命中后自动取首张（素材库本地命中优先），失败不阻断，可逐页手动重试。
+                本地未命中时不会联网搜图、也不会生成插画，本页标「缺本地架构图」；需要别的图请用上方「素材库选图」或「上传本地图片」。
               </p>
             </div>
           </div>

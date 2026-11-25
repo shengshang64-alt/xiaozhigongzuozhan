@@ -12,16 +12,16 @@ import {
 import type { Slide } from "./pptQuoteTypes"
 
 // ---------------------------------------------------------------------------
-// 补齐 6 验收测试：全册视觉计划
+// 全册视觉计划验收测试（2026-11-19 按配图来源收口改写）
 //
-// 需求原文（§六.1）：
-//   「系统必须先理解整份 PPT 的主题、受众、叙事逻辑、公司模板和参考素材，
-//     再制定全册视觉计划，禁止只根据单页标题随机搜图。」
+// 用户口径：整册配图只从本地素材库「01_架构图」取；配不上标「缺本地架构图」，
+// 不用网图、AI 插画、医院外景/病房氛围图顶上。
 //
-// 本测试锁住三个关键点：
-//   ① 配图决策按**内容语义**（架构页不能配医院大楼照片）
-//   ② 不为"图文并茂"强行配图（论述页应 none）
-//   ③ 产品界面/Logo 绝不 AI 编（只能用户上传）
+// 本测试锁住：
+//   ① 决策**不再产出 stockPhoto / aiIllustration**；
+//   ② 架构语义页 → localArchitecture（执行层去本地库匹配）；
+//   ③ 产品界面/Logo 绝不 AI 编（决策不会选 productScreenshot）；
+//   ④ 不硬凑配图：论述页/章节页/KPI 页 → none。
 // ---------------------------------------------------------------------------
 
 function mk(p: Partial<Slide> & { title?: string }): Slide {
@@ -29,8 +29,11 @@ function mk(p: Partial<Slide> & { title?: string }): Slide {
   } as Slide
 }
 
+/** 决策允许产出的全部类型（网图/AI 插画已停用） */
+const DECIDABLE: string[] = ["none", "companyAsset", "vectorDiagram", "chart", "localArchitecture", "productScreenshot"]
+
 describe("decideSlideVisual：单页决策按内容语义", () => {
-  const tone: VisualTone = "photographic"
+  const tone: VisualTone = "mixed"
 
   it("架构页 → 自绘图示（不能配照片，照片说不清系统关系）", () => {
     const s = mk({
@@ -62,31 +65,42 @@ describe("decideSlideVisual：单页决策按内容语义", () => {
     expect(p.reason).toContain("分散注意力")
   })
 
-  it("论述页按标题推导检索词配图（2026-10-30 行为变更）", () => {
-    // 变更原因：用户反馈「PPT 还是没有生图」。原实现在这里返回 none，
-    // 而模型生成的页面绝大多数是 bullets 且不填 imageHint → 全册 0 页配图。
-    // 现改为：论述页也按「标题+首条要点」推导检索词。
-    // 「不强行配图」的约束由**配额控制**保证（见 buildDeckVisualPlan 的 maxImageRatio），
-    // 不再靠单页一律返回 none 实现。
+  it("有 imageHint 的架构主题页 → localArchitecture（不再按实景/抽象二分）", () => {
+    const s = mk({ title: "总体架构", imageHint: "一体化平台总体架构", layout: "image-right" })
+    const p = decideSlideVisual(s, tone)
+    expect(p.visualType).toBe("localArchitecture")
+    expect(p.query).toBe("一体化平台总体架构")
+    expect(p.reason).toContain("01_架构图")
+  })
+
+  it("即使 imageHint 写了实景词，也只去本地架构图库匹配（不生成网图意图）", () => {
+    const s = mk({ title: "走进现场", imageHint: "医院门诊大厅", layout: "image-right" })
+    const p = decideSlideVisual(s, tone)
+    expect(p.visualType).toBe("localArchitecture")
+    expect(p.reason).toContain("缺本地架构图")
+  })
+
+  it("无 imageHint 但标题是架构语义 → localArchitecture", () => {
+    const s = mk({ title: "一体化平台总体蓝图", bullets: ["渠道层：门户、自助机", "数据层：主索引、数据仓"] })
+    const p = decideSlideVisual(s, tone)
+    expect(p.visualType).toBe("localArchitecture")
+    expect(p.query).toBe("一体化平台总体蓝图")
+  })
+
+  it("论述页不再按标题推导检索词 → none（不拉无关实景图）", () => {
     const s = mk({ title: "我们的三个坚持", bullets: ["以患者为中心", "以数据为驱动", "以质量为底线"] })
     const p = decideSlideVisual(s, tone)
-    expect(["stockPhoto", "aiIllustration"]).toContain(p.visualType)
-    expect(p.query).toBeTruthy()
-    expect(p.reason).toContain("推导检索词")
+    expect(p.visualType).toBe("none")
+    expect(p.query).toBeUndefined()
+    expect(p.reason).toContain("本地 01_架构图")
   })
 
-  it("完全无信息可推导时才返回 none（不硬凑）", () => {
-    const s = mk({ title: "", bullets: [] })
-    expect(decideSlideVisual(s, tone).visualType).toBe("none")
-  })
-
-  it("配额控制保证不会每页都配图", () => {
-    const slides = Array.from({ length: 20 }, (_, i) => mk({ title: `要点页 ${i}`, bullets: ["内容"] }))
-    const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
-    const imagePages = plan.slides.filter((x) => x.visualType === "stockPhoto" || x.visualType === "aiIllustration").length
-    // 20 页 × 35% ≈ 7 页配额
-    expect(imagePages).toBeLessThanOrEqual(Math.round(20 * 0.35) + 1)
-    expect(imagePages).toBeGreaterThan(0)
+  it("章节页 → none（不再用网图/插画做氛围背景）", () => {
+    const s = mk({ title: "第一部分 现状分析", layout: "section" })
+    const p = decideSlideVisual(s, tone)
+    expect(p.visualType).toBe("none")
+    expect(p.placement).toBe("none")
+    expect(p.reason).toContain("氛围背景")
   })
 
   it("已有配图的页 → 保持不动", () => {
@@ -94,28 +108,24 @@ describe("decideSlideVisual：单页决策按内容语义", () => {
     expect(decideSlideVisual(s, tone).visualType).toBe("companyAsset")
   })
 
-  it("具体场景关键词 → 实拍照片", () => {
-    const s = mk({ title: "走进医院", imageHint: "医院门诊大厅", layout: "image-right" })
-    const p = decideSlideVisual(s, "photographic")
-    expect(p.visualType).toBe("stockPhoto")
-    expect(p.query).toBe("医院门诊大厅")
+  it("任何输入都不会产出 stockPhoto / aiIllustration", () => {
+    const cases: Slide[] = [
+      mk({ title: "走进医院", imageHint: "医院门诊大厅", layout: "image-right" }),
+      mk({ title: "数字化转型", imageHint: "数字化未来", layout: "image-right" }),
+      mk({ title: "我们的三个坚持", bullets: ["以患者为中心", "以数据为驱动"] }),
+      mk({ title: "第一部分 现状分析", layout: "section" }),
+      mk({ title: "机房服务器", imageHint: "CT 设备", layout: "banner" }),
+    ]
+    for (const s of cases) {
+      expect(["stockPhoto", "aiIllustration"]).not.toContain(decideSlideVisual(s, tone).visualType)
+    }
   })
 
-  it("抽象概念关键词在摄影基调下仍走实拍（基调优先）", () => {
-    const s = mk({ title: "数字化转型", imageHint: "数字化未来", layout: "image-right" })
-    expect(decideSlideVisual(s, "photographic").visualType).toBe("stockPhoto")
-  })
-
-  it("抽象概念关键词在插画基调下走 AI 插画", () => {
-    const s = mk({ title: "数字化转型", imageHint: "数字化未来", layout: "image-right" })
-    const p = decideSlideVisual(s, "illustrative")
-    expect(p.visualType).toBe("aiIllustration")
-  })
-
-  it("章节页 → 背景图", () => {
-    const s = mk({ title: "第一部分 现状分析", layout: "section" })
-    const p = decideSlideVisual(s, tone)
-    expect(p.placement).toBe("background")
+  it("配额控制保证不会每页都去取架构图", () => {
+    const slides = Array.from({ length: 20 }, (_, i) => mk({ title: `要点页 ${i}`, bullets: ["内容"] }))
+    const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
+    const localPages = plan.slides.filter((x) => x.visualType === "localArchitecture").length
+    expect(localPages).toBeLessThanOrEqual(Math.round(20 * 0.35) + 1)
   })
 
   it("每页决策都带 reason（可审计，用户能看出判断对错）", () => {
@@ -123,7 +133,7 @@ describe("decideSlideVisual：单页决策按内容语义", () => {
       mk({ title: "a", figures: [{ type: "flow", title: "f", steps: [] } as never] }),
       mk({ title: "b", kpi: [{ value: "1", label: "l" }] }),
       mk({ title: "c", bullets: ["x"] }),
-      mk({ title: "d", imageHint: "机房", layout: "image-right" }),
+      mk({ title: "d", imageHint: "机房" , layout: "image-right" }),
     ]
     for (const s of cases) {
       expect(decideSlideVisual(s, tone).reason.length).toBeGreaterThan(5)
@@ -131,7 +141,7 @@ describe("decideSlideVisual：单页决策按内容语义", () => {
   })
 })
 
-describe("isConcreteScene：具体场景 vs 抽象概念", () => {
+describe("isConcreteScene：具体场景 vs 抽象概念（仅保留判断能力，不再驱动配图）", () => {
   it("医院/设备/人物等具体词 → true", () => {
     expect(isConcreteScene("医院门诊大厅")).toBe(true)
     expect(isConcreteScene("机房服务器")).toBe(true)
@@ -151,7 +161,7 @@ describe("isConcreteScene：具体场景 vs 抽象概念", () => {
   })
 })
 
-describe("decideTone：全册基调", () => {
+describe("decideTone：全册基调只剩两类", () => {
   it("架构/流程页占比高 → diagrammatic", () => {
     const slides = [
       mk({ title: "a", figures: [{ type: "architecture", title: "x", layers: [] } as never] }),
@@ -161,14 +171,11 @@ describe("decideTone：全册基调", () => {
     expect(decideTone("planning", slides)).toBe("diagrammatic")
   })
 
-  it("规划类 → photographic（要真实可信感）", () => {
+  it("其余一律 mixed（不再按汇报类型分出实拍/插画基调）", () => {
     const slides = [mk({ title: "a", bullets: ["x"] }), mk({ title: "b", bullets: ["y"] })]
-    expect(decideTone("planning", slides)).toBe("photographic")
-  })
-
-  it("专题类 → illustrative（现代感）", () => {
-    const slides = [mk({ title: "a", bullets: ["x"] })]
-    expect(decideTone("topic", slides)).toBe("illustrative")
+    expect(decideTone("planning", slides)).toBe("mixed")
+    expect(decideTone("topic", slides)).toBe("mixed")
+    expect(decideTone("general", slides)).toBe("mixed")
   })
 })
 
@@ -179,7 +186,7 @@ describe("buildDeckVisualPlan：全册计划", () => {
     mk({ title: "年度趋势", chart: { type: "bar", title: "t", categories: ["a", "b"], series: [{ name: "s", data: [1, 2] }] } }),
     mk({ title: "关键成效", kpi: [{ value: "5级", label: "病历" }] }),
     mk({ title: "我们的理念", bullets: ["以患者为中心", "以数据为驱动"] }),
-    mk({ title: "走进医院", imageHint: "医院门诊大厅", layout: "image-right" }),
+    mk({ title: "总体架构", imageHint: "一体化平台总体架构", layout: "image-right" }),
   ]
 
   it("生成每页计划且页码连续", () => {
@@ -194,18 +201,25 @@ describe("buildDeckVisualPlan：全册计划", () => {
     expect(total).toBe(slides.length)
   })
 
+  it("全册计划里不会出现实拍照片与 AI 插画", () => {
+    const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
+    expect(plan.stats.stockPhoto).toBe(0)
+    expect(plan.stats.aiIllustration).toBe(0)
+  })
+
   it("摘要说明基调与各类配图数量", () => {
     const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
     expect(plan.summary).toContain("基调")
     expect(plan.summary.length).toBeGreaterThan(10)
   })
 
-  it("需要执行配图的页不含 none/vectorDiagram/chart", () => {
+  it("需要执行配图的页只剩本地架构图 / 已有图片", () => {
     const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
     const need = pagesNeedingAssets(plan)
     for (const p of need) {
-      expect(["stockPhoto", "aiIllustration", "companyAsset"]).toContain(p.visualType)
+      expect(["localArchitecture", "companyAsset"]).toContain(p.visualType)
     }
+    expect(need.some((p) => p.visualType === "localArchitecture")).toBe(true)
   })
 
   it("按类型分组可用（界面批量确认）", () => {
@@ -220,14 +234,17 @@ describe("buildDeckVisualPlan：全册计划", () => {
     expect(plan.slides).toHaveLength(0)
     expect(plan.summary).toContain("基调")
   })
+
+  it("所有决策结果都落在可产出类型集合内", () => {
+    const plan = buildDeckVisualPlan({ deck_type: "planning", slides })
+    for (const p of plan.slides) expect(DECIDABLE).toContain(p.visualType)
+  })
 })
 
 describe("关键约束：绝不 AI 编造真实界面/Logo", () => {
   it("productScreenshot 类型只可能来自用户上传（决策引擎不会自动选它）", () => {
-    // 用一个带产品界面关键词的页测试：决策引擎应选择 stockPhoto 或 aiIllustration，
-    // 而**不会**选 productScreenshot（需求：真实产品界面只能用户上传）
     const s = mk({ title: "系统界面展示", imageHint: "HIS 系统界面", layout: "image-right" })
-    const p = decideSlideVisual(s, "photographic")
+    const p = decideSlideVisual(s, "mixed")
     expect(p.visualType).not.toBe("productScreenshot")
   })
 })

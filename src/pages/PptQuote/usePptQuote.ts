@@ -17,20 +17,19 @@ import { useCostConfirm } from "@/hooks/useCostConfirm"
 import { useScopeSkills } from "@/hooks/useScopeSkills"
 import { injectSkillBlock, skillBlockFor, skillCostSuffix, type SkillScope } from "@/lib/skillCore"
 import { makeUid, type Chapter, type OutlineNode } from "@/pages/SolutionStudio/solutionTypes"
+// 2026-11-19：整册生成与单页配图都不再联网搜图/生图，只保留 provider 类型给向导控件用
+// 整册配图（2026-11-19）：只从本地素材库「01_架构图」取；配不上标缺，不联网、不生图
 import {
-  buildSearchQuery,
-  searchImages,
-  type ImageSearchProvider,
-} from "./imageSearch"
-// R-008 素材库本地命中（取图顺序①本地库 → ②实时搜图 → ③留空）
-import { matchMaterials } from "@/pages/MaterialLibrary/materialCore"
+  decideLocalArchitectureAction,
+  localArchitectureAlt,
+  markSlideMissingArchitecture,
+  MISSING_LOCAL_ARCHITECTURE,
+} from "./deckLocalArchitecture"
 import type { MaterialItem } from "@/pages/MaterialLibrary/materialTypes"
 import { gateExport, lintSummaryText, type DeckLintIssue } from "./deckLint"
 import { reshapeTextHeavySlides, suggestReshape, type ReshapeSuggestion } from "./deckReshape"
 import { probeRenderCapability, renderCheckDeck } from "./deckRenderClient"
 import { buildDeckVisualPlan } from "./deckVisualPlan"
-// 2026-11-04：AI 插画页真正调用 sidecar 生图（此前 generateAiImage 无任何调用方）
-import { generateAiImage } from "./aiImageProvider"
 import { renderReportSummary, type RenderReport } from "./deckRenderCheck"
 import {
   clearDeckTemplate,
@@ -109,14 +108,8 @@ import { buildPlaceholderSlides, insertBeforeClosing } from "./deckPageFloor"
 import { decideSingleCallOutcome } from "./deckSingleCallFallback"
 // 2026-11-04 E 项：生成/导出前的结构自检报告（空页、缺 figure、纯文字比例）
 import { buildStructureReport, reportToastLine } from "./deckStructureReport"
-// 2026-11-04 D 项：先探能力再发请求（缺 Key 时一次性说清原因并降级，不逐页瞎试）
-import {
-  detectFigureCapability,
-  figureCapabilityNotice,
-  planFigureActions,
-} from "./deckFigureGate"
-import { getImageSearchKey } from "./imageSearch"
-import { hasAiImageConfig } from "./aiImageProvider"
+// 整册配图（2026-11-19）：只排「哪些页去本地 01_架构图 匹配」，不再探测图库/生图 Key
+import { figureCapabilityNotice, planFigureActions } from "./deckFigureGate"
 import type { TemplateMappingZ } from "./deckSchema"
 import type { CheckProduct, ChecklistRecord } from "@/pages/SolutionStudio/checklistTypes"
 
@@ -319,8 +312,11 @@ export function usePptQuote() {
   // ------------------------------ 模型选择（统一网关） ------------------------------
   const [modelOptions, setModelOptions] = useState<ModelRef[]>([])
   const [selectedModelKey, setSelectedModelKey] = useState("")
+  // T1（2026-11-22）：可用模型清单加载中——ModelSelect 据此显示加载中而非「未配置」假结论
+  const [modelOptionsLoading, setModelOptionsLoading] = useState(true)
 
   const loadModelOptions = useCallback(async () => {
+    setModelOptionsLoading(true)
     const av = await resolveAvailableModels()
     setModelOptions(av.models)
     setSelectedModelKey((prev) =>
@@ -590,17 +586,16 @@ export function usePptQuote() {
   // 导出页面切换动画（deck 级，导出时注入 OOXML；不持久化）
   const [deckTransition, setDeckTransition] = useState<DeckTransition>("fade")
 
-  // 真实配图自动预分配（向导开关）：
+  // 整册配图开关（向导）：
   //   "off"        不自动配图（逐页手动）
-  //   "search"     只走图库搜图（本地素材库优先）
-  //   "search+ai"  搜图 + AI 插画（visualType=aiIllustration 的页走 sidecar 生图，失败退回搜图）
-  const [autoFigureMode, setAutoFigureMode] = useState<"off" | "search" | "search+ai">("search+ai")
-  const [autoFigureProvider, setAutoFigureProvider] = useState<ImageSearchProvider>("pexels")
-  // 逐页预置开关：搜图的当页 busy 状态（0 = 闲置）
+  //   "search"     生成后自动匹配本地素材库「01_架构图」，配不上标缺
+  //   "search+ai"  兼容旧值：2026-11-19 起与 "search" 行为一致（网图/AI 插画已停用）
+  const [autoFigureMode, setAutoFigureMode] = useState<"off" | "search" | "search+ai">("search")
+  // 逐页匹配的当页 busy 状态（0 = 闲置；kind 沿用 "search" 以免改动展示层契约）
   const [slideFigureBusy, setSlideFigureBusy] = useState<{ index: number; kind: "search" | "" }>({ index: -1, kind: "" })
   // TDZ 规避：`runAutoFigure` 定义在 `doGenerateDeck` 之后，deps 数组不能直接引用；
   // 用 ref 中转，定义完成后用 useEffect 同步，`doGenerateDeck` 中只读 `ref.current`。
-  const runAutoFigureRef = useRef<((mode: "off" | "search" | "search+ai", provider: ImageSearchProvider) => Promise<void>) | null>(null)
+  const runAutoFigureRef = useRef<((mode: "off" | "search" | "search+ai") => Promise<void>) | null>(null)
 
   // 真实配图：从医院官网取候选图池 + 逐页插入
   const [imagePool, setImagePool] = useState<{ source: string; loading: boolean; urls: string[]; error: string }>({
@@ -638,18 +633,6 @@ export function usePptQuote() {
     setEditorTab("edit")
   }, [applyDeckState, flushDeckPersist])
 
-  // -------------------------------------------------------------------------
-  // P0-2 收口：整册「形态优化建议」的读取与一键应用。
-  //
-  // 为什么必须补：生成落库前已有 autoReshapeSlides 自动整形，整形后仍无视觉形态的
-  // 残余页会由 suggestReshape 出可选建议并写入 localStorage
-  // `pp_reshape_suggestions_<deckId>`——但此前全仓没有任何读取/应用入口，
-  // 建议永远落不了地（与 2026-10-30 那次「建议写进去没人读」是同一类断链）。
-  //
-  // 口径：建议只在「检查」页签展示，用户点「应用」才写入——不自动改页面；
-  // patch 由 suggestReshape 生成（只换形态，数字/名词取自原文），应用时不重调模型；
-  // 应用成功即清掉该册的建议键；打开 deck / 生成落库两个事件点同步读取。
-  // -------------------------------------------------------------------------
   const [reshapeSuggestions, setReshapeSuggestions] = useState<ReshapeSuggestion[]>([])
   /** 读取某册已存的整形建议（不在这里 setState——由打开/生成两个事件点显式触发，避免 effect 里同步 setState） */
   const readReshapeSuggestions = useCallback((deckId: string): void => {
@@ -661,6 +644,7 @@ export function usePptQuote() {
       setReshapeSuggestions([])
     }
   }, [])
+
   const openDeck = useCallback(
     (rec: DeckRecord) => {
       flushDeckPersist()
@@ -731,12 +715,7 @@ export function usePptQuote() {
           pageAtoms = mat.atoms
           ctx.materialText = baseMaterial
         } catch {
-          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
-          // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
-          toast.error(
-            "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
-            { duration: 8000 },
-          )
+          toast.error("素材读取失败，将不使用素材直接生成")
         }
       }
       let slides: Slide[]
@@ -849,6 +828,10 @@ export function usePptQuote() {
         // fetchMaterialParts 已经把 atoms 取回来了，但只有逐页路径用 withPageAtoms 消费，
         // 单发路径只把 base 塞进 ctx.materialText，于是这一档 PPT 从来不带知识库依据，
         // 页面上也没有来源标记（用户看到的就是"像通用作文"）。
+        //
+        // 修法分两步，都不改模型契约：
+        //   ① 组装时把全册原子的去重合集拼进素材（单发是一次调用生成全册，无法按页拆）；
+        //   ② 生成后按页标题回填 sourceRefs（与逐页路径同源），让来源在预览/检查页可追溯。
         const singleCallAtoms = [...pageAtoms.values()].flat()
         const singleCtx = singleCallAtoms.length
           ? (() => {
@@ -901,8 +884,8 @@ ${block}` }
             )
           }
           // ② 按页标题回填来源：单发一次生成全册，模型不会逐页报 refs，
-          // 这里用同一份按页原子映射按标题补上（与逐页路径同源），让来源仍可追溯。
-          // 没有对应原子的页不加、不编来源。
+          // 这里用同一份按页原子映射按标题补上（与逐页路径 atomSourceRefsForPage 同源），
+          // 让「这页凭什么这么写」在预览与检查页仍可追溯。没有对应原子的页不加，不编来源。
           if (pageAtoms.size) {
             slides = slides.map((sl) => {
               const refs = atomSourceRefsForPage(pageAtoms, sl.title)
@@ -970,7 +953,7 @@ ${block}` }
         // 释放当前 deckGenerating 锁后，自动配图会重新上锁
         setDeckGenerating(false)
         setDeckProgress("")
-        await runAutoFigureRef.current?.(autoFigureMode, autoFigureProvider)
+        await runAutoFigureRef.current?.(autoFigureMode)
       }
     } catch (err) {
       handleGenError(err)
@@ -981,7 +964,6 @@ ${block}` }
   }, [
     applyDeckState,
     autoFigureMode,
-    autoFigureProvider,
     // 2026-11-03：素材读取改为 fetchMaterialParts（按页拆分：base 共用 + atoms 按页）。
     // fetchMaterialText 在本回调里已不再使用（那是给报价草稿等旧调用点的兼容版）。
     fetchMaterialParts,
@@ -1037,7 +1019,7 @@ ${block}` }
           pageAtoms = mat.atoms
           ctx.materialText = baseMaterial
         } catch {
-          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
+          // P0-3：失败要说出后果——不只是"不用素材"，而是"这次生成不会有知识库依据"。
           // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
           toast.error(
             "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
@@ -1125,11 +1107,11 @@ ${block}` }
       if (autoFigureMode !== "off") {
         setDeckGenerating(false)
         setDeckProgress("")
-        await runAutoFigureRef.current?.(autoFigureMode, autoFigureProvider)
+        await runAutoFigureRef.current?.(autoFigureMode)
       }
       return rec
     },
-    [applyDeckState, autoFigureMode, autoFigureProvider, fetchMaterialParts, userId, wAudience, wDeckName, wDeckType, wDuration, wMaterial, wTopic],
+    [applyDeckState, autoFigureMode, fetchMaterialParts, userId, wAudience, wDeckName, wDeckType, wDuration, wMaterial, wTopic],
   )
 
   /** 第一步：只生成大纲（不建 deck，不逐页生成） */
@@ -1150,12 +1132,7 @@ ${block}` }
           // 大纲阶段只用共用 base；知识原子留给逐页生成时 withPageAtoms 按页注入
           ctx.materialText = mat.base
         } catch {
-          // P0-3：失败要说出后果——不只是「不用素材」，而是「这次生成不会有知识库依据」。
-          // 用户据此能决定：先重试读素材，还是接受一册没有来源的稿子。
-          toast.error(
-            "素材读取失败：本册不会带知识库依据与来源标记（生成不受影响，可稍后重新生成以补上来源）",
-            { duration: 8000 },
-          )
+          toast.error("素材读取失败，将不使用素材直接生成")
         }
       }
       const outlineText = await llmGenerate(
@@ -1209,7 +1186,7 @@ ${block}` }
         setDeckProgress("")
       }
     },
-    [runDeckGeneration, wTopic, wDeckType, wAudience, wKeyPoints, wMaterial, handleGenError],
+    [runDeckGeneration, wTopic, wDeckType, wAudience, wKeyPoints, handleGenError],
   )
 
   // ------------------------------ 逐页编辑 ------------------------------
@@ -1513,6 +1490,21 @@ ${block}` }
   // 2026-10-30：导出被门禁拦下时的严重问题清单（界面据此展示"页码+问题+去修复"）
   const [exportBlocking, setExportBlocking] = useState<DeckLintIssue[]>([])
   // 2026-10-30 渲染质检：真实把 pptx 渲染成图再检查（结构层 lint 看不见版面问题）
+  const [renderReport, setRenderReport] = useState<{ report: RenderReport; thumbs: { page: number; dataUrl: string; inkRatio: number }[] } | null>(null)
+  // -------------------------------------------------------------------------
+  // P0-2 收口：整册「形态优化建议」的读取与一键应用。
+  //
+  // 为什么必须补：生成落库前已有 autoReshapeSlides 自动整形，整形后仍无视觉形态的
+  // 残余页会由 suggestReshape 出**可选建议**并写入 localStorage
+  // `pp_reshape_suggestions_<deckId>`——但此前全仓没有任何读取/应用入口，
+  // 建议永远落不了地（与 2026-10-30 那次「建议写进去没人读」是同一类断链）。
+  //
+  // 口径：
+  //   · 建议只在「检查」页签展示，用户点「应用」才写入——不自动改页面；
+  //   · patch 由 suggestReshape 生成（只换形态，数字/名词取自原文），应用时不重调模型；
+  //   · 应用成功即清掉该册的建议键；deck 切换时重新读取。
+  // -------------------------------------------------------------------------
+
   const applyReshapeSuggestions = useCallback(() => {
     const rec = activeDeckRef.current
     if (!rec || !reshapeSuggestions.length) return
@@ -1537,7 +1529,6 @@ ${block}` }
     setReshapeSuggestions([])
     toast.success(`已按建议优化 ${applied} 页形态（架构/流程/对照），可在「页面预览」逐页核对`)
   }, [reshapeSuggestions, applyDeckState, persistDeck])
-  const [renderReport, setRenderReport] = useState<{ report: RenderReport; thumbs: { page: number; dataUrl: string; inkRatio: number }[] } | null>(null)
   const [renderChecking, setRenderChecking] = useState(false)
   const [renderCapability, setRenderCapability] = useState<{ ok: boolean; hint: string } | null>(null)
   // 2026-10-30 全册视觉计划（按需计算，编辑器可展示与审阅）
@@ -1755,6 +1746,7 @@ ${block}` }
           }
         },
       })
+
       toast.success(
         path === "fidelity"
           ? "PPT 已按公司模板母版/版式保真导出（纯文字页复用模板版式，讲稿写入演讲者备注）；文本框可在 Office/WPS 直接修改"
@@ -1856,7 +1848,16 @@ ${block}` }
         slides: d.slides.map((s, i) => {
           if (i !== index) return s
           const keep = s.layout && ["image-right", "image-left", "banner"].includes(s.layout) ? s.layout : "image-right"
-          return { ...s, image: dataUrl, imageAlt: s.imageAlt?.trim() || alt, layout: s.chart ? s.layout : keep }
+          // 原来标过「缺本地架构图」的页，补上图后必须把标缺一并清掉：
+          // 否则 alt 会一直显示缺图、pendingFields 也留着假缺口，看起来像没补上。
+          const pending = (s.pendingFields ?? []).filter((f) => !f.includes(MISSING_LOCAL_ARCHITECTURE))
+          return {
+            ...s,
+            image: dataUrl,
+            imageAlt: alt,
+            ...(pending.length ? { pendingFields: pending } : { pendingFields: undefined }),
+            layout: s.chart ? s.layout : keep,
+          }
         }),
       }))
     },
@@ -2000,19 +2001,9 @@ ${block}` }
     [attachImageFromUrl],
   )
 
-  // ---------------- 逐页联网搜图 ----------------
+  // ---------------- 逐页配图（2026-11-19：只查本地 01_架构图，不联网） ----------------
 
-  /** 拉取图片 URL → dataURL，失败时抛内层错信息。 */
-  const urlToDataUrl = useCallback(async (url: string): Promise<string> => {
-    const r = await apiFetch<{ ok: boolean; dataUrl?: string; message?: string }>("/api/customers/fetch-image", {
-      method: "POST",
-      body: JSON.stringify({ url }),
-    })
-    if (!r.ok || !r.dataUrl) throw new Error(r.message || "图片代理下载失败")
-    return r.dataUrl
-  }, [])
-
-  // ---------------- 素材库（R-008）：本地命中优先 → 实时搜图兜底 ----------------
+  // ---------------- 素材库（R-008）：本地在用 01_架构图是整册配图的唯一来源 ----------------
 
   // 素材库元数据缓存（mode=meta 不含原图，量级轻）；ref + 在飞 promise，防 3 路并发重复拉取。
   const localMaterialsRef = useRef<MaterialItem[] | null>(null)
@@ -2066,121 +2057,116 @@ ${block}` }
     [setSlideImage],
   )
 
-  /** 素材库本地命中：imageHint + 标题 + 首条要点 匹配 name/tags/category，命中即插图返回 true */
+  /**
+   * 本地架构图命中：imageHint + 标题 + 首条要点 匹配「在用 01_架构图」，命中即插图。
+   * 2026-11-19：整册生成与单页配图共用这一套，不再退到联网搜图。
+   */
   const tryAttachFromLibrary = useCallback(
     async (index: number, sl: { imageHint?: string; title: string; bullets: string[] }): Promise<boolean> => {
       const materials = await ensureLocalMaterials()
       if (!materials.length) return false
-      const pick = matchMaterials(sl.imageHint || "", sl.title, sl.bullets[0] || "", materials, 1)[0]
-      if (!pick) return false
-      const full = await apiFetch<MaterialItem>(`/api/materials/${pick.item.id}`)
+      // 只认在用的 01_架构图，不用截图/资质/网图顶上
+      const decision = decideLocalArchitectureAction(sl, materials)
+      if (decision.action !== "use-local") return false
+      const full = await apiFetch<MaterialItem>(`/api/materials/${decision.materialId}`)
       if (!full.image_data) return false
-      setSlideImage(index, full.image_data, `素材库 · ${full.name}`)
-      apiFetch(`/api/materials/${pick.item.id}/usage`, { method: "POST" }).catch(() => { /* 引用计数失败不影响插图 */ })
+      setSlideImage(index, full.image_data, localArchitectureAlt(full.name))
+      apiFetch(`/api/materials/${decision.materialId}/usage`, { method: "POST" }).catch(() => { /* 引用计数失败不影响插图 */ })
       return true
     },
     [ensureLocalMaterials, setSlideImage],
   )
 
-  /** 单页搜图：按 imageHint/标题取候选，默认插首张命中，失败不阻断 */
+  /**
+   * 单页配图（原「单页搜图」）：2026-11-19 起**只匹配本地 01_架构图**。
+   *
+   * 本地未命中时不再联网走图库，也不走 AI 生图——直接提示「没有本地架构图」，
+   * 并把该页标为缺图（pendingFields 记「缺本地架构图」），用户可自己去素材库补一张。
+   * 需要网图的场景仍可走「素材库选图」或「上传本地图片」两个显式入口。
+   */
   const searchAndAttachImage = useCallback(
-    async (index: number, query?: string, providerOverride?: ImageSearchProvider) => {
+    async (index: number, query?: string) => {
       const deck = activeDeckRef.current
       const sl = deck?.slides?.[index]
       if (!sl) return false
-      const provider = providerOverride || autoFigureProvider
-      const q = (query || buildSearchQuery({ imageHint: sl.imageHint, title: sl.title, firstBullet: sl.bullets[0] })).trim()
-      if (!q) {
-        toast.error("本页无配图关键词且标题为空，无法搜图")
-        return false
-      }
+      // query 仍可用来缩小匹配范围（用户在图框里填的关键词优先于 imageHint）
+      const probe = query?.trim() ? { ...sl, imageHint: query.trim() } : sl
       setSlideFigureBusy({ index, kind: "search" })
       try {
-        // R-008 取图顺序①：素材库本地命中优先（快、离线可用、商用无忧），未命中/异常再走联网
-        try {
-          if (await tryAttachFromLibrary(index, sl)) {
-            toast.success("已从素材库配图（本地图优先）")
-            return true
-          }
-        } catch {
-          /* 素材库未命中或异常 → 继续联网搜图 */
-        }
-        const res = await searchImages(provider, q, { perPage: 6 })
-        if (!res.ok || !res.hits.length) {
-          toast.error(res.message || "未搜到相关图片")
+        const materials = await ensureLocalMaterials()
+        const decision = decideLocalArchitectureAction(probe, materials)
+        if (decision.action === "skip") {
+          toast.info("本页已有配图，如需更换请先移除")
           return false
         }
-        const hit = res.hits[0]
-        const dataUrl = await urlToDataUrl(hit.url)
-        setSlideImage(index, dataUrl, hit.alt || `${provider} · ${q}`)
-        toast.success(`已从 ${hit.source} 配图`)
-        return true
+        if (decision.action === "use-local") {
+          const full = await apiFetch<MaterialItem>(`/api/materials/${decision.materialId}`)
+          if (full.image_data) {
+            setSlideImage(index, full.image_data, localArchitectureAlt(full.name))
+            apiFetch(`/api/materials/${decision.materialId}/usage`, { method: "POST" }).catch(() => { /* 引用计数失败不影响插图 */ })
+            toast.success(`已命中本地架构图「${decision.name}」`)
+            return true
+          }
+        }
+        // 未命中：标缺 + 说清不联网。不静默降级到图库/生图
+        mutateDeck((d) => ({
+          ...d,
+          slides: d.slides.map((s, i) => (i === index ? markSlideMissingArchitecture(s) : s)),
+        }))
+        toast.info("没有匹配的本地架构图：本页已标「缺本地架构图」。可到素材库补一张（分类 01_架构图），或手动上传/从素材库选图。")
+        return false
       } catch (e) {
-        toast.error(String((e as Error)?.message || e) || "搜图失败")
+        mutateDeck((d) => ({
+          ...d,
+          slides: d.slides.map((s, i) => (i === index ? markSlideMissingArchitecture(s) : s)),
+        }))
+        toast.error(String((e as Error)?.message || e) || "本地架构图匹配失败，本页已标缺")
         return false
       } finally {
         setSlideFigureBusy({ index: -1, kind: "" })
       }
     },
-    [autoFigureProvider, setSlideImage, urlToDataUrl, tryAttachFromLibrary],
+    [ensureLocalMaterials, mutateDeck, setSlideImage],
   )
 
   /**
-   * 自动配图为当前 active deck 一切换完毕的 slides 补图：
-   *   - search:    素材库本地命中优先，未命中再联网搜图
-   *   - search+ai: 同上，但 visualType=aiIllustration 的页先走 sidecar AI 生图，
-   *                失败或未配置时**静默退回搜图**（不阻断整册）
-   *   失败不阻断，每页内部 catch，并发 3 路，上限 12 页。
+   * 整册配图：为当前 active deck 的架构页补本地架构图。
+   *
+   * 2026-11-19 收口（用户拍板）：
+   *   · 整册配图只从本地素材库「01_架构图」取，不再联网搜图、不再 AI 生图；
+   *   · 配不上的页标「缺本地架构图」（pendingFields + imageAlt），正文不动、不编；
+   *   · 自绘架构/流程/表格/图表页跳过——它们本身已有视觉，不需要位图。
+   *
+   * mode 参数保留（向导里"不自动配图"仍要生效），"search"/"search+ai" 两条
+   * 现在行为一致：都只查本地架构图库。
    */
   const runAutoFigure = useCallback(
-    async (mode: "off" | "search" | "search+ai", provider: ImageSearchProvider) => {
+    async (mode: "off" | "search" | "search+ai") => {
       if (mode === "off") return
       const deck = activeDeckRef.current
       if (!deck?.slides?.length) return
-      // 2026-10-30 补齐（全册视觉计划）：
-      // 原实现逐页看 imageHint/layout 就搜图，导致同一份 PPT 混 3 种风格，
-      // 且架构页可能被配"医院大楼"照片。改为**先算全册视觉计划**，再只对
-      // 计划明确要求 stockPhoto / aiIllustration 的页执行配图。
+      // 先算全册视觉计划，再只对「要讲结构」的页去本地架构图库匹配
       const plan = buildDeckVisualPlan(deck)
-      // 2026-11-04 D 项：**先探能力，再排计划**。
-      // 缺 Key 时旧实现会对每页各发起一次注定失败的请求（12 页 = 12 次往返 + 12 条同样报错），
-      // 既慢又刷屏；现在一次探测，把"这页要搜图/AI 插画/改用系统图示兜底"排成计划再执行。
-      const capability = detectFigureCapability(
-        { searchKey: (p) => getImageSearchKey(p as ImageSearchProvider), aiConfigured: () => hasAiImageConfig() },
-        provider,
-        mode,
-      )
-      const notice = figureCapabilityNotice(capability, mode)
+      const notice = figureCapabilityNotice(mode)
       if (notice) toast.info(notice)
-      // 2026-11-04：不再写死 12 页——按册大小自适应（小册全配/大册 50%、封顶 60），
-    // 否则 100 页的册子只有 12% 的页能配上图，做不出真实公司稿那种图文密度。
-    const figurePlan = planFigureActions({ slides: deck.slides, visualPlan: plan.slides, mode, capability })
-      // 兜底页：不联网，但在结果文案里明确告诉用户"这些页改用系统图示了"
-      const fallbackCount = figurePlan.fallbackCount
-      const remoteActions = figurePlan.actions.filter((a) => a.action === "search" || a.action === "ai")
-      const targets = remoteActions.map((a) => ({ s: deck.slides[a.index], i: a.index, plan: plan.slides.find((p) => p.page === a.page), action: a.action }))
+      // 页数上限按册大小自适应（小册全配 / 大册 50%、封顶 60），当节奏阀用
+      const figurePlan = planFigureActions({ slides: deck.slides, visualPlan: plan.slides, mode })
+      const targets = figurePlan.actions
+        .filter((a) => a.action === "local")
+        .map((a) => ({ s: deck.slides[a.index], i: a.index }))
       if (!targets.length) {
         // 明确告知"为什么没配图"，避免用户以为失败了
         const nonePages = plan.slides.filter((p) => p.visualType === "none").length
-        if (fallbackCount) {
-          toast.info(`本次没有可联网配图的页：${fallbackCount} 页改用系统图示（架构/流程/图表）兜底，不阻断生成`)
-        } else if (nonePages) {
-          toast.info(`按全册视觉计划，${nonePages} 页内容不需要配图（自绘图示/图表/论述页已自带视觉）`)
-        }
+        toast.info(`按全册视觉计划，本次没有需要本地架构图的页（${nonePages} 页以文字/自绘图示呈现）`)
         return
       }
-      // 让用户看到决策依据（同册统一风格 + 降级原因）
       toast.info(`全册视觉计划：${plan.summary}`)
       toast.info(figurePlan.summary)
-      // 2026-10-30：收集失败原因，配图失败时明确告知用户（原来只说"未命中"，用户不知道是没配 Key）
-      const failMessages = new Set<string>()
-      let lastSearchMsg = ""
       setDeckGenerating(true)
-      setDeckProgress(`正在自动配图（共 ${targets.length} 页）…`)
+      setDeckProgress(`正在匹配本地架构图（共 ${targets.length} 页）…`)
       let done = 0
       let ok = 0
-      // AI 生图成功页数（用于结果文案区分「AI 插画」与「搜图」）
-      let aiOk = 0
+      let missing = 0
       const queue = targets.slice()
       const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
         while (queue.length) {
@@ -2188,99 +2174,47 @@ ${block}` }
           if (!t) break
           try {
             let inserted = false
-            // AI 生图失败原因：仅在最终也没搜到图时才汇入 failMessages，避免噪音
-            let aiFailMsg = ""
-            // R-008 取图顺序①：先试素材库本地命中，未命中再联网搜图
             try {
               if (await tryAttachFromLibrary(t.i, t.s)) {
                 inserted = true
-                toast.success(`第 ${t.i + 1} 页已命中素材库配图`)
+                toast.success(`第 ${t.i + 1} 页已命中本地架构图`)
               }
             } catch {
-              /* 本地未命中 → 联网搜图 */
+              /* 落到下面的标缺分支，统一记账 */
             }
-            // 取图顺序②：AI 插画页走 sidecar 生图（密钥在服务端，前端不碰 Key）
-            // 2026-11-04 D 项：不再用「mode 含 ai + visualType」就地判断，
-            // 而是严格按能力门给出的 action——没有生图 Key 的页根本走不到这里（已在计划里 fallback）。
-            if (!inserted && t.action === "ai") {
-              const prompt = (t.plan?.query || t.s.title || "").trim()
-              if (prompt) {
-                try {
-                  const ai = await generateAiImage({
-                    prompt,
-                    aspect: "16:9",
-                    page: t.i + 1,
-                    stylePreset: "illustrative",
-                  })
-                  if (ai.ok) {
-                    setSlideImage(t.i, ai.dataUrl, `AI 插画 · ${ai.provider}${ai.model ? ` / ${ai.model}` : ""}`)
-                    inserted = true
-                    aiOk += 1
-                    toast.success(`第 ${t.i + 1} 页 AI 插画已生成（${ai.provider}）`)
-                  } else {
-                    // 原因写清（余额不足/未配置/超时都在 reason 里），并在下面汇入结果文案
-                    aiFailMsg = ai.notConfigured ? `AI 生图未配置：${ai.reason}` : `AI 生图失败：${ai.reason}`
-                  }
-                } catch (e) {
-                  aiFailMsg = `AI 生图异常：${e instanceof Error ? e.message : String(e)}`
-                }
-              }
-            }
-            if (!inserted) {
-              // 优先用视觉计划给出的 query（已结合全册主题与页面用途），无则回退原标题拼装
-              const q = t.plan?.query || buildSearchQuery({ imageHint: t.s.imageHint, title: t.s.title, firstBullet: t.s.bullets[0] })
-              if (q) {
-                try {
-                  const res = await searchImages(provider, q, { perPage: 4 })
-                  if (!res.ok) lastSearchMsg = String(res.message ?? "搜图失败")
-                  else if (!res.hits.length) lastSearchMsg = "图库没有匹配结果"
-                  if (res.ok && res.hits.length) {
-                    const hit = res.hits[0]
-                    try {
-                      const dataUrl = await urlToDataUrl(hit.url)
-                      setSlideImage(t.i, dataUrl, hit.alt || `${provider} · ${q}`)
-                      inserted = true
-                    } catch {
-                      /* 代理下载失败 → 本页留空，逐页手动重试 */
-                    }
-                  }
-                } catch {
-                  /* search 失败 → 本页留空 */
-                }
-              }
-            }
-            if (inserted) ok += 1
-            else {
-              if (aiFailMsg) failMessages.add(aiFailMsg)
-              if (lastSearchMsg) failMessages.add(lastSearchMsg)
+            if (inserted) {
+              ok += 1
+            } else {
+              // 配不上就标缺——不联网、不生图、不换氛围图顶上
+              mutateDeck((d) => ({
+                ...d,
+                slides: d.slides.map((s, i) => (i === t.i ? markSlideMissingArchitecture(s) : s)),
+              }))
+              missing += 1
             }
           } finally {
             done += 1
-            setDeckProgress(`正在自动配图（${done}/${targets.length}）…`)
+            setDeckProgress(`正在匹配本地架构图（${done}/${targets.length}）…`)
           }
         }
       })
       await Promise.all(workers)
       setDeckGenerating(false)
       setDeckProgress("")
+      const notNeeded = plan.slides.filter((p) => p.visualType === "none").length
       if (ok === 0) {
-        // 明确告知失败原因（最常见是 Key 未配置 / 余额不足 / 超时），并说明兜底方式
-        const reason = [...failMessages][0] ?? "未知原因"
-        toast.error(
-          `自动配图 0 成功：${reason}。${fallbackCount ? `另有 ${fallbackCount} 页已改用系统图示兜底；` : ""}可到「逐页编辑 → API Key 面板」配置后重试`,
-        )
-      } else if (ok < targets.length) {
-        const reason = [...failMessages][0] ?? ""
         toast.warning(
-          `自动配图完成 ${ok}/${targets.length} 页${aiOk ? `（其中 AI 插画 ${aiOk} 页）` : ""}${reason ? `；未成功的页：${reason}` : ""}${fallbackCount ? `；${fallbackCount} 页改用系统图示兜底` : ""}`,
+          `本地架构图 0 命中：${missing} 页已标「缺本地架构图」（未使用网图或插画顶上）。可到素材库补分类为 01_架构图 的图后重试。`,
+        )
+      } else if (missing > 0) {
+        toast.warning(
+          `本地架构图命中 ${ok}/${targets.length} 页；其余 ${missing} 页已标「缺本地架构图」，未联网补图。${notNeeded ? `另有 ${notNeeded} 页以文字/自绘图示呈现。` : ""}`,
         )
       } else {
-        toast.success(
-          `自动配图完成：${ok}/${targets.length} 页${aiOk ? `（其中 AI 插画 ${aiOk} 页）` : ""}${fallbackCount ? `，${fallbackCount} 页用系统图示` : ""}`,
-        )
+        toast.success(`本地架构图已配齐：${ok}/${targets.length} 页${notNeeded ? `，${notNeeded} 页以文字/自绘图示呈现` : ""}`)
       }
     },
-    [setSlideImage, urlToDataUrl, tryAttachFromLibrary],
+    [tryAttachFromLibrary, mutateDeck],
   )
 
   // 同步 ref，让定义更早的 doGenerateDeck 能安全调用。
@@ -3526,8 +3460,6 @@ ${block}` }
     reloadLocalMaterials,
     autoFigureMode,
     setAutoFigureMode,
-    autoFigureProvider,
-    setAutoFigureProvider,
     slideFigureBusy,
     // 报价列表与新建
     quoteList,
@@ -3611,6 +3543,7 @@ ${block}` }
     addManualItem,
     // 模型选择（统一网关）
     modelOptions,
+    modelOptionsLoading,
     selectedModelKey,
     handleSelectModel,
     // 全站技能带入（PPT 侧 2 个功能点）

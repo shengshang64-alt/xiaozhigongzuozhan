@@ -1,16 +1,16 @@
 // ---------------------------------------------------------------------------
-// PPT 视觉计划面板（2026-10-30 补齐 6）
+// PPT 视觉计划面板（2026-10-30 补齐 6；2026-11-19 配图来源收口）
 //
 // 需求（§六.1）：「用户确认大纲和视觉计划后，才能逐页生成或搜索图片，
 //   避免无效调用。」
 //
-// 这个面板把「AI 打算给每页配什么图、为什么这么判断」摊开给用户看：
-//   · 全册视觉基调（决定整体风格统一）
+// 这个面板把「每页配什么类型的视觉、为什么这么判断」摊开给用户看：
+//   · 全册视觉基调（2026-11-19 后只剩 diagrammatic / mixed 两种）
 //   · 每页 visualType + 决策理由（可审计，用户能看出判断对错）
-//   · 按类型统计（一眼看出有没有"全是照片"或"全是插画"）
+//   · 按类型统计（一眼看出多少页要取本地架构图、多少页自绘）
 //
-// 价值：配图是最容易被 AI 判断错的一环（架构页配大楼照、数字页配风景照）。
-// 让判断**可见可改**，比追求"全自动"更实用。
+// 2026-11-19 口径变化：配图来源只剩「本地 01_架构图」与「系统自绘」。
+// 网图实拍与 AI 插画已停用，面板相应改为提示"配不上会标缺"。
 // ---------------------------------------------------------------------------
 
 import { useMemo, useState } from "react"
@@ -29,8 +29,9 @@ const TYPE_TONE: Record<VisualType, string> = {
   companyAsset: "bg-success/15 text-success",
   vectorDiagram: "bg-primary/15 text-primary",
   chart: "bg-primary/15 text-primary",
-  aiIllustration: "bg-warning/15 text-warning",
-  stockPhoto: "bg-foreground/10 text-foreground",
+  localArchitecture: "bg-primary/15 text-primary",
+  aiIllustration: "bg-muted text-muted-foreground",
+  stockPhoto: "bg-muted text-muted-foreground",
   productScreenshot: "bg-success/15 text-success",
 }
 
@@ -50,7 +51,7 @@ export function DeckVisualPlanPanel({
     )
   }
 
-  const needAssets = VISUAL_TYPES.filter((vt) => vt === "stockPhoto" || vt === "aiIllustration").reduce(
+  const needAssets = VISUAL_TYPES.filter((vt) => vt === "localArchitecture").reduce(
     (n, vt) => n + plan.stats[vt],
     0,
   )
@@ -121,12 +122,12 @@ export function DeckVisualPlanPanel({
         })}
       </div>
 
-      {/* 提示：需要真实素材的页 */}
+      {/* 提示：需要本地架构图的页 */}
       {needAssets > 0 && (
         <p className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-[10px] leading-relaxed text-warning">
           <ImageIcon className="mt-0.5 h-3 w-3 shrink-0" />
-          {needAssets} 页需要真实图片（实拍/AI 插画）。生成时会自动配图；
-          其中涉及产品界面、Logo、资质的页**不会用 AI 生成**，需你上传原始素材。
+          {needAssets} 页要从素材库「01_架构图」取图。配不上会标「缺本地架构图」，
+          不会用网图、AI 插画或环境照片顶替；产品界面/Logo/资质需你上传原始素材。
         </p>
       )}
 

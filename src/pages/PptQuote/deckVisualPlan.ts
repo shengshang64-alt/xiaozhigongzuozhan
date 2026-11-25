@@ -1,20 +1,17 @@
 // ---------------------------------------------------------------------------
-// PPT 全册视觉计划（2026-10-30 补齐 6）
+// PPT 全册视觉计划（2026-10-30 补齐 6；2026-11-19 收口配图来源）
 //
-// 需求原文（§六 智能绘图与配图）：
-//   「系统必须先理解整份 PPT 的主题、受众、叙事逻辑、公司模板和参考素材，
-//     再制定全册视觉计划，禁止只根据单页标题随机搜图。」
+// 配图来源口径（2026-11-19 用户拍板）：
+//   · 整册配图**只从本地素材库「01_架构图」取**；配不上就标「缺本地架构图」；
+//   · 不用网图、AI 插画、医院外景/病房氛围图顶替；
+//   · 产品界面、资质、Logo 不走生图；自绘架构/流程/表格/图表仍由系统确定性绘制。
 //
-// 原实现的问题：`runAutoFigure` 逐页独立判断"这页要不要配图、搜什么词"，
-// 结果同一份 PPT 里出现 3 种风格的图（实拍 + 插画 + 图表截图），
-// 且架构页可能被配上"医院大楼"照片——语义完全不对。
+// 所以本模块的 per-page 决策只有四类落点：
+//   localArchitecture（本地架构图，执行时去 01_架构图 匹配）/ vectorDiagram（自绘）/
+//   chart（数据图表）/ none（不配图）。
+//   决策**不再产出 stockPhoto / aiIllustration**——这两类来源已停用（类型保留仅为兼容）。
 //
-// 本模块做的事：
-//   ① 先算**全册视觉基调**（摄影/插画/矢量图/混合），全册统一
-//   ② 再为每页决定 visualType（7 种），按内容语义而非"有没有 imageHint"
-//   ③ 输出可审阅的计划，用户确认后才执行配图（避免无效 API 调用）
-//
-// 不做的事：不生成图片、不调 API——只做决策。执行由调用方按计划进行。
+// 不做的事：不生成图片、不调 API——只做决策。执行由 usePptQuote 按计划进行。
 // ---------------------------------------------------------------------------
 
 import type { Slide } from "./pptQuoteTypes"
@@ -27,34 +24,34 @@ import { KIND_LABEL } from "./deckSchema"
 
 export const VISUAL_TYPES = [
   "none", // 不配图（纯论述页，强行配图反而干扰）
-  "companyAsset", // 公司已有素材（Logo/产品截图/项目照片）
+  "companyAsset", // 已有真实图片（用户上传/已配）
   "vectorDiagram", // 自绘矢量图（架构/流程/时间线/对比）
   "chart", // 数据图表（必须来自可靠数据）
-  "aiIllustration", // AI 插画（抽象概念/未来场景）
-  "stockPhoto", // 网络实拍（医院环境/设备/人物场景）
+  "localArchitecture", // 本地素材库「01_架构图」（整册配图唯一来源）
+  "aiIllustration", // 已停用：保留类型仅为兼容存量数据，决策不再产出
+  "stockPhoto", // 已停用：保留类型仅为兼容存量数据，决策不再产出
   "productScreenshot", // 真实产品界面（只能用用户上传的）
 ] as const
 export type VisualType = (typeof VISUAL_TYPES)[number]
 
 export const VISUAL_TYPE_LABEL: Record<VisualType, string> = {
   none: "不配图",
-  companyAsset: "公司素材",
+  companyAsset: "已有真实图片",
   vectorDiagram: "自绘图示",
   chart: "数据图表",
-  aiIllustration: "AI 插画",
-  stockPhoto: "实拍照片",
+  localArchitecture: "本地架构图",
+  aiIllustration: "AI 插画（已停用）",
+  stockPhoto: "实拍照片（已停用）",
   productScreenshot: "产品截图",
 }
 
-/** 全册视觉基调（保证风格统一，避免同一份 PPT 混 3 种风格） */
-export const VISUAL_TONES = ["photographic", "illustrative", "diagrammatic", "mixed"] as const
+/** 全册视觉基调（2026-11-19：配图只剩本地架构图与自绘图示，基调收敛为两类） */
+export const VISUAL_TONES = ["diagrammatic", "mixed"] as const
 export type VisualTone = (typeof VISUAL_TONES)[number]
 
 export const VISUAL_TONE_LABEL: Record<VisualTone, string> = {
-  photographic: "实拍为主（正式、可信）",
-  illustrative: "插画为主（现代、亲和）",
-  diagrammatic: "图示为主（技术、清晰）",
-  mixed: "混合（按页内容择优）",
+  diagrammatic: "图示为主（架构/流程/图表，技术、清晰）",
+  mixed: "混合（结构化页自绘，其余以文字论述为主）",
 }
 
 // ===========================================================================
@@ -94,16 +91,20 @@ export type DeckVisualPlan = {
 /**
  * 单页视觉决策（核心逻辑）。
  *
- * 决策顺序严格按需求给的优先级：
- *   1. 已有公司素材 → companyAsset（最高优先，真实可信）
- *   2. 架构/流程/时间线/对比 → vectorDiagram（系统能自己画，且内容准确）
- *   3. 数据趋势/比例 → chart（必须已由内容层提供可靠数据）
- *   4. 真实产品界面 → productScreenshot（**只能**用户上传，绝不 AI 编）
- *   5. 医院环境/设备/人物实景 → stockPhoto
- *   6. 抽象概念/封面背景 → aiIllustration
- *   7. 内容不需要图 → none（**不得为了"图文并茂"强行配图**）
+ * 决策顺序（2026-11-19 收口后的口径）：
+ *   1. 已有真实配图 → companyAsset（保持不动）
+ *   2. 已有结构化图示 → vectorDiagram（架构/流程/表格/图标矩阵，系统自绘）
+ *   3. 有真实图表数据 → chart（不额外配图）
+ *   4. KPI 数字页 / 章节页 / 封面 → none（数字与大字本身即视觉主体）
+ *   5. 该页要"讲系统结构"（imageHint 或标题自带架构语义）→ localArchitecture
+ *      ——执行时只去本地素材库「01_架构图」匹配，配不上标「缺本地架构图」
+ *   6. 其余论述页 → none（不再按标题推导网图检索词）
+ *
+ * 明确不再产出：stockPhoto（网图实拍）、aiIllustration（AI 插画）。
  */
 export function decideSlideVisual(slide: Slide, tone: VisualTone): SlideVisualPlan {
+  // 基调只影响摘要文案，不再影响配图来源（来源已固定为本地架构图 / 自绘）
+  void tone
   const page = 0 // 由调用方填
   const hasImage = Boolean(slide.image)
   const figures = slide.figures ?? []
@@ -189,88 +190,75 @@ export function decideSlideVisual(slide: Slide, tone: VisualTone): SlideVisualPl
     }
   }
 
-  // 5) 封面/章节页 → 可以配背景图（实拍或插画看基调）
+  // 5) 封面/章节页 → 不配位图。2026-11-19：整册不再用网图/插画做氛围背景，
+  //    章节页靠大字与色块过渡；真要背景图由用户自己上传。
   const lay = slide.layout ?? "auto"
   if (lay === "section") {
     return {
       page,
-      visualType: tone === "illustrative" ? "aiIllustration" : "stockPhoto",
-      purpose: "章节过渡的氛围背景",
-      placement: "background",
-      reason: "章节页用背景图营造节奏感",
+      visualType: "none",
+      purpose: "章节过渡以大字与色块为主",
+      placement: "none",
+      reason: "整册配图只取本地架构图，章节页不再用网图/插画做氛围背景",
       hasSource: true,
     }
   }
 
   const hint = (slide.imageHint ?? "").trim()
 
-  // 6) 有 imageHint → 按关键词性质决定实拍还是插画
-  //
-  // 2026-10-30 修复（用户反馈「PPT 还是没有生图」的根因）：
-  // 原条件 `hint && lay !== "bullets"` 有致命缺陷——模型生成的 page 里
-  // imageHint 有值但 layout 常是 bullets（模型被要求"少字"却仍写 bullets），
-  // 于是这条永远不命中，一路掉到第 7 条返回 none，全册 0 页配图。
-  //
-  // 现改为：**只要 imageHint 非空就配图**（layout 只决定放哪，不决定配不配）。
+  // 6) 有 imageHint：只可能是"这页画什么结构"的说明 → 走本地架构图匹配。
+  //    模型被要求 imageHint 只写系统/架构主题；即使它写了实景词，也只是拿去做
+  //    本地 01_架构图 的标题匹配，不会因此联网。
   if (hint) {
-    const concrete = isConcreteScene(hint)
-    // 布局推断：有明确 layout 用它，否则按"放右侧"处理
     const place: SlideVisualPlan["placement"] =
-      lay === "banner" ? "banner" : lay === "image-left" ? "left" : lay === "image-right" ? "right" : "right"
+      lay === "banner" ? "banner" : lay === "image-left" ? "left" : "right"
     return {
       page,
-      visualType: concrete ? "stockPhoto" : tone === "photographic" ? "stockPhoto" : "aiIllustration",
-      purpose: concrete ? "用实景图增强可信度" : "用示意图表达抽象概念",
+      visualType: "localArchitecture",
+      purpose: "用本地架构图说明系统结构",
       placement: place,
       query: hint,
-      reason: concrete
-        ? `关键词「${hint}」是具体场景，配实拍照片`
-        : `关键词「${hint}」偏抽象，配示意图更贴切`,
+      reason: `关键词「${hint}」指向结构/架构说明页，按本地 01_架构图 匹配；配不上标「缺本地架构图」`,
       hasSource: true,
     }
   }
 
-  // 6b) 无 imageHint 的要点页：**按标题自动生成检索词**
-  //
-  // 2026-10-30 新增（同样是「没有生图」的修复）：
-  // 模型经常不填 imageHint，但不能因此整册无图。
-  // 对要点页用「标题 + 首条要点」生成查询词——这是原始 searchQuery 的既有能力
-  // （buildSearchQuery 就在做这件事），视觉计划不该把它废掉。
-  if (lay === "bullets" || lay === "auto") {
-    const title = (slide.title ?? "").trim()
-    const firstBullet = (slide.bullets?.[0] ?? "").trim()
-    const derived = [title, firstBullet].filter(Boolean).join("，").slice(0, 40)
-    // 至少要有点内容才配图；纯空标题页不配
-    if (derived.length >= 6) {
-      const concrete = isConcreteScene(derived)
+  // 6b) 无 imageHint 但标题自带架构语义（分层/平台/中台/蓝图…）→ 同样去本地架构图匹配
+  const title = (slide.title ?? "").trim()
+  if (lay === "bullets" || lay === "auto" || lay === "image-right" || lay === "image-left") {
+    if (ARCH_TITLE_HINT_RE.test(title)) {
       return {
         page,
-        visualType: concrete ? "stockPhoto" : "aiIllustration",
-        purpose: "为要点页配示意图，避免纯文字观感",
+        visualType: "localArchitecture",
+        purpose: "用本地架构图说明系统结构",
         placement: "right",
-        query: derived,
-        reason: "该页无 imageHint，按标题与首条要点推导检索词（保持图文并茂）",
+        query: title,
+        reason: "标题是架构/分层主题，按本地 01_架构图 匹配；配不上标「缺本地架构图」",
         hasSource: true,
       }
     }
   }
 
-  // 7) 兜底：完全没有可配图信息 → 不配（不硬凑）
+  // 7) 其余论述页：不配图。不再按「标题+首条要点」推导网图检索词
+  //    （2026-11-19：那条推导只会拉来与页面语义无关的实景图）。
   return {
     page,
     visualType: "none",
     purpose: "以文字论述为主",
     placement: "none",
-    reason: "该页没有可推导的配图主题，强行配图会跑题",
+    reason: "论述页不配位图；整册配图只取本地 01_架构图，不做网图/AI 插画补充",
     hasSource: true,
   }
 }
 
+/** 标题里出现这些词，说明该页在讲系统结构，值得去本地架构图库找 */
+const ARCH_TITLE_HINT_RE = /(架构|分层|层级|技术栈|总体设计|总体蓝图|系统组成|平台|中台|蓝图|建设内容|集成|数据底座)/
+
 /**
- * 判断关键词是否"具体场景"（能配实拍照片）还是"抽象概念"（应配插画）。
+ * 判断关键词是否偏"具体场景"（医院/门诊/病房/设备这类实景）。
  *
- * 具体场景：医院、门诊、病房、机房、设备、手术、大厅、办公室、人物…
- * 抽象概念：数字化、转型、赋能、生态、未来、协同、闭环…
+ * 2026-11-19 起**不再用于配图选型**（实拍照片已停用），保留导出是因为
+ * 「这个标题是不是在讲现场场景」仍可用于提示用户：这类页没有本地架构图可配。
  */
 export function isConcreteScene(text: string): boolean {
   const concreteWords = [
@@ -292,20 +280,15 @@ export function isConcreteScene(text: string): boolean {
 /**
  * 根据 deck 类型与内容特征决定全册视觉基调。
  *
- * 原则：
- *   · 技术/方案类 → diagrammatic（图示为主，技术听众要看结构）
- *   · 汇报/规划类 → photographic（实拍为主，院领导要看真实感）
- *   · 公司介绍 → mixed（既有实力照片也有产品图示）
+ * 原则（2026-11-19 收口后只剩两项可选）：
+ *   · 结构化页（架构/流程/表格）占比高 → diagrammatic（图示为主，技术听众要看结构）
+ *   · 其余 → mixed（结构化页自绘，论述页以文字为主）
  */
 export function decideTone(deckType: string, slides: Slide[]): VisualTone {
+  void deckType // 基调不再随汇报类型漂移：配图来源已收口为本地架构图/自绘，与"实拍 vs 插画"无关
   const kindCounts = countKinds(slides)
   const diagramHeavy = (kindCounts.architecture ?? 0) + (kindCounts.flow ?? 0) + (kindCounts.table ?? 0)
-  const photoHeavy = (kindCounts.image ?? 0) + (kindCounts.cover ?? 0)
-
   if (diagramHeavy >= slides.length * 0.3) return "diagrammatic"
-  if (photoHeavy >= slides.length * 0.25) return "photographic"
-  if (deckType === "topic") return "illustrative" // 专题汇报偏现代感
-  if (deckType === "planning") return "photographic" // 规划汇报要真实可信
   return "mixed"
 }
 
@@ -355,15 +338,14 @@ export function buildDeckVisualPlan(
   })
 
   // -------------------------------------------------------------------------
-  // 2026-10-30 配额控制（修「全册 18 页都配图」的过度反应）
+  // 2026-11-19 配额口径（沿用 10-30 的"别每页都配图"，但对象换成本地架构图）
   //
-  // 修掉"从不配图"后变成"每页都配图"，那是另一种极端——
-  // 一页一个照片会让汇报像图片集，反而不专业。
-  //
-  // 策略：
-  //   · 模型明确给了 imageHint 的页 → 必配（它点名要图）
-  //   · 我们推导出的配图 → 只配前 N 页（N = 页数 × maxImageRatio，默认 35%）
+  //   · 模型明确给了 imageHint 的页 → 必试（它点名这页要讲结构）
+  //   · 靠标题推导出的架构页 → 只试前 N 页（N = 页数 × maxImageRatio，默认 35%）
   //   · 被裁掉的回归 none，理由写明"按配额让位"（用户可看到原因）
+  //
+  // 注意：被配额裁掉 ≠ 标缺。标缺只发生在"试过匹配但没有本地架构图"的页上，
+  // 由执行层（usePptQuote）写进 pendingFields。
   // -------------------------------------------------------------------------
   const maxRatio = Math.max(0, Math.min(1, opts?.maxImageRatio ?? 0.35))
   const quota = Math.max(1, Math.round(slides.length * maxRatio))
@@ -375,8 +357,7 @@ export function buildDeckVisualPlan(
 
   let derivedUsed = 0
   const finalPlans = plans.map((p) => {
-    const isDerived =
-      !explicitPages.has(p.page) && (p.visualType === "stockPhoto" || p.visualType === "aiIllustration")
+    const isDerived = !explicitPages.has(p.page) && p.visualType === "localArchitecture"
     if (!isDerived) return p
     if (derivedUsed < quota) {
       derivedUsed += 1
@@ -388,7 +369,7 @@ export function buildDeckVisualPlan(
       placement: "none" as const,
       query: undefined,
       purpose: "按配额让位，保持图文节奏",
-      reason: `该页配图为推导所得（非模型点名），本册图片配额 ${quota} 页已用满，此页保留文字版式`,
+      reason: `该页架构图为标题推导所得（非模型点名），本册本地架构图配额 ${quota} 页已用满，此页保留文字版式`,
     }
   })
 
@@ -412,9 +393,14 @@ export function visualPlanSummary(plan: DeckVisualPlan): string {
   return plan.summary
 }
 
-/** 需要执行配图动作的页（visualType 不是 none/vectorDiagram/chart 的） */
+/** 需要执行配图动作的页：只剩「本地架构图」与「已有真实图片」两类（网图/AI 插画已停用） */
 export function pagesNeedingAssets(plan: DeckVisualPlan): SlideVisualPlan[] {
-  return plan.slides.filter((p) => p.visualType === "stockPhoto" || p.visualType === "aiIllustration" || p.visualType === "companyAsset")
+  return plan.slides.filter((p) => p.visualType === "localArchitecture" || p.visualType === "companyAsset")
+}
+
+/** 该页是否在等本地架构图（执行层据此标缺） */
+export function isLocalArchitecturePage(p: SlideVisualPlan): boolean {
+  return p.visualType === "localArchitecture"
 }
 
 /** 按 visualType 分组（界面按类型批量确认用） */
