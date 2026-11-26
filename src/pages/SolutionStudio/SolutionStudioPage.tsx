@@ -32,7 +32,9 @@ export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
   }, [p.checklist.companyProducts, p.checklist.products])
 
   return (
-    <div className="animate-in fade-in duration-500 text-foreground">
+    // 2026-11-26（UI 审计 A31）：去掉页级 `animate-in fade-in duration-500`——整页淡入会让切换子屏时
+    // 整块画面重刷，与控制台式工具的「即点即得」体感相反；子屏切换已是即时重绘。
+    <div className="text-foreground">
       <StudioToolbar
         inEditor={p.studioTab === "editor" && Boolean(p.activeSolution)}
         onBackToList={p.backToList}
@@ -110,7 +112,7 @@ export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
               onGoDelivery={() => p.goStudioTab("delivery")}
             />
             {/* 导出设置折叠：格式模板 + 导出模板都在，但收进折叠，不再占据写作屏版面 */}
-            <details className="group mx-auto mt-5 max-w-7xl rounded-lg border border-border bg-card px-4 py-3 shadow-md">
+            <details className="group mx-auto mt-5 max-w-[1560px] rounded-lg border border-border bg-card px-4 py-3">
               <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-card-foreground [&::-webkit-details-marker]:hidden">
                 <Settings2 className="h-4 w-4 shrink-0 text-primary" />
                 导出与版式设置（导出 Word / 打印时生效，按方案记忆）
@@ -127,7 +129,7 @@ export function SolutionStudioPage(p: ReturnType<typeof useSolutionStudio>) {
         ) : (
           /* 编辑器空态：?tab=editor 直达且未打开方案时，给下一步而不是死白页 */
           <main>
-            <section className="mx-auto mt-10 max-w-md rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center shadow-md">
+            <section className="mx-auto mt-10 max-w-md rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
               <FileEdit className="mx-auto h-8 w-8 text-muted-foreground/60" />
               <h2 className="mt-3 text-sm font-semibold text-card-foreground">还没打开方案</h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">

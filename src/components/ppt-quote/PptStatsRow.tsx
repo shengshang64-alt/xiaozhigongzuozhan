@@ -1,6 +1,8 @@
 import { Presentation, ReceiptText, Coins } from "lucide-react"
 
-/** 统计卡（对齐原型 stat-card：标签 + 大数字 + 说明行） */
+/** 统计卡（对齐原型 stat-card：标签 + 大数字 + 说明行）
+ *  2026-11-26（UI 审计 A12/A26/A28）：圆角统一 8px、阴影改显式 1px 投影（shadow-md 在本仓渲染为 0），
+ *  数字由 text-3xl(30px) 收到 text-2xl(24px)，与页头 h1 字阶接近、不再和页面正文抢视觉层级。 */
 function StatCard({
   icon,
   label,
@@ -13,12 +15,12 @@ function StatCard({
   hint: string
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-md lg:p-5">
+    <div className="rounded-lg border border-border bg-card p-4 shadow-[0_1px_2px_rgba(15,23,42,0.06)] lg:p-5">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <span className="text-primary">{icon}</span>
         {label}
       </div>
-      <p className="mt-1.5 text-3xl font-bold tabular-nums text-foreground">{value}</p>
+      <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
     </div>
   )

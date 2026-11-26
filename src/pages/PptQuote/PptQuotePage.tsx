@@ -96,7 +96,8 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
   }, [p.deckList, p.quoteList])
 
   return (
-    <div className="animate-in fade-in duration-500 text-foreground">
+    // 2026-11-26（UI 审计 A31）：去掉页级 `animate-in fade-in duration-500`，同方案工作室。
+    <div className="text-foreground">
       <QuoteToolbar
         activeView={p.activeView}
         onSwitchView={(view) => {

@@ -25,15 +25,15 @@ export function QuoteSubtabs({
             onClick={() => onSelect(t.key)}
             className={
               on
-                ? "relative border-b-2 border-primary px-3 pb-2.5 pt-2 text-[13px] font-semibold text-primary"
-                : "relative border-b-2 border-transparent px-3 pb-2.5 pt-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+                ? "relative border-b-2 border-primary px-3 pb-2.5 pt-2 text-sm font-semibold text-primary"
+                : "relative border-b-2 border-transparent px-3 pb-2.5 pt-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
             }
           >
             {t.label}
           </button>
         )
       })}
-      <span className="ml-auto hidden pr-0.5 text-[11.5px] text-muted-foreground sm:block">{current?.hint}</span>
+      <span className="ml-auto hidden pr-0.5 text-xs text-muted-foreground sm:block">{current?.hint}</span>
     </nav>
   )
 }

@@ -63,7 +63,10 @@ function SolutionCard({
   const doneCount = (rec.chapters ?? []).filter((c) => c.gen_status === "done").length
   const totalCount = (rec.chapters ?? []).length
   return (
-    <article className="group flex h-full flex-col rounded-lg border border-border bg-card p-5 text-left shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-500">
+    // 2026-11-26（UI 审计 A03/A08/A26/A27/A28/A31）：原来 p-5 + shadow-md + hover:-translate-y-0.5 hover:shadow-lg
+    // + slide-in-from-bottom 入场动画，而本站 shadow-md / shadow-lg 实测渲染为 0 阴影，抬升感全靠位移硬凑。
+    // 与第 3 轮标书卡片统一为「1px 边框 + 极浅显式投影 + hover 描边加深」，内距 p-4，去掉入场动画。
+    <article className="group flex h-full flex-col rounded-lg border border-border bg-card p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:border-primary/40">
       <div className="flex items-start justify-between gap-2">
         <button
           type="button"
@@ -73,12 +76,12 @@ function SolutionCard({
           <h3 className="truncate text-base font-semibold text-foreground group-hover:text-primary">{rec.solution_name}</h3>
           <p className="mt-1 truncate text-sm text-muted-foreground">{rec.hospital || "未填客户医院"}</p>
         </button>
-        <Badge variant="outline" className="shrink-0 rounded-full border-primary/30 bg-primary/10 text-xs font-normal text-primary">
+        <Badge variant="outline" className="shrink-0 rounded-md border-primary/30 bg-primary/10 text-xs font-normal text-primary">
           {typeLabel(rec.solution_type)}
         </Badge>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className={`rounded-full px-2.5 py-0.5 ${statusTone(rec.doc_status)}`}>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className={`rounded-md px-2 py-0.5 ${statusTone(rec.doc_status)}`}>
           {DOC_STATUS_LABEL[rec.doc_status] ?? rec.doc_status}
         </span>
         {totalCount > 0 && <span>正文 {doneCount}/{totalCount} 章</span>}
@@ -87,7 +90,7 @@ function SolutionCard({
       <div className="mt-auto flex items-center gap-2 pt-4">
         {/* UX-R2（docs/ux-review-2026-11 §五）：操作分层——「打开编辑」实心主按钮，
             以此为底稿 / 入素材库 / 删除收进 ⋯ 菜单（删除保留二次确认） */}
-        <Button size="sm" onClick={onOpen} className="bg-primary text-primary-foreground shadow-sm hover:bg-primary/90">
+        <Button size="sm" onClick={onOpen} className="bg-primary text-primary-foreground hover:bg-primary/90">
           打开编辑
         </Button>
         <DropdownMenu>
@@ -175,7 +178,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
         headerClassName: "px-2 py-2",
         sortAccessor: (r) => r.solution_type,
         render: (r) => (
-          <Badge variant="outline" className="rounded-full border-primary/30 bg-primary/10 text-xs font-normal text-primary">
+          <Badge variant="outline" className="rounded-md border-primary/30 bg-primary/10 text-xs font-normal text-primary">
             {typeLabel(r.solution_type)}
           </Badge>
         ),
@@ -194,7 +197,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
         headerClassName: "px-2 py-2",
         sortAccessor: (r) => r.doc_status,
         render: (r) => (
-          <span className={`rounded-full px-2 py-0.5 text-xs ${statusTone(r.doc_status)}`}>
+          <span className={`rounded-md px-1.5 py-0.5 text-xs ${statusTone(r.doc_status)}`}>
             {DOC_STATUS_LABEL[r.doc_status] ?? r.doc_status}
           </span>
         ),
@@ -236,32 +239,38 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
   const filtering = Boolean(p.searchKeyword.trim()) || activeType !== "all"
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pb-10">
-      <header className="rounded-2xl border border-border bg-gradient-to-br from-background via-secondary to-card px-6 py-8 shadow-md animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <p className="text-xs font-medium tracking-wide text-primary">医疗售前工作台</p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">方案编制</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          选择方案类型、填写医院项目信息，生成符合医疗信息化行业惯例的多级大纲，逐章产出规划 / 可研 / 初设 / 定制 / 标准方案正文，在线精修后导出 Word 交付文档。
-        </p>
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          {/* UX-R2（docs/ux-review-2026-11 §五）：模板下载条收进「新建方案」下拉——
-              模板行由 useCompanyTemplates 惰性拉取，无模板时菜单只含向导项 */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button className="bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]">
-                <FilePlus2 className="mr-1.5 h-4 w-4" />
-                新建方案
-                <ChevronDown className="ml-0.5 h-3.5 w-3.5 opacity-80" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuItem onSelect={p.openNewWizard} className="gap-2">
-                <FilePlus2 className="h-3.5 w-3.5 text-primary" />
-                从向导新建方案
-              </DropdownMenuItem>
-              {templateRows.length > 0 ? (
-                <>
-                  <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">公司标准模版下载</div>
+    <section className="mx-auto max-w-[1560px] px-4 pb-10">
+      {/* 2026-11-26（UI 审计 A01/A02/A26/A27/A31）：原页头是 112px 三层堆叠 + bg-gradient-to-br 三档渐变
+          + slide-in-from-bottom 入场动画，属落地页语汇；与第 3 轮标书页头统一为控制台式单行密度页头：
+          标题 + 一句副标题 + 操作靠右、纯 bg-card + 1px 边框、无渐变无入场动画。h1 文字保持唯一。 */}
+      <header className="rounded-lg border border-border bg-card px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-xl font-bold tracking-tight text-foreground">方案编制</h1>
+            <p className="min-w-0 text-xs text-muted-foreground">
+              选类型 → 填项目信息 → AI 生成多级大纲 → 逐章产出正文 → 在线精修导出 Word
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1">
+            {/* 第 4 轮操作流：主按钮直接开向导（原实现要先点开下拉再点「从向导新建方案」，
+                高频路径白付一次点击）。低频的公司模版下载改为独立的下拉按钮，仅在有模版时出现。 */}
+            <Button
+              onClick={p.openNewWizard}
+              className="bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.08)] hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
+            >
+              <FilePlus2 className="mr-1.5 h-4 w-4" />
+              新建方案
+            </Button>
+            {templateRows.length > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="text-muted-foreground hover:text-foreground">
+                    <Download className="mr-1.5 h-4 w-4" />
+                    公司模版
+                    <ChevronDown className="ml-0.5 h-3.5 w-3.5 opacity-80" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
                   {templateRows.map((r) => (
                     <DropdownMenuItem
                       key={r.id}
@@ -274,19 +283,19 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
                       {templateBusyId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
                     </DropdownMenuItem>
                   ))}
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button variant="outline" onClick={handleExportSolutions} disabled={visible.length === 0} className="shadow-sm">
-            <Download className="mr-1.5 h-4 w-4" />
-            导出 CSV
-          </Button>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            <Button variant="ghost" onClick={handleExportSolutions} disabled={visible.length === 0} className="text-muted-foreground hover:text-foreground">
+              <Download className="mr-1.5 h-4 w-4" />
+              导出 CSV
+            </Button>
+          </div>
         </div>
       </header>
 
       {/* UX-R2（docs/ux-review-2026-11 §五）：三张统计卡压成一行数据条，点击过滤（数字始终反映全量） */}
-      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-card px-5 py-3.5 shadow-sm">
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-card px-5 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
         {([
           { key: "all" as const, label: "全部", value: p.solutionStats.total },
           { key: "drafting" as const, label: "编写中", value: p.solutionStats.drafting },
@@ -305,7 +314,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
           </button>
         ))}
         {activeStatus !== "all" ? (
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+          <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
             已过滤：{activeStatus === "done" ? "已完成" : "编写中"}
           </span>
         ) : null}
@@ -313,13 +322,13 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
       </div>
 
       {/* 类型筛选 chips + 搜索框 */}
-      <div className="mt-8 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setActiveType("all")}
-          className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             activeType === "all"
-              ? "border-primary bg-primary text-primary-foreground shadow-sm"
+              ? "border-primary bg-primary text-primary-foreground"
               : "border-border bg-card text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -332,9 +341,9 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
               key={t.key}
               type="button"
               onClick={() => setActiveType(t.key)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 active
-                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -354,7 +363,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
       </div>
 
       {!p.listLoading && visible.length > 0 && (
-        <div className="mt-5 flex items-center justify-between gap-2">
+        <div className="mt-4 flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
             共 {visible.length} 个方案{filtering ? "（已按搜索/类型筛选）" : ""}
           </p>
@@ -389,12 +398,12 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
       )}
 
       {p.listLoading ? (
-        <div className="mt-6 flex items-center justify-center gap-2 rounded-lg border border-border bg-card py-16 text-sm text-muted-foreground shadow-md">
+        <div className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-border bg-card py-16 text-sm text-muted-foreground shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
           方案加载中…
         </div>
       ) : visible.length === 0 ? (
-        <div className="mt-6 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-16 text-center shadow-md">
+        <div className="mt-4 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-16 text-center">
           <FilePlus2 className="h-8 w-8 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">{filtering ? "没有匹配的方案" : "还没有方案"}</p>
           <p className="text-xs text-muted-foreground">
@@ -407,13 +416,13 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
                 p.setSearchKeyword("")
                 setActiveType("all")
               }}
-              className="mt-3 gap-1.5 border-primary/40 text-primary shadow-sm hover:bg-primary/10 hover:text-primary"
+              className="mt-3 gap-1.5 border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
             >
               <X className="h-3.5 w-3.5" />
               清空搜索与筛选
             </Button>
           ) : (
-            <Button variant="outline" onClick={p.openNewWizard} className="mt-3 border-primary/40 text-primary shadow-sm hover:bg-primary/10 hover:text-primary focus-visible:shadow-[var(--focus-ring)]">
+            <Button variant="outline" onClick={p.openNewWizard} className="mt-3 border-primary/40 text-primary hover:bg-primary/10 hover:text-primary focus-visible:shadow-[var(--focus-ring)]">
               <FilePlus2 className="mr-1.5 h-4 w-4" />
               新建第一个方案
             </Button>
@@ -431,7 +440,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
           caption="方案列表表格视图"
         />
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {visible.map((rec) => (
             <SolutionCard
               key={rec.id}
@@ -446,42 +455,42 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
       )}
 
       {/* UX-R2：教学信息默认折叠（details 模式）——新手可展开，老用户不再被打扰 */}
-      <details className="mt-8 rounded-xl border border-border bg-card shadow-md">
-        <summary className="flex cursor-pointer select-none items-center gap-2 px-5 py-3.5 text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+      <details className="mt-6 rounded-lg border border-border bg-card">
+        <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
           📖 新手指南：方案类型说明 与 行业系统库
           <span className="ml-auto text-xs font-normal text-muted-foreground">点击展开 / 收起</span>
         </summary>
-        <div className="grid grid-cols-1 gap-4 border-t border-border p-5 lg:grid-cols-[3fr_2fr]">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-md">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+        <div className="grid grid-cols-1 gap-4 border-t border-border p-4 lg:grid-cols-[3fr_2fr]">
+        <div className="rounded-lg border border-border bg-muted/20 p-4">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Layers className="h-4 w-4 text-primary" />
             方案类型说明
           </h2>
-          <ul className="mt-3 flex flex-col gap-3">
+          <ul className="mt-3 flex flex-col gap-2.5">
             {SOLUTION_TYPES.map((t) => (
               <li key={t.key} className="flex items-start gap-3">
-                <span className="mt-0.5 shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                <span className="mt-0.5 shrink-0 rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                   {t.label}
                 </span>
-                <span className="text-sm leading-relaxed text-muted-foreground">{t.desc}</span>
+                <span className="text-xs leading-relaxed text-muted-foreground">{t.desc}</span>
               </li>
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-border bg-card p-5 shadow-md">
-          <h2 className="flex items-center justify-between gap-2 text-base font-semibold text-foreground">
+        <div className="rounded-lg border border-border bg-muted/20 p-4">
+          <h2 className="flex items-center justify-between gap-2 text-sm font-semibold text-foreground">
             <span className="flex items-center gap-2">
               <Boxes className="h-4 w-4 text-primary" />
               行业系统库
             </span>
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">已就绪</span>
+            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">已就绪</span>
           </h2>
-          <p className="mt-3 text-sm text-muted-foreground">
+          <p className="mt-3 text-xs text-muted-foreground">
             覆盖医疗信息化主流系统，方案生成时按建设清单自动引用对应系统内容。
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {SYSTEM_OPTIONS.map((s) => (
-              <span key={s} className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">
+              <span key={s} className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
                 {s}
               </span>
             ))}
@@ -490,7 +499,7 @@ export function SolutionListPanel(p: SolutionListPanelProps) {
         </div>
       </details>
 
-      <footer className="mt-12 border-t border-border pt-6 text-center text-xs text-muted-foreground">
+      <footer className="mt-8 border-t border-border pt-4 text-center text-xs text-muted-foreground">
         方案数据保存在服务端，正文生成按实际 token 用量扣费
       </footer>
     </section>

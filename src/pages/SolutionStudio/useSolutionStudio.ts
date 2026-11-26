@@ -611,7 +611,11 @@ export function useSolutionStudio() {
     (id: string) => {
       setFormChecklistId(id)
       const rec = checklist.myChecklists.find((c) => c.id === id)
-      if (rec) applyChecklistPrefill(rec)
+      if (!rec) return
+      applyChecklistPrefill(rec)
+      // 第 4 轮操作流：选清单本就把医院名称与建设系统预填齐了，原实现仍要用户再点一次「下一步」。
+      // 这里选完即推进到第 2 步（信息已填好，看一眼即可直接生成大纲），少一次点击。
+      setWizardStep(2)
     },
     [applyChecklistPrefill, checklist.myChecklists],
   )
