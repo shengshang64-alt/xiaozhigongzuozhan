@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react"
-import { Archive, ArchiveRestore, CalendarClock, Download, FileCheck2, LayoutGrid, Loader2, MoreHorizontal, Plus, Search, Table2, Trash2, Undo2 } from "lucide-react"
+import { Archive, ArchiveRestore, ArrowRight, CalendarClock, Download, FileCheck2, LayoutGrid, Loader2, MoreHorizontal, Plus, Search, Table2, Trash2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -309,20 +309,24 @@ function ProjectCard({
     // 鼠标点击区域保留（onClick 在 article 上），键盘可达性交给标题处的真 <button>。
     <article
       onClick={() => onOpen(proj)}
-      className="group flex h-full cursor-pointer flex-col rounded-lg border border-border bg-card p-5 text-left shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg"
+      // 2026-11-25 UI 优化轮（审计 A03/A08/A28）：原来 p-5 + shadow-md + hover:-translate-y-0.5 hover:shadow-lg，
+      // 而本站 shadow-md / shadow-lg 实测渲染为 0 阴影（tailwind 只覆盖了 none/sm/focus 三档），
+      // 所以「浮起」全靠位移硬凑。现在改「1px 边框 + 极浅显式投影 + hover 描边加深」——
+      // 层级用边框表达，不再用位移与无效阴影；内距统一 p-4，纵向节奏 2.5/1/2/2 四段固定。
+      className="group flex h-full cursor-pointer flex-col rounded-lg border border-border bg-card p-4 text-left shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:border-primary/40"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">标书</span>
+        <span className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">标书</span>
         {view === "archived" ? (
-          <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">已归档 · 只读留档</span>
+          <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">已归档 · 只读留档</span>
         ) : (
-          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${stageBadgeClass(displayStageLabel(proj), proj.stage)}`}>
+          <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${stageBadgeClass(displayStageLabel(proj), proj.stage)}`}>
             {displayStageLabel(proj)}
           </span>
         )}
       </div>
       <h3
-        className="mt-2 min-w-0 truncate text-base font-semibold text-foreground"
+        className="mt-2.5 min-w-0 truncate text-base font-semibold text-foreground"
         title={proj.project_name}
       >
         {/* 键盘可达入口：卡片整体是 article（鼠标区），真正的可聚焦控件放在标题上，
@@ -338,11 +342,11 @@ function ProjectCard({
           {proj.project_name}
         </button>
       </h3>
-      <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
+      <p className="mt-1 truncate text-xs text-muted-foreground">
         {[proj.tender_no || null, effectiveHospital(proj) || null, formatBudgetPhrase(proj)].filter(Boolean).join(" · ") || "采购人未填写"}
       </p>
       {view !== "trash" && (
-        <div className="mt-3 flex items-center gap-2">
+        <div className="mt-2.5 flex items-center gap-2">
           <StepStrip proj={proj} />
           <span className="text-xs font-medium text-muted-foreground">{uxStepCaption(proj, stepDoneForList)}</span>
         </div>
@@ -369,12 +373,14 @@ function ProjectCard({
           {riskBadges.map((b) => (
             <span
               key={b.text}
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              // 审计 A13/A30：原来 10px 且 amber 是本站未配置的悬挂色名（配置里只有 warning），
+              // 现统一提到 11px，并只用真实存在的语义色。
+              className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
                 b.tone === "red"
                   ? "bg-destructive/10 text-destructive"
                   : b.tone === "orange"
                     ? "bg-warning/10 text-warning"
-                    : "bg-amber/10 text-amber"
+                    : "bg-muted text-muted-foreground"
               }`}
             >
               {b.text}
@@ -383,14 +389,16 @@ function ProjectCard({
         </div>
       ) : null}
       <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="truncate text-[11px] text-muted-foreground">
           {view === "trash" ? "点击可查看（还原后继续编辑）" : cardFootTime(proj, cardCtaLabel(proj, stepDoneForList))}
         </span>
         {view !== "trash" ? (
           // 主操作加一层浅色胶囊：整卡可点，但「继续编写/回填结果」是每天最高频的动作，
           // 原来只是一段 12px 主色文字，和左下角时间戳同级，容易被扫过去。
-          <span className="inline-flex shrink-0 items-center rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">
+          // 审计 A17：时间戳降到 11px 弱色、CTA 提到 13px 主色 + 箭头，两者不再同级。
+          <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-primary">
             {cardCtaLabel(proj, stepDoneForList)}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         ) : null}
         <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -691,54 +699,55 @@ export function BidProjectList(p: BidProjectListProps) {
   const shownTrash = trashProjects.filter(matchKw)
 
   return (
-    <main className="animate-in fade-in duration-500">
+    <main>
       <section className="mx-auto max-w-7xl px-4 pt-5">
-        <header className="rounded-xl border border-border bg-gradient-to-br from-background via-secondary to-card px-5 py-4 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <FileCheck2 className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                {/* 日常页压缩页头：标题 + 计数 + 操作压到首行，流程说明收进可展开的 details，
-                    避免每天进来都被一段 onboarding 文案挤掉半屏项目卡。 */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl font-bold tracking-tight text-foreground">投标项目</h1>
-                  {activeCount > 0 ? (
-                    <span className="rounded-full bg-info/10 px-2.5 py-0.5 text-xs font-semibold text-info">
-                      进行中 {activeCount}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-                  <span>投标全流程工作台</span>
+        {/* 2026-11-25 UI 优化轮（审计 A01/A02/A26/A27）：
+            原页头是「112px 三层堆叠 + bg-gradient-to-br 三档渐变 + 9×9 装饰图标 + slide-in-from-bottom 入场动画」，
+            是典型落地页语汇，而这里是每天第一个进的作业台。
+            改为控制台式单行密度页头：标题 + 计数 + 元信息排成一行、操作靠右、纯 bg-card + 1px 边框、无渐变无入场动画。
+            h1 那一行被 bidWorkspaceUxPolish.test.ts 逐字断言（页面唯一一级标题），原样保留。 */}
+        <header className="rounded-xl border border-border bg-card px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+              {/* 日常页压缩页头：标题 + 计数 + 元信息压到同一行，流程说明收进可展开的 details，
+                  避免每天进来都被一段 onboarding 文案挤掉半屏项目卡。 */}
+              <h1 className="text-xl font-bold tracking-tight text-foreground">投标项目</h1>
+              {activeCount > 0 ? (
+                <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                  进行中 {activeCount}
+                </span>
+              ) : null}
+              <span aria-hidden="true" className="hidden h-4 w-px shrink-0 bg-border sm:block" />
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>
+                  共 <b className="font-mono font-semibold text-foreground">{p.listLoading ? "—" : all.length}</b> 个项目
+                </span>
+                <span className={weekOpeningCount > 0 && !p.listLoading ? "text-destructive" : undefined}>
+                  本周需开标 <b className="font-mono font-semibold">{p.listLoading ? "—" : weekOpeningCount}</b>
+                </span>
+                {latestUpdated ? (
                   <span>
-                    共 <b className="font-mono text-foreground">{p.listLoading ? "—" : all.length}</b> 个项目
+                    最近更新 <b className="font-mono text-foreground">{latestUpdated}</b>
                   </span>
-                  <span className={weekOpeningCount > 0 && !p.listLoading ? "text-destructive" : undefined}>
-                    本周需开标 <b className="font-mono font-semibold">{p.listLoading ? "—" : weekOpeningCount}</b>
-                  </span>
-                  {latestUpdated ? (
-                    <span>
-                      最近更新 <b className="font-mono text-foreground">{latestUpdated}</b>
-                    </span>
-                  ) : null}
-                </p>
-              </div>
+                ) : null}
+              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            {/* 审计 A16/A19：原来三个控件等权并排（outline + icon + 主按钮）且都靠 shadow-md 撑层级，
+                而本站 shadow-md 实测渲染为 0 阴影。现在次操作降为 ghost、主操作改实心主色 + 真投影
+                （显式任意值 shadow，不依赖全局 token），一行只有一处主语级。 */}
+            <div className="flex shrink-0 items-center gap-1">
               <Button
-                variant="outline"
+                variant="ghost"
                 onClick={handleExportBids}
                 disabled={p.projects.length === 0}
-                className="shadow-sm"
+                className="text-muted-foreground hover:text-foreground"
               >
                 <Download className="mr-1.5 h-4 w-4" />
                 导出 CSV
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" title="模板与工具" aria-label="模板与工具" className="shadow-sm">
+                  <Button variant="ghost" size="icon" title="模板与工具" aria-label="模板与工具" className="text-muted-foreground hover:text-foreground">
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -764,35 +773,39 @@ export function BidProjectList(p: BidProjectListProps) {
               </DropdownMenu>
               <Button
                 onClick={p.openNewDialog}
-                className="bg-primary text-primary-foreground shadow-md hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
+                className="ml-1 bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.16)] hover:bg-primary/90 focus-visible:shadow-[var(--focus-ring)]"
               >
                 <Plus className="mr-1.5 h-4 w-4" />
                 新建投标项目
               </Button>
             </div>
           </div>
-          <details className="mt-2 border-t border-border/70 pt-2">
-            <summary className="w-fit cursor-pointer list-none rounded text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <details className="mt-2.5 border-t border-border/60 pt-2">
+            <summary className="w-fit cursor-pointer list-none rounded text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               七步流程怎么走？
             </summary>
-            <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-muted-foreground">
+            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted-foreground">
               每张卡片直接告诉你这个项目<b className="text-foreground">卡在七步的哪一步</b>，而不是进去才发现。七步各自独立成屏，点步骤可直接跳到对应工作面。
             </p>
           </details>
         </header>
 
-        {/* 筛选栏顺序与原型一致：搜索 → 视图 chips → 显示方式 */}
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        {/* 筛选栏顺序与原型一致：搜索 → 视图 chips → 显示方式
+            审计 A21/A22：原来「视图 tab」与「卡片/表格切换」都是 rounded-full 胶囊（切换还是胶囊套胶囊），
+            两组相邻却形态相同，用户分不清哪组是筛选、哪组是显示方式。
+            现在：视图 tab 改 8px 圆角的分段控件（在同一容器里），显示方式保留独立分段控件但同为 8px 圆角，
+            用「同一容器 = 同一组」的形状语言区分，不再用无限圆角。 */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={p.searchKeyword}
               onChange={(e) => p.setSearchKeyword(e.target.value)}
               placeholder="搜索项目名 / 招标编号 / 客户医院"
-              className="border-border bg-card pl-9 shadow-sm focus-visible:shadow-[var(--focus-ring)]"
+              className="border-border bg-card pl-9 focus-visible:shadow-[var(--focus-ring)]"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="定位区块">
+          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5" role="tablist" aria-label="定位区块">
             {([
               ["active", "进行中", activeCount],
               ["archived", "已归档", archivedCount],
@@ -804,25 +817,25 @@ export function BidProjectList(p: BidProjectListProps) {
                 role="tab"
                 aria-selected={focusSection === id}
                 onClick={() => scrollToSection(id)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   focusSection === id
-                    ? "border-primary/40 bg-primary/10 font-medium text-primary"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                    ? "bg-secondary font-medium text-secondary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label}
-                <span className="font-mono">{n}</span>
+                <span className="font-mono text-muted-foreground">{n}</span>
               </button>
             ))}
           </div>
           <span className="text-xs text-muted-foreground">视图</span>
           {/* R250：卡片/表格显示方式切换（默认卡片） */}
-          <div className="flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm" role="group" aria-label="显示方式">
+          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5" role="group" aria-label="显示方式">
             <button
               type="button"
               aria-pressed={displayMode === "card"}
               onClick={() => setDisplayMode("card")}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 displayMode === "card" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -833,7 +846,7 @@ export function BidProjectList(p: BidProjectListProps) {
               type="button"
               aria-pressed={displayMode === "table"}
               onClick={() => setDisplayMode("table")}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 displayMode === "table" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -847,7 +860,7 @@ export function BidProjectList(p: BidProjectListProps) {
             折叠优化：删除项目超过 3 个时默认只显示前 3 个，点「展开全部」看其余——
             避免大量删除项把项目列表顶出首屏。 */}
         {p.recentDeleted.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-sm">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
             <p className="text-xs font-medium text-foreground">
               最近删除了 {p.recentDeleted.length} 个项目，7 天内可直接撤销
             </p>
@@ -882,12 +895,14 @@ export function BidProjectList(p: BidProjectListProps) {
 
         <div id="bid-sec-active">
         {p.listLoading ? (
-          <div className="mt-10 flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <div className="mt-6 flex flex-col items-center gap-3 py-14 text-muted-foreground">
             <Loader2 className="h-7 w-7 animate-spin text-primary" />
             <p className="text-sm">项目列表加载中…</p>
           </div>
         ) : shownActive.length === 0 && p.searchKeyword.trim() ? (
-          <div className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-card py-16 text-center shadow-md">
+          // 审计 A20/A28：原来是 rounded-2xl 虚线 + shadow-md（本站 shadow-md 为 0），
+          // 与整页 12px 圆角、实线边框语言冲突；改为与卡片同款 rounded-lg 实线边框，去掉无效阴影。
+          <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card py-14 text-center">
             <Search className="h-9 w-9 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">没有匹配的结果</p>
             <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
@@ -903,7 +918,7 @@ export function BidProjectList(p: BidProjectListProps) {
           </div>
         ) : shownActive.length === 0 ? (
           <EmptyState
-            className="mt-10"
+            className="mt-6"
             icon={<FileCheck2 className="mx-auto h-9 w-9 text-muted-foreground" />}
             title="还没有投标项目"
             hint="点「新建投标项目」，导入招标文件后 AI 会提取评分办法、资质要求与废标条款，帮你把标书做扎实"
@@ -950,11 +965,11 @@ export function BidProjectList(p: BidProjectListProps) {
         </div>
 
         {/* ---------- 已归档：折叠区（与原型 bid/list.html 一致，同页展示） ---------- */}
-        <details ref={archivedDetailsRef} id="bid-sec-archived" className="mt-6 rounded-xl border border-border bg-card shadow-md">
+        <details ref={archivedDetailsRef} id="bid-sec-archived" className="mt-5 rounded-xl border border-border bg-card">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-sm hover:bg-secondary/40">
               <Archive className="h-4 w-4 text-muted-foreground" />
               <span className="font-medium text-foreground">已归档</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
                 {shownArchived.length}
               </span>
               <span className="text-xs text-muted-foreground">归档后只读，可复用到新项目</span>
@@ -974,10 +989,10 @@ export function BidProjectList(p: BidProjectListProps) {
         </details>
 
         {/* ---------- 回收站：卡片（与原型一致，同页展示） ---------- */}
-        <section id="bid-sec-trash" className="mt-6 rounded-xl border border-border bg-card shadow-md">
+        <section id="bid-sec-trash" className="mt-5 rounded-xl border border-border bg-card">
           <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
             <h2 className="text-sm font-semibold text-foreground">回收站</h2>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {shownTrash.length}
             </span>
             <span className="text-xs text-muted-foreground">删除的项目可随时恢复；超期需人工彻底删除，不会自动清除</span>

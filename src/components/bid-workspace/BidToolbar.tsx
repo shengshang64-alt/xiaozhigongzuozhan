@@ -26,7 +26,12 @@ export function BidToolbar({
     // 2026-11-11：粘性 top 由硬编码 top-14(56px) 改为「顶栏 60px + 标签栏实际高度」。
     // 实测：顶栏实际 60px（sticky top-0 h-[60px]），而 top-14 只有 56px —— 工具条会向上
     // 压进顶栏下沿 4px；且多标签时标签栏占 38px，工具条 sticky 到 56px 会被标签栏整条盖住。
-    <div className="sticky top-[calc(60px+var(--xz-tabs-h,0px))] z-30 -mx-4 -mt-4 mb-5 flex items-center gap-2 border-b border-border bg-background/85 px-4 py-2 backdrop-blur lg:-mx-6 lg:-mt-6 lg:px-6">
+    // 2026-11-26（UI 审计 A32）：原写法用 `-mx-4 lg:-mx-6` + 同值 `px` 想「抵消父容器内边距、
+    // 让下边框撑满整行」，但 BidWorkspacePage 的外层 div 并没有内边距，抵消不了：
+    // 实测工具条 left 236 / right 1785，而面板是 260→1761，面板 scrollWidth 1525 > clientWidth 1501，
+    // 即 24px 横向溢出。这里去掉横向负边距与配对的内边距——内容起点不变（仍在面板左缘），
+    // 下边框收回到面板宽度。纵向 `-mt-4 / lg:-mt-6` 保留（贴住壳层 pt-5，不产生溢出）。
+    <div className="sticky top-[calc(60px+var(--xz-tabs-h,0px))] z-30 -mt-4 mb-5 flex items-center gap-2 border-b border-border bg-background/85 py-2 backdrop-blur lg:-mt-6">
       {mode === "detail" && (
         <button
           type="button"
@@ -37,14 +42,16 @@ export function BidToolbar({
           投标项目
         </button>
       )}
+      {/* 2026-11-26（UI 审计 A21 续）：与列表页「卡片/表格」切换统一为 8px 圆角分段控件，
+          不再用「外层 rounded-full 胶囊套内层 rounded-full 胶囊」的两层套娃。 */}
       {mode === "list" && (
-        <nav className="flex items-center gap-1 rounded-full bg-muted p-0.5">
+        <nav className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
           <button
             type="button"
             onClick={() => setMainView("projects")}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               mainView === "projects"
-                ? "bg-card text-primary shadow-sm"
+                ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -54,9 +61,9 @@ export function BidToolbar({
           <button
             type="button"
             onClick={() => setMainView("tools")}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               mainView === "tools"
-                ? "bg-card text-primary shadow-sm"
+                ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
