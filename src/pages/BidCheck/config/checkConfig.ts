@@ -25,7 +25,7 @@ export type CheckConfig = {
   thinChapterMinChars: number
 }
 
-/** 默认 L1 勾选：措辞/装饰/暗标身份/连续空行/半角标点/超链接/水印（彩色/加粗/下划线留暗标模式追加） */
+/** 默认 L1 勾选：措辞/装饰/暗标身份/连续空行/半角标点/超链接/水印/广告法违禁词（彩色/加粗/下划线留暗标模式追加） */
 const DEFAULT_FORMAT_KEYS = [
   "identity_leak",
   "wording_scan",
@@ -34,6 +34,9 @@ const DEFAULT_FORMAT_KEYS = [
   "no_half_width_punct",
   "no_hyperlink",
   "no_watermark",
+  // 第 5 轮：广告法违禁词（绝对化用语/过度承诺/贬低同业）。默认开——
+  // 真实语料校准过 26.7 万字 5 份现货标书，仅 1 处命中且是真违规（「具备国内领先地位」），零误报。
+  "forbidden_words",
 ]
 
 export const DEFAULT_CHECK_CONFIG: CheckConfig = {

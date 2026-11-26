@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { AlertTriangle, ArrowRightCircle, CheckCircle2, ClipboardCheck, Download, FileSearch, Loader2, Scale, ShieldAlert, SpellCheck, TriangleAlert, Wand2 } from "lucide-react"
 import { copyTextToClipboard } from "@/lib/clipboard"
+import { buildForbiddenWordFixListForChapters } from "@/pages/BidWorkspace/bidForbiddenWords"
 import { formatDateTimeDisplay } from "@/lib/dateDisplay"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -741,6 +742,17 @@ export function SubmissionCheckPanel({
   const formatHits = formatReport?.hits ?? []
   // r287（切片2·整改）：引文改写命中数（整改回注按钮可见性；实际定位与封顶以本地重算为准）
   const quoteRewriteHitCount = formatHits.filter((h) => h.rule === "quote_rewrite").length
+  // 第 5 轮突破点 A：广告法违禁词待改清单（跨章合并同词，附合规替代话术；无命中返回空串→不渲染按钮）
+  const forbiddenWordsHitCount = formatHits.filter((h) => h.rule === "forbidden_words").length
+  const forbiddenFixText = useMemo(
+    () =>
+      forbiddenWordsHitCount
+        ? buildForbiddenWordFixListForChapters(
+            (activeProject?.bid_chapters ?? []).map((c) => ({ title: c.title ?? "", content: c.content ?? "" })),
+          )
+        : "",
+    [forbiddenWordsHitCount, activeProject?.bid_chapters],
+  )
   // 循环 8 A3：事实一致性核对结果（null=未跑/失败或老数据，[]=跑过且无矛盾，不渲染区卡）
   const factConflicts = check?.fact_conflicts ?? null
   // D3/R89：AI 内容护栏结果（null=未跑/失败，[]=跑过无问题；只报不拦，绿态也渲染区卡收口）
@@ -988,10 +1000,26 @@ export function SubmissionCheckPanel({
                       </span>
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      按编制环节「格式与暗标设置」中勾选的检查项对各章正文本地扫描（零费用）：超链接 / 加粗下划线标记 / 水印词 / 彩色标记 / 空白页 / 连续空行 / 半角标点密度 / 暗标页数交叉核对 / 数字口径一致性（有全局事实表时自动加测）/ 报价超最高限价 / 承诺不够与参数加码 / 占位元话语残留 / 金额大小写一致性
+                      按编制环节「格式与暗标设置」中勾选的检查项对各章正文本地扫描（零费用）：超链接 / 加粗下划线标记 / 水印词 / 彩色标记 / 空白页 / 连续空行 / 半角标点密度 / 广告法违禁词（绝对化用语·过度承诺·贬低同业）/ 暗标页数交叉核对 / 数字口径一致性（有全局事实表时自动加测）/ 报价超最高限价 / 承诺不够与参数加码 / 占位元话语残留 / 金额大小写一致性
                       {formatReport.checked_at ? ` · 检查时间 ${formatDateTimeDisplay(formatReport.checked_at)}` : ""}
                     </p>
                   </div>
+                  {forbiddenFixText && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        void copyTextToClipboard(forbiddenFixText, {
+                          successMessage: "已复制违禁词待改清单（按类别分块，含合规替代表达）",
+                          errorMessage: "复制失败，请手动选择文本复制",
+                        })
+                      }}
+                      className="shrink-0 border-warning/50 text-warning shadow-sm hover:bg-warning/10 focus-visible:shadow-[var(--focus-ring)]"
+                    >
+                      <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+                      复制违禁词待改清单（{forbiddenWordsHitCount} 处）
+                    </Button>
+                  )}
                   {quoteRewriteHitCount > 0 && (
                     <Button
                       size="sm"

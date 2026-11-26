@@ -11,6 +11,8 @@ import { cleanStarClauseContent, isStarClauseNoiseLine } from "./starClauseNoise
 // 2026-10-26：导出侧兜底归一（标书官 P0-A）。bidWritingRules 是纯函数模块、不 import bidTypes，
 // 故此处引用不构成循环依赖（已核）。
 import { convertMarkdownTables, normalizeTableSeparators } from "./bidWritingRules"
+// 第 5 轮突破点 A：广告法违禁词扫描（纯本地纯函数，零 AI 零网络，规则表见该文件头）
+import { findForbiddenWords } from "./bidForbiddenWords"
 // 第3轮 G1/G2：合规风险 AI 深度体检发现（type-only，无运行时环）
 import type { RiskFinding } from "./tenderComplianceRisk"
 // 2026-10-21 多份招标文件：文件清单元信息（type-only，tenderFiles 不反向依赖本文件，无环）
@@ -4840,6 +4842,11 @@ export type FormatCheckKey =
   | "wording_scan"
   /** R32 批次2 #1：装饰符号 / Markdown 正文残留扫描（BID_STYLE_RULES 装饰禁令的事后拦截，零 AI） */
   | "decoration_leftover"
+  /**
+   * 第 5 轮突破点 A：广告法违禁词（绝对化用语 / 过度承诺 / 贬低同业）。
+   * 与 meta_leftover 的 ABSOLUTE_PROMISE_RE 刻意不重叠，规则表见 bidForbiddenWords.ts。
+   */
+  | "forbidden_words"
 
 export const FORMAT_CHECK_KEYS: FormatCheckKey[] = [
   "no_color_content",
@@ -4856,6 +4863,7 @@ export const FORMAT_CHECK_KEYS: FormatCheckKey[] = [
   "identity_leak",
   "wording_scan",
   "decoration_leftover",
+  "forbidden_words",
 ]
 
 export const FORMAT_CHECK_LABEL: Record<FormatCheckKey, string> = {
@@ -4873,6 +4881,7 @@ export const FORMAT_CHECK_LABEL: Record<FormatCheckKey, string> = {
   identity_leak: "暗标身份脱敏（身份词与公司名模式不出现）",
   wording_scan: "措辞检查（连续重复句/叠字/括号混用）",
   decoration_leftover: "正文不残留装饰符号/Markdown（【】◆■●✓→ 及行首 # - * > 列表符；★▲ 为招标实质性条款标记，照录引用不算残留）",
+  forbidden_words: "广告法违禁词（绝对化用语/过度承诺/贬低同业）",
 }
 
 /** 交叉警告规则（暗标页数 × 目标页数联动生成，不在禁则勾选清单内）；number_conflict 为循环 8 A4 本地数字口径核对 */
@@ -4915,6 +4924,9 @@ export type FormatCheckRule =
   // 2026-10-22（假绿治理）：格式检查项被用户全部关闭时，体检实际上没跑——
   // 原实现 hits=0，面板显示「全部通过」，把「未运行」显示成了「通过」。
   | "format_check_not_run"
+  // 第 5 轮突破点 A：广告法违禁词（绝对化用语 / 过度承诺 / 贬低同业）。
+  // 与 meta_leftover 里的 ABSOLUTE_PROMISE_RE 刻意不重叠，见 bidForbiddenWords.ts 文件头。
+  | "forbidden_words"
 
 export const FORMAT_RULE_LABEL: Record<FormatCheckRule, string> = {
   ...FORMAT_CHECK_LABEL,
@@ -4946,6 +4958,7 @@ export const FORMAT_RULE_LABEL: Record<FormatCheckRule, string> = {
   latex_residue: "LaTeX 残留（正文禁 LaTeX，公式改用普通文字 + <sup>/<sub>）",
   credential_claim_no_evidence: "凭证类断言无出处（正文称「已通过/已获证书」但未写「详见附件N」或证书编号）",
   format_check_not_run: "格式体检未实际运行（检查项全部关闭，无命中 ≠ 已通过）",
+  forbidden_words: "广告法违禁词（绝对化用语/过度承诺/贬低同业，评标与监管风险）",
 }
 
 export type FormatCheckHit = { chapter: string; rule: FormatCheckRule; quote: string; level: "warn" | "info" }
@@ -5107,6 +5120,8 @@ export function formatCheckReport(
   const wantWording = enabled.has("wording_scan")
   // R32 批次2 #1：装饰符号 / Markdown 残留（合法占位剥离后扫 glyph + 行首结构符）
   const wantDecoration = enabled.has("decoration_leftover")
+  // 第 5 轮突破点 A：广告法违禁词（词表与替换建议见 bidForbiddenWords.ts）
+  const wantForbidden = enabled.has("forbidden_words")
   ;(chapters ?? []).forEach((c, ci) => {
     const content = c.content ?? ""
     if (!content.trim()) return
@@ -5195,6 +5210,13 @@ export function formatCheckReport(
         }
         const md = MD_RESIDUE_RE.exec(line)
         if (md) push(title, "decoration_leftover", quoteAround(line, md.index, md[0].length), "warn", "md")
+      }
+    }
+    // 第 5 轮突破点 A：广告法违禁词。同章同规则最多 2 条由 push 统一限流；
+    // 每条带上「原文用的是哪个词」，让撰稿人一眼知道改哪里（suggestion 走待改清单，不塞进 quote）。
+    if (wantForbidden) {
+      for (const h of findForbiddenWords(content)) {
+        push(title, "forbidden_words", h.quote, "warn", h.rule_id)
       }
     }
   })

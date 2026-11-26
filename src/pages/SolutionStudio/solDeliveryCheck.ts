@@ -57,6 +57,8 @@ export const SOL_DELIVERY_ITEMS: FormatCheckKey[] = [
   "no_half_width_punct",
   "wording_scan",
   "decoration_leftover",
+  // 第 5 轮突破点 A 延伸到方案侧：方案是直接递到医院的对外交付物，广告法违禁词风险比标书更高
+  "forbidden_words",
 ]
 
 /** 本体检覆盖的规则清单（长度用于卡片文案与哨兵测试，防实现与文案脱节） */

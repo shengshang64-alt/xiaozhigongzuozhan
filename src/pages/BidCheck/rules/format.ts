@@ -41,6 +41,8 @@ export const KEY_SEVERITY: Record<string, Severity> = {
   no_blank_page: "medium",
   wording_scan: "medium",
   decoration_leftover: "medium",
+  // 第 5 轮：广告法违禁词（只报不拦，与「回编制环节人工改正文」的处置一致）
+  forbidden_words: "medium",
   // 交叉核对类（formatCheckReport 在 enabled keys 之外自动产出）
   number_conflict: "high",
   param_escalation: "medium",

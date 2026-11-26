@@ -9,6 +9,7 @@ import {
   type SolCheckHit,
 } from "./solDeliveryCheck"
 import type { Chapter } from "./solutionTypes"
+import { FORMAT_RULE_LABEL } from "@/pages/BidWorkspace/bidTypes"
 
 // ---------------------------------------------------------------------------
 // R252 方案交付前本地体检：规则口径与标书侧同源（复用 bidTypes 纯函数），
@@ -161,7 +162,15 @@ describe("跨章指标口径与本地禁则", () => {
     for (const k of ["no_color_content", "no_bold", "no_underline", "no_blank_page", "identity_leak"]) {
       expect(SOL_DELIVERY_ITEMS).not.toContain(k)
     }
-    expect(SOL_DELIVERY_ITEMS.length).toBe(6)
+    expect(SOL_DELIVERY_ITEMS.length).toBe(7)
+  })
+
+  // 第 5 轮（突破点 A 延伸）：方案直接递交给医院，广告法违禁词风险比标书更高，纳入方案交付体检
+  it("广告法违禁词纳入方案交付体检并被报出（复用标书侧规则，不另起一套）", () => {
+    const r = auditSolutionDelivery([ch({ node_id: "a", title: "建设内容", content: "本平台采用行业领先的技术架构。" })])
+    const hit = r.hits.find((h) => h.rule === "forbidden_words")
+    expect(hit?.quote).toContain("行业领先")
+    expect(hit?.label).toBe(FORMAT_RULE_LABEL.forbidden_words)
   })
 
   it("装饰符号残留走标书侧同一规则，不自建第二套", () => {
@@ -251,7 +260,8 @@ describe("分组、截断与整改清单", () => {
   })
 
   it("规则清单长度即卡片文案里的核验项数，防口径漂移", () => {
-    expect(SOL_CHECK_RULES).toHaveLength(13)
+    // 第 5 轮：+forbidden_words（广告法违禁词）→ 6 项本地禁则 + 该键 = 14 项
+    expect(SOL_CHECK_RULES).toHaveLength(14)
     expect(SOL_CHECK_RULES.every((r) => !!SOL_CHECK_LABEL[r])).toBe(true)
   })
 })
