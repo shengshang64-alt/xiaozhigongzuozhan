@@ -1,5 +1,5 @@
 import { extractJsonCandidate, parseJsonTolerant, repairJsonStructure } from "@/lib/jsonTolerant"
-// R70: Re-export daysUntilLocalDay from lib/bidOpenDay for local calendar day countdown (fixes UTC bias in bid project list)
+// R70/P0-1：daysUntilLocalDay 由本文件在下方 re-export 自 lib/bidOpenDay（唯一真源，本地不留副本）
 // R187（r184-bid-amount-consistency-wiring）：金额大小写一致性内核（R184 交付的确定性互逆解析），本轮接入交卷体检
 import { scanAmountMismatches } from "@/lib/currencyCn"
 import type { Chapter, FigureSpec, OutlineNode } from "@/pages/SolutionStudio/solutionTypes"
@@ -8540,42 +8540,22 @@ export function parseScoringLines(text: string): ScoringItem[] {
     .slice(0, 40)
 }
 
-/** 距某个日期还有几天（向上取整）；空值/非法日期返回 null。
- *  R52（2026-10-16）：形参放宽到 `string | null | undefined`，以便统一收编
- *  PipelineStepper 里那份重名的私有副本 `daysUntilOpen`（半开区间语义完全相同，
- *  仅 Date.parse 与 new Date 的写法差异，对 ISO 串等价）。 */
-export function daysUntil(dateStr: string | null | undefined): number | null {
-  if (!dateStr) return null
-  const target = new Date(dateStr)
-  if (Number.isNaN(target.getTime())) return null
-  const now = new Date()
-  return Math.ceil((target.getTime() - now.getTime()) / 86400000)
-}
 /**
- * R70: Local calendar day version for consistency with R67-R69 fixes.
- * Uses lib/bidOpenDay.daysUntilLocalDay instead of UTC-based Math.ceil calculation.
+ * P0-1（2026-11-27）：直接 re-export `lib/bidOpenDay.daysUntilLocalDay`，本地不再留手写副本。
+ *
+ * 此前这里是一份「按本地零点重算」的复制品，与单一真源有两处实质差异：
+ *   ① 缺越界回读校验——`2026-02-30` 被 Date 顺延成 3 月 2 日，倒计时静默算到错日子；
+ *   ② `nowMs` 不可注入，边界行为无法在测试里钉死。
+ * 而 L1 的注释早已宣称「Re-export from lib/bidOpenDay」——注释与实现不符，正是口径分裂的温床。
+ * 同时删除 UTC 口径的 `daysUntil`（`Math.ceil` 时刻差；date-only 串走 UTC 零点，在 UTC+8 下
+ * 每天 00:00–08:00 多算一天），唯一调用方（`recentDeleted`）已改走本地日历日。
  */
-export function daysUntilLocalDay(dateStr: string | null | undefined): number | null {
-  // R70: Inline implementation for local calendar day calculation
-  const MS_PER_DAY = 86_400_000
-  if (!dateStr) return null
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr).trim())
-  if (!m) return null
-  const year = Number(m[1])
-  const month = Number(m[2])
-  const day = Number(m[3])
-  const bidDay = new Date(year, month - 1, day)
-  if (Number.isNaN(bidDay.getTime())) return null
-  const now = new Date()
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const bidDayMs = bidDay.getTime()
-  return Math.round((bidDayMs - today) / MS_PER_DAY)
-}
+export { daysUntilLocalDay } from "@/lib/bidOpenDay"
 
 /** 回收站保留期（天）。T3 红线：不得改动此常量语义——过期项只能人工彻底删除，不再自动清除 */
 export const TRASH_RETAIN_DAYS = 30
 
-/** 回收站剩余天数：30 + daysUntil(deleted_at)（daysUntil 对过去时间为负）；无法解析返回 null。
+/** 回收站剩余天数：30 − 删除日至今的本地日历日数；无法解析返回 null。
  * 纯函数（now 由调用方注入以便单测），供列表徽标与「待人工彻底删除」提醒共用同一判据。 */
 export function trashRemainDays(deletedAt: string | null | undefined, now: Date = new Date()): number | null {
   if (!deletedAt) return null

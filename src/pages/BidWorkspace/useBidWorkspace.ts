@@ -6,6 +6,8 @@ import { pbJsonRequest, saveFailureReason } from "@/lib/pbJson"
 import { extractJsonCandidate } from "@/lib/jsonTolerant"
 import { formatDateTimeDisplay } from "@/lib/dateDisplay"
 import { readQualHardBlock } from "@/lib/qualHardBlock"
+// P0-1：开标日录入归一（与 BidOpenDateBar 同一纯函数，避免新建入口绕过校验）
+import { normalizeBidOpenDateInput } from "@/components/bid-workspace/bidOpenDate"
 import type { LlmMessage } from "@/lib/llm"
 import { localizeLlmError } from "@/lib/llmError"
 import {
@@ -147,7 +149,6 @@ import {
   commonSubstringLen,
   COMPLIANCE_MODE_DEFAULT,
   COMPLIANCE_MODE_SECTION_WORDS,
-  daysUntil,
   defaultGenOptions,
   defaultParseConfig,
   alignChaptersWithOutline,
@@ -1816,7 +1817,9 @@ export function useBidWorkspace() {
     return projects
       .filter((p) => {
         if (!p.deleted_at) return false
-        const d = daysUntil(p.deleted_at)
+        // P0-1：原用 daysUntil（UTC 时刻差 + Math.ceil），date-only 串在 UTC+8 每天 00:00–08:00
+        // 会多算一天，导致「刚删的条目」在早上被判成已超 7 天而提前消失。改本地日历日口径。
+        const d = daysUntilLocalDay(p.deleted_at)
         return d !== null && d > -TRASH_UNDO_DAYS
       })
       .sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""))
@@ -1956,7 +1959,17 @@ export function useBidWorkspace() {
         ref_template_text: "",
         ref_materials_text: "",
       }
-      if (formBidOpenDate) payload.bid_open_date = formBidOpenDate
+      // P0-1：开标日写入必须归一（只接受合法 yyyy-mm-dd）。原实现原样写入用户输入，
+      // 于是 `2026/10/20` 这类非法值会原封不动落库，此后所有倒计时/排序都读不懂它。
+      // 空值不写（保持字段未登记），非法值拦在提交前并给能照做的提示。
+      if (formBidOpenDate) {
+        const normOpenDate = normalizeBidOpenDateInput(formBidOpenDate)
+        if (normOpenDate === null) {
+          toast.error("开标日期格式不正确，请用日期选择器选择具体日期")
+          return
+        }
+        if (normOpenDate) payload.bid_open_date = normOpenDate
+      }
       const record = normalizeRecord(await apiFetch<BidProjectRecord>("/api/bid_projects", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -10379,17 +10392,30 @@ const [outlineLoading, setOutlineLoading] = useState(false)
   // ------------------------------ ⑦ 归档导出 ------------------------------
   const [exportBusy, setExportBusy] = useState<"bid" | "parse" | "check" | "eval" | "deviation" | "all" | "">("")
 
+  /**
+   * P0-2（2026-11-27）：导出前的资质风险确认请求。
+   * 口径已翻正为「默认不拦，命中给确认入口」：readQualHardBlock() 默认放行，命中过期/临期
+   * 证书时不再一条 toast 把导出堵死（实测里一个从没碰过开关的人，点导出直接被红字挡回，
+   * 连导出来自查都做不到），而是弹确认框列出是哪几张证书，用户点「仍然导出」才继续。
+   * 只有用户在资质台账显式开启硬拦截（写 "1"）时，才维持「直接阻断」的旧口径。
+   */
+  type ExportRiskConfirm = { title: string; description: string; confirmText: string; tone: "danger"; action: () => void }
+  const [exportRiskConfirm, setExportRiskConfirm] = useState<ExportRiskConfirm | null>(null)
+
   // Q20（2026-09-28 资质台账配套）：导出投标文件前核验资质有效期——
   // 已过期/30 天内到期的证书若被标书引用即废标风险。核验本身失败不阻断导出主流程，
-  // 但必须给出可见告知（R81 · B43：静默跳过等于「没体检却显示正常」），
-  // 有风险时 toast 长时警告列出证书名（不硬拦截：导出也可能仅供内部流转）。
-  // 硬拦截开关（Q20 补全，localStorage "qual_hard_block"）：用户在资质台账页开启后，
-  // 存在已过期/临期证书时直接阻断导出并提示先处理——严谨要求下宁可不能导也不能带病交付。
-  const warnExpiredQuals = useCallback(async (): Promise<boolean> => {
+  // 但必须给出可见告知（R81 · B43：静默跳过等于「没体检却显示正常」）。
+  //
+  // 返回值三态（P0-2）：
+  //   · ok          → 无风险 / 核验不可用 → 直接放行（核验不可用沿用「只报告不拦截」裁定）
+  //   · blocked     → 用户显式开启硬拦截且命中风险 → 直接阻断，不导出
+  //   · need-confirm→ 默认态命中风险 → 调用方弹确认框，用户确认后才继续
+  const warnExpiredQuals = useCallback(async (): Promise<
+    { state: "ok" } | { state: "blocked" | "need-confirm"; count: number; names: string }
+  > => {
     let hardBlock = false
     try {
-      // R69（B42）：接入 R66 建的单一真源 lib/qualHardBlock。
-      // 口径不变：默认拦；只有用户在资质台账里显式关掉（写 "0"）才放行。
+      // R69（B42）：接入 R66 建的单一真源 lib/qualHardBlock。P0-2 起默认放行，只有显式 "1" 才拦。
       hardBlock = readQualHardBlock()
     } catch {
       /* localStorage 不可用时按软警告处理 */
@@ -10402,12 +10428,13 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       if (risky.length) {
         const names = risky.map((a) => `${a.cert_name}（${a.valid_to}）`).join("、")
         if (hardBlock) {
-          toast.error(`已阻断导出：${risky.length} 项证书已过期或 30 天内到期——${names}。请先到「资质台账」处理（更新有效期或关闭硬拦截）`, {
-            duration: 15000,
-          })
-          return true
+          toast.error(
+            `已阻断导出：${risky.length} 项证书已过期或 30 天内到期——${names}。请先到「资质台账」处理（更新有效期或关闭硬拦截）`,
+            { duration: 15000 },
+          )
+          return { state: "blocked", count: risky.length, names }
         }
-        toast.warning(`资质核验：${risky.length} 项证书已过期或 30 天内到期——${names}。标书如引用请务必核实`, { duration: 12000 })
+        return { state: "need-confirm", count: risky.length, names }
       }
     } catch {
       // R81（B43）：这一支原来被吞成「无风险」——接口挂了（未建台账 / 未登录 / 断网 /
@@ -10418,8 +10445,27 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         duration: 12000,
       })
     }
-    return false
+    return { state: "ok" }
   }, [])
+
+  /** 命中风险时的确认框请求：列明哪几张证书、点「仍然导出」才继续（P0-2 的确认入口）。 */
+  const requestExportRiskConfirm = useCallback((count: number, names: string, action: () => void) => {
+    setExportRiskConfirm({
+      title: "检测到过期或临期的资质证书",
+      description: `${count} 项证书已过期或 30 天内到期：${names}。若本次投标文件引用了这些证书，可能被判无效投标；请确认已在资质台账更新有效期。仍然导出？`,
+      confirmText: "仍然导出",
+      tone: "danger",
+      action,
+    })
+  }, [])
+
+  const closeExportRiskConfirm = useCallback(() => setExportRiskConfirm(null), [])
+
+  const runExportRiskConfirm = useCallback(() => {
+    const req = exportRiskConfirm
+    setExportRiskConfirm(null)
+    req?.action()
+  }, [exportRiskConfirm])
 
   const exportBidWord = useCallback(async () => {
     flushEditingContent()
@@ -10429,19 +10475,26 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       toast.error("还没有任何正文内容，无法导出投标文件")
       return
     }
-    const blocked = await warnExpiredQuals()
-    if (blocked) return
-    setExportBusy("bid")
-    try {
-      const { exportBidDocx } = await import("./bidFiles")
-      await exportBidDocx(cur)
-      toast.success("投标文件 Word 已导出")
-    } catch {
-      toast.error("导出失败，请稍后重试")
-    } finally {
-      setExportBusy("")
+    const gate = await warnExpiredQuals()
+    if (gate.state === "blocked") return
+    const perform = async () => {
+      setExportBusy("bid")
+      try {
+        const { exportBidDocx } = await import("./bidFiles")
+        await exportBidDocx(cur)
+        toast.success("投标文件 Word 已导出")
+      } catch {
+        toast.error("导出失败，请稍后重试")
+      } finally {
+        setExportBusy("")
+      }
     }
-  }, [flushEditingContent, warnExpiredQuals])
+    if (gate.state === "need-confirm") {
+      requestExportRiskConfirm(gate.count, gate.names, () => void perform())
+      return
+    }
+    await perform()
+  }, [flushEditingContent, requestExportRiskConfirm, warnExpiredQuals])
 
   const exportReport = useCallback(
     async (kind: "parse" | "dup_void" | "eval") => {
@@ -10607,24 +10660,32 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     // R81：全套导出里含投标文件本体（下方 exportBidDocx），资质核验口径必须与单件导出一致。
     // 原实现只过交卷闸门、从不做资质核验——开着「导出硬拦截」、库里挂着已过期证书，
     // 照样能从这个主按钮整包导出。核验不可用时照旧放行（只报告不拦截）。
-    const blockedByQuals = await warnExpiredQuals()
-    if (blockedByQuals) return
-    setExportBusy("all")
-    try {
-      const { exportBidDocx, exportReportDocx, exportDeviationDocx } = await import("./bidFiles")
-      if (cur.bid_chapters.some((c) => (c.content ?? "").trim())) await exportBidDocx(cur)
-      const table = normalizeDeviationTable(cur.response_map)
-      if (table && table.rows.length) await exportDeviationDocx(cur)
-      if (cur.parse_report) await exportReportDocx("parse", cur)
-      if (cur.dup_report || cur.void_check) await exportReportDocx("dup_void", cur)
-      if (cur.ai_review) await exportReportDocx("eval", cur)
-      toast.success("全套投标文档已导出（仅包含已就绪的部分）")
-    } catch {
-      toast.error("全套导出失败，请稍后重试")
-    } finally {
-      setExportBusy("")
+    // P0-2：默认态命中风险改走确认框（与单件导出同一入口），只有显式硬拦截才直接阻断。
+    const gate = await warnExpiredQuals()
+    if (gate.state === "blocked") return
+    const perform = async () => {
+      setExportBusy("all")
+      try {
+        const { exportBidDocx, exportReportDocx, exportDeviationDocx } = await import("./bidFiles")
+        if (cur.bid_chapters.some((c) => (c.content ?? "").trim())) await exportBidDocx(cur)
+        const table = normalizeDeviationTable(cur.response_map)
+        if (table && table.rows.length) await exportDeviationDocx(cur)
+        if (cur.parse_report) await exportReportDocx("parse", cur)
+        if (cur.dup_report || cur.void_check) await exportReportDocx("dup_void", cur)
+        if (cur.ai_review) await exportReportDocx("eval", cur)
+        toast.success("全套投标文档已导出（仅包含已就绪的部分）")
+      } catch {
+        toast.error("全套导出失败，请稍后重试")
+      } finally {
+        setExportBusy("")
+      }
     }
-  }, [flushEditingContent, warnExpiredQuals])
+    if (gate.state === "need-confirm") {
+      requestExportRiskConfirm(gate.count, gate.names, () => void perform())
+      return
+    }
+    await perform()
+  }, [flushEditingContent, requestExportRiskConfirm, warnExpiredQuals])
 
   // ------------------------------ 第十一轮改造 3：步骤条按产物放行 ------------------------------
   /** 步骤导航：目标步骤的前置产物就绪即放行，否则 toast 说明缺什么（不再无差别拦截/放行） */
@@ -11606,6 +11667,10 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     exportBidWord,
     exportReport,
     exportAllDocs,
+    // P0-2：导出前的资质风险确认（默认不拦，命中弹确认框）
+    exportRiskConfirm,
+    closeExportRiskConfirm,
+    runExportRiskConfirm,
     archiveProject,
     // ⑦ 交卷闸门（第九轮改造 1）
     gatesUnconfirmed,

@@ -3,6 +3,7 @@ import { AlertTriangle, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { CostConfirmDialog } from "@/components/rh/CostConfirmDialog"
+import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { ArchivePanel } from "@/components/bid-workspace/ArchivePanel"
 import { BidOpenDateBar } from "@/components/bid-workspace/BidOpenDateBar"
 import { BidProjectList } from "@/components/bid-workspace/BidProjectList"
@@ -1412,6 +1413,18 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
         parseSkills={p.parseSkills}
       />
       <CostConfirmDialog {...p.costConfirm} />
+      {/* P0-2：导出前的资质风险确认（默认不拦，命中过期/临期证书时由用户当场决定是否继续） */}
+      <ConfirmDialog
+        open={Boolean(p.exportRiskConfirm)}
+        onOpenChange={(open) => {
+          if (!open) p.closeExportRiskConfirm()
+        }}
+        title={p.exportRiskConfirm?.title ?? ""}
+        description={p.exportRiskConfirm?.description}
+        confirmText={p.exportRiskConfirm?.confirmText}
+        tone={p.exportRiskConfirm?.tone ?? "default"}
+        onConfirm={p.runExportRiskConfirm}
+      />
       <StandardsPickerDialog
         standardsPickerOpen={p.standardsPickerOpen}
         closeStandardsPicker={p.closeStandardsPicker}

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { bidOpenDateDay, bidOpenDateStatus, normalizeBidOpenDateInput } from "./bidOpenDate"
-import { countMatches, sourceText } from "@/testing/hookSources"
+import { daysUntilLocalDay } from "@/lib/bidOpenDay"
+import { daysUntilLocalDay as typesDaysUntilLocalDay } from "@/pages/BidWorkspace/bidTypes"
+import { countMatches, HOOK_PATH, sourceText } from "@/testing/hookSources"
 
 // 固定基准时刻，避免依赖真实时钟（2026-10-08T00:00:00Z）
 const now = Date.parse("2026-10-08T00:00:00Z")
@@ -113,5 +115,56 @@ describe("normalizeBidOpenDateInput", () => {
   })
   it("格式合规但日期非法（月份越界）→ null", () => {
     expect(normalizeBidOpenDateInput("2026-13-01")).toBeNull()
+  })
+})
+
+// P0-1（2026-11-27）：开标日口径收敛的回归网。
+// 缺陷不是算法错，而是**同一件事三处各写一套**：bidTypes 自称「re-export lib/bidOpenDay」，
+// 实际是手写副本（缺越界回读、nowMs 不可注入）；列表排序拿原始串比字符串；新建写入不归一。
+describe("P0-1 开标日口径统一", () => {
+  it("bidTypes 的 daysUntilLocalDay 与 lib 是同一个函数（真 re-export，不是副本）", () => {
+    // 同一函数对象即真 re-export；若有人再写回手写副本，这里立刻变红
+    const fromTypes = typesDaysUntilLocalDay as unknown
+    expect(fromTypes).toBe(daysUntilLocalDay as unknown)
+  })
+
+  it("bidTypes 不再保留手写副本（源码哨兵）", () => {
+    const types = sourceText("src/pages/BidWorkspace/bidTypes.ts")
+    expect(types).toContain('export { daysUntilLocalDay } from "@/lib/bidOpenDay"')
+    // 手写副本的三处特征：内联 MS_PER_DAY 常量、本地零点重建、Math.round 差值
+    expect(countMatches(types, /const MS_PER_DAY = 86_400_000/g), "bidTypes 又出现了内联手写副本").toBe(0)
+    expect(countMatches(types, /new Date\(year, month - 1, day\)/g), "bidTypes 又自己拼日期了").toBe(0)
+  })
+
+  it("同一日期的两种存储形态（date-only / PB 日期时间串）给出相同剩余天数", () => {
+    // 当地 2026-10-31 02:00（凌晨，正是 UTC 口径最容易多算一天的时段）
+    const at = atLocal(2026, 10, 31, 2, 0)
+    const dateOnly = daysUntilLocalDay("2026-12-01", at)
+    const pbStamp = daysUntilLocalDay("2026-12-01 00:00:00.000Z", at)
+    expect(dateOnly).toBe(31)
+    expect(pbStamp).toBe(31)
+  })
+
+  it("开标日当天任意时刻都是 0（不再出现「距开标 1 天」）", () => {
+    for (const [h, mi] of [[0, 1], [7, 59], [23, 0]] as const) {
+      expect(daysUntilLocalDay("2026-10-31", atLocal(2026, 10, 31, h, mi))).toBe(0)
+    }
+  })
+
+  it("越界日期（2026-02-30）判为无法识别，不静默顺延成 3 月 2 日", () => {
+    expect(daysUntilLocalDay("2026-02-30", now)).toBeNull()
+  })
+
+  it("列表排序按日历日而非原始串（混存两种形态时同一天不被拆成两段）", () => {
+    const list = sourceText("src/components/bid-workspace/BidProjectList.tsx")
+    expect(list, "开标列排序又退回原始串比较").toContain("bidOpenDayMs(proj.bid_open_date)")
+    expect(countMatches(list, /sortAccessor: \(proj\) => proj\.bid_open_date/g), "开标列仍在用原始串排序").toBe(0)
+  })
+
+  it("新建项目写入前必须归一开标日（非法值不得原样落库）", () => {
+    const hook = sourceText(HOOK_PATH)
+    expect(hook).toContain("normalizeBidOpenDateInput(formBidOpenDate)")
+    // 缺陷原写法：直接把表单值塞进 payload
+    expect(countMatches(hook, /payload\.bid_open_date = formBidOpenDate\b/g), "新建写入又绕过了归一").toBe(0)
   })
 })

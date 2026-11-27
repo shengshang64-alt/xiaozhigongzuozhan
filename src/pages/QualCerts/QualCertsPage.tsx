@@ -296,7 +296,7 @@ export function QualCertsPage({ p }: { p: UseQualCerts }) {
             title={
               p.hardBlock
                 ? "已开启：导出标书时若有过期/临期证书将直接阻断导出"
-                : "开启后：导出标书时若有过期/临期证书将直接阻断导出（严谨交付建议）"
+                : "当前关闭：导出时若有过期/临期证书，会先弹确认框列明证书，由你决定是否继续"
             }
             className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               p.hardBlock

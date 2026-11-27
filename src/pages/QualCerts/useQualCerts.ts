@@ -53,10 +53,11 @@ export function useQualCerts() {
   const [rows, setRows] = useState<QualCertRow[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  // 硬拦截开关（Q20 补全）：开启后导出标书时存在过期/临期证书会直接阻断导出（localStorage 持久化）
-  // R66：判定与写入一律走 lib/qualHardBlock 的单一真源。此前这里用 `=== "1"`（默认关），
-  // 而导出闸门用 `!== "0"`（默认拦）——默认态下页面显示「关」但导出实际被拦，用户点一次
-  // 开关只会把 "1" 写进去（仍在拦），看起来像开关坏了。默认值以闸门为准：默认拦。
+  // 导出硬拦截开关：开启后导出标书时存在过期/临期证书会直接阻断导出（localStorage 持久化）
+  // R66：判定与写入一律走 lib/qualHardBlock 的单一真源。
+  // P0-2（2026-11-27）：默认改为「关」——默认态导出时若命中过期/临期证书，会弹确认框列明是哪几张，
+  // 用户当场决定是否继续；只有把这里显式打开（写 "1"）才变成直接阻断。
+  // 这样「页面显示关、导出却被拦」的口径分裂不再出现：页面显示的就是导出的真实行为。
   const [hardBlock, setHardBlockState] = useState<boolean>(() => readQualHardBlock())
   const setHardBlock = useCallback((on: boolean) => {
     setHardBlockState(on)

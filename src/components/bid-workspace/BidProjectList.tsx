@@ -26,7 +26,7 @@ import {
   uxStepDone,
 } from "./bidListCardModel"
 import { extractTenderMeta, tenderMetaHits } from "@/pages/BidWorkspace/tenderMeta"
-import { bidOpenDateDay } from "@/lib/bidOpenDay"
+import { bidOpenDateDay, bidOpenDayMs } from "@/lib/bidOpenDay"
 import { exportToCsv } from "@/lib/exportCsv"
 import { localDateStamp } from "@/lib/dateStamp"
 import { isTrulyDoneChapter } from "@/pages/BidWorkspace/chapterCompletion"
@@ -187,6 +187,17 @@ const STAGE_BADGE: Record<BidStage, string> = {
   checking: "bg-warning/10 text-warning",
   evaluated: "bg-primary/10 text-primary",
   archived: "bg-muted text-muted-foreground",
+}
+
+/**
+ * P0-1：开标日的排序键。
+ * 原来两处直接拿 `bid_open_date` 原始串比字符串——库里混存 `2026-12-01` 与
+ * `2026-12-01 00:00:00.000Z` 两种形态，同一天的项目会被排成两段，跨月时更会排错。
+ * 统一取本地零点毫秒比较；无法识别的值返回 undefined，由 sortRows 恒排末尾。
+ */
+function openDaySortKey(proj: BidProjectRecord): number | undefined {
+  const ms = bidOpenDayMs(proj.bid_open_date)
+  return Number.isNaN(ms) ? undefined : ms
 }
 
 function CountdownChip({ dateStr }: { dateStr: string }) {
@@ -544,7 +555,7 @@ export function BidProjectList(p: BidProjectListProps) {
     {
       key: "bid_open_date",
       header: "开标时间",
-      sortAccessor: (proj) => proj.bid_open_date,
+      sortAccessor: (proj) => openDaySortKey(proj),
       render: (proj) => (
         <span className="inline-flex items-center gap-2">
           <span className="text-xs text-muted-foreground">{proj.bid_open_date || "未登记"}</span>
@@ -619,7 +630,7 @@ export function BidProjectList(p: BidProjectListProps) {
       key: "openDate",
       header: "开标日",
       width: "112px",
-      sortAccessor: (proj) => proj.bid_open_date ?? "",
+      sortAccessor: (proj) => openDaySortKey(proj),
       render: (proj) => <span className="font-mono text-xs">{bidOpenDateDay(proj.bid_open_date) || "—"}</span>,
     },
     {

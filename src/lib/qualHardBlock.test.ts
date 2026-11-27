@@ -1,17 +1,19 @@
 /** @vitest-environment jsdom */
 /**
  * R66（2026-10-29）资质「导出硬拦截」开关：口径单一真源 + 跨文件防回流哨兵。
+ * P0-2（2026-11-27）按实测反馈翻正默认值：默认放行，只有显式 "1" 才拦。
  *
- * 修的缺陷：同一个 localStorage 键两处各写一套判定，且默认值相反——
+ * 问题史：同一个 localStorage 键两处各写一套判定，且默认值相反——
  *   资质台账页 `=== "1"`（键不存在 → 显示「关」）
  *   导出闸门   `!== "0"`（键不存在 → 实际在拦）
- * 于是**从没碰过开关的人**（默认态）看到「导出硬拦截：关」，导出时却被红字阻断；
- * 而提示让他「去关闭硬拦截」，点一下只会写入 "1"（仍在拦），看起来像开关坏了。
+ * R66 把判定收成一份并把默认定为「拦」；但实测中默认拦把主路径堵死了：库里长期挂着
+ * 历史项目遗留的过期/临期证书，一个从没碰过开关的人点导出就被红字挡回，连导出来自查都做不到。
+ * 现行口径：**默认放行**，命中风险时弹确认框（由用户当场判断）；只有显式 "1" 才硬拦。
  *
- * 本文件三组断言：
+ * 本文件四组断言：
  *   ① readQualHardBlock 的三种状态口径（缺失/关/开/脏值）+ storage 不可用降级；
- *   ② 写入必须是 "0"/"1"（写空串或删键都会被读成默认的「拦」，是这次 bug 的同类复发点）；
- *   ③ **跨文件哨兵**：台账页不得再退回 `=== "1"`；导出闸门必须仍是「只有 "0" 才放行」
+ *   ② 写入必须是 "0"/"1"（显式落盘两个值，状态必须能被读回）；
+ *   ③ **跨文件哨兵**：台账页不得再内联判定；导出闸门必须走 readQualHardBlock()
  *      （若哪天闸门改成别的口径，这里立刻变红，强制两边一起改）；
  *   ④ R81 补：开关口径统一之后，还要钉住**开关覆盖得到的每条导出路径**——凡产出投标文件
  *      的入口都必须先过资质核验，且核验接口异常不许再被吞成「无风险」。
@@ -25,14 +27,14 @@ const QUALS_HOOK = "src/pages/QualCerts/useQualCerts.ts"
 // （src/testing/hookSourcesConvergence.test.ts 的边界①盯着这条）。
 const BID_HOOK = HOOK_PATH
 
-describe("readQualHardBlock · 默认拦，只有显式 \"0\" 才放行", () => {
+describe("readQualHardBlock · 默认放行，只有显式 \"1\" 才拦（P0-2 翻正）", () => {
   beforeEach(() => {
     window.localStorage.clear()
   })
 
-  it("键不存在（新用户/清缓存）→ 拦（与导出闸门同口径）", () => {
+  it("键不存在（新用户/清缓存）→ 放行（命中风险改走确认框）", () => {
     expect(window.localStorage.getItem(QUAL_HARD_BLOCK_KEY)).toBeNull()
-    expect(readQualHardBlock()).toBe(true)
+    expect(readQualHardBlock()).toBe(false)
   })
 
   it("用户显式关闭写 \"0\" → 放行", () => {
@@ -45,10 +47,10 @@ describe("readQualHardBlock · 默认拦，只有显式 \"0\" 才放行", () => 
     expect(readQualHardBlock()).toBe(true)
   })
 
-  it("脏值（空串 / true / 大小写变体）一律按「拦」——脏值不得静默放行", () => {
-    for (const dirty of ["", "true", "false", " 0", "0 ", "null"]) {
+  it("脏值（空串 / true / 大小写变体）一律按「放行」——脏值不得静默开启硬门禁", () => {
+    for (const dirty of ["", "true", "false", " 0", "0 ", "null", "01"]) {
       window.localStorage.setItem(QUAL_HARD_BLOCK_KEY, dirty)
-      expect(readQualHardBlock(), `脏值「${dirty}」被当成了关闭`).toBe(true)
+      expect(readQualHardBlock(), `脏值「${dirty}」被当成了硬拦截`).toBe(false)
     }
   })
 
@@ -73,7 +75,7 @@ describe("writeQualHardBlock · 写值必须能被读回同一状态", () => {
     window.localStorage.clear()
   })
 
-  it("关 → 落盘 \"0\"（不能删键，删键会被读成默认「拦」）", () => {
+  it("关 → 落盘 \"0\"（显式值，不删键，保证开关状态可读回）", () => {
     writeQualHardBlock(false)
     expect(window.localStorage.getItem(QUAL_HARD_BLOCK_KEY)).toBe("0")
     expect(readQualHardBlock()).toBe(false)
@@ -111,6 +113,8 @@ describe("跨文件哨兵 · 台账页与导出闸门不许再各写一套判定
     // R69 起：闸门必须走 readQualHardBlock()，不再允许内联 !== "0"（B42 闭合）
     expect(viaShared, "导出闸门未调用 readQualHardBlock()——B42 接线已回退").toBeGreaterThan(0)
     expect(viaInline, "导出闸门仍使用内联 !== \"0\"——B42 要求改用 readQualHardBlock()").toBe(0)
+    // P0-2：默认放行只允许由单一真源决定，闸门里不得再出现「默认拦」的等价写法
+    expect(countMatches(src, /qual_hard_block"\)\s*!==\s*"1"/g), "导出闸门又退回「只有 0 才放行」的反向判定").toBe(0)
   })
 })
 
@@ -155,9 +159,9 @@ describe("导出闸门的真实接线（R81）：凡产出投标文件的入口�
     // ① catch 分支里必须有可见提示——旧写法是一条空注释的静默跳过
     expect(afterCatch, "资质核验失败又变回静默跳过").toContain("toast.warning(")
     expect(afterCatch, "核验失败的提示文案不见了").toContain("资质核验未能完成")
-    // ② 维持既有裁定：核验不可用「只报告不拦截」——该分支不得 return true
-    expect(afterCatch, "核验不可用的分支被改成了阻断（推翻「只报告不拦截」裁定）").not.toContain("return true")
-    // ③ 整个闸门的收尾仍是放行（fnBody 切到收尾行之前，所以只能断言到结尾）
-    expect(gate.trimEnd(), "warnExpiredQuals 的收尾不再是放行").toMatch(/\n {4}return false$/)
+    // ② 维持既有裁定：核验不可用「只报告不拦截」——该分支不得落成 blocked
+    expect(afterCatch, "核验不可用的分支被改成了阻断（推翻「只报告不拦截」裁定）").not.toContain('state: "blocked"')
+    // ③ 整个闸门的收尾仍是放行（P0-2 起返回三态，放行档是 { state: "ok" }）
+    expect(gate.trimEnd(), "warnExpiredQuals 的收尾不再是放行").toMatch(/\n {4}return { state: "ok" }$/)
   })
 })

@@ -7,16 +7,18 @@
  * 体检与评标 → 导出」，本文件做最后一簇「导出」，且只做**不依赖 LLM**的路径——导出本身
  * 就是「把本地已有产物落成 Word」，不需要打模型网关，天然落在三旁路纪律内。
  *
- * 守九条**用户能感知**的契约：
+ * 守**用户能感知**的契约（P0-2 起资质那三条按「默认不拦 + 确认入口」重写）：
  *   ① 导出投标文件：投标无正文 → 给一句能照做的原因、不导出（预检在动态 import 之前，
  *      不白加载 docx + pdf worker 重依赖）；
  *   ② 导出投标文件：有正文 → exportBidDocx(cur) 恰一次 + exportBusy 流转 + 成功提示；
- *   ③ 导出投标文件：资质硬拦截（localStorage qual_hard_block=1 + 过期证书）→ 阻断、不导出；
+ *   ③ 导出投标文件：默认态命中过期/临期证书 → 弹确认框（列明证书名与到期日）、先不导出；
+ *      点「仍然导出」才继续，关掉确认框则零导出；只有显式开硬拦截才直接阻断；
  *   ④ 导出技术偏离表：无偏离表 → 给原因、不导出；
  *   ⑤ 导出技术偏离表：有偏离表 → exportDeviationDocx(cur) 恰一次 + 提示；
  *   ⑥ 全套导出：交卷闸门未确认 → 给「还有 N 个」原因、零导出；
  *   ⑦ 全套导出：五闸门全确认 → 按序导出已就绪五件（bid→deviation→parse→dup_void→eval）；
- *   ⑧ 全套导出：资质硬拦截（开「硬拦截」+ 过期证书）→ 阻断、零导出（R81 补的主按钮旁路）；
+ *   ⑧ 全套导出：资质口径与单件导出一致（默认命中走确认框、显式硬拦截直接阻断），
+ *      不得再从主按钮旁路（R81 补的覆盖缺口）；
  *   ⑨ 资质核验本身未能完成（接口异常）→ 不阻断（维持「只报告不拦截」），但必须可见告知。
  *
  * 与 R57/R58/R59/R60 同一套旁路纪律，但多一个旁路：`./bidFiles` 是导出侧的「输出汇」——
@@ -150,7 +152,7 @@ afterEach(() => {
   cleanup()
 })
 
-describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序 / 资质硬拦截", () => {
+describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序 / 资质风险确认", () => {
   it("导出投标文件：无正文 → 给原因、不导出（预检在动态 import 之前，不白加载 docx 重依赖）", async () => {
     h.project.bid_chapters = []
     const { result } = await mountWithProject()
@@ -172,7 +174,62 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
     expect(result.current.exportBusy).toBe("")
   })
 
-  it("导出投标文件：资质硬拦截（qual_hard_block=1 + 过期证书）→ 阻断、不导出", async () => {
+  // ---- P0-2（2026-11-27）：默认不拦，命中过期/临期证书时给确认入口 ----
+  // 口径翻正后，「默认态点导出」不再直接被堵死：先弹确认框列明哪几张证过期，
+  // 用户点「仍然导出」才继续；只有资质台账里显式开启硬拦截（"1"）才直接阻断。
+  it("导出投标文件：默认态命中过期证书 → 弹确认框、先不导出", async () => {
+    h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    expect(exports(), "未经确认就导出了投标文件").toEqual([])
+    const req = result.current.exportRiskConfirm
+    expect(req, "命中过期证书却没有给出确认入口（默认拦复发）").not.toBeNull()
+    expect(req?.description).toContain("医疗器械经营许可证")
+    expect(req?.description).toContain("2026-10-20")
+    expect(req?.confirmText).toBe("仍然导出")
+    expect(result.current.exportBusy).toBe("")
+  })
+
+  it("导出投标文件：默认态命中 → 确认后继续导出（确认入口必须真的能放行）", async () => {
+    h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    expect(result.current.exportRiskConfirm).not.toBeNull()
+    await act(async () => {
+      result.current.runExportRiskConfirm()
+    })
+    expect(result.current.exportRiskConfirm).toBeNull()
+    expect(exports()).toEqual([{ fn: "exportBidDocx", projectId: "p1" }])
+    expect(h.toasts.join("\n")).toContain("投标文件 Word 已导出")
+  })
+
+  it("导出投标文件：默认态命中 → 关闭确认框则零导出（不得把取消当默认同意）", async () => {
+    h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    await act(async () => {
+      result.current.closeExportRiskConfirm()
+    })
+    expect(result.current.exportRiskConfirm).toBeNull()
+    expect(exports(), "取消确认却仍导出了投标文件").toEqual([])
+  })
+
+  it("导出投标文件：无资质告警 → 不弹确认框、直接导出（正常路径不得被打扰）", async () => {
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    expect(result.current.exportRiskConfirm).toBeNull()
+    expect(exports()).toEqual([{ fn: "exportBidDocx", projectId: "p1" }])
+  })
+
+  it("导出投标文件：显式开启硬拦截（qual_hard_block=1 + 过期证书）→ 直接阻断、不弹确认框", async () => {
     localStorage.setItem("qual_hard_block", "1")
     h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
     const { result } = await mountWithProject()
@@ -180,6 +237,7 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
       await result.current.exportBidWord()
     })
     expect(h.toasts.join("\n")).toContain("已阻断导出")
+    expect(result.current.exportRiskConfirm, "显式硬拦截下仍给了确认入口（等于绕过硬拦截）").toBeNull()
     expect(exports(), "资质硬拦截下仍调了导出器").toEqual([])
   })
 
@@ -236,7 +294,7 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
 
   // ---- R81：资质核验对「全套导出」不再旁路（B43 同一族的开关覆盖缺口）----
   // 组卷导出页的主按钮就是这条路径：它内部同样产出投标文件本体，此前却只过交卷闸门。
-  it("全套导出：资质硬拦截（qual_hard_block=1 + 过期证书）→ 阻断、零导出", async () => {
+  it("全套导出：显式开启硬拦截（qual_hard_block=1 + 过期证书）→ 直接阻断、零导出", async () => {
     localStorage.setItem("qual_hard_block", "1")
     h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
     h.project.stage_gates = h.allGatesConfirmed()
@@ -245,19 +303,24 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
       await result.current.exportAllDocs()
     })
     expect(h.toasts.join("\n")).toContain("已阻断导出")
+    expect(result.current.exportRiskConfirm).toBeNull()
     expect(exports(), "开着硬拦截却从全套导出旁路出了文件").toEqual([])
   })
 
-  it("全套导出：显式关闭硬拦截 + 过期证书 → 只警告、照常导出（开关仍是唯一放行入口）", async () => {
-    localStorage.setItem("qual_hard_block", "0")
+  it("全套导出：默认态命中过期证书 → 弹确认框，确认后照常整包导出", async () => {
     h.qualAlerts = [{ cert_name: "医疗器械经营许可证", bucket: "expired", valid_to: "2026-10-20" }]
     h.project.stage_gates = h.allGatesConfirmed()
     const { result } = await mountWithProject()
     await act(async () => {
       await result.current.exportAllDocs()
     })
-    expect(h.toasts.join("\n")).toContain("资质核验")
-    expect(exports().map((e) => e.fn), "关掉硬拦截后应照常导出").toContain("exportBidDocx")
+    expect(exports(), "未经确认就整包导出了").toEqual([])
+    expect(result.current.exportRiskConfirm?.description).toContain("医疗器械经营许可证")
+    await act(async () => {
+      result.current.runExportRiskConfirm()
+    })
+    expect(exports().map((e) => e.fn), "确认后应照常导出").toContain("exportBidDocx")
+    expect(h.toasts.join("\n")).toContain("全套投标文档已导出")
   })
 
   // ---- R81（B43）：核验本身失败过去被吞成「无风险」，此处钉住「不阻断但必须可见」----
