@@ -69,6 +69,23 @@ describe("③ 接真数据，不写演示值", () => {
 })
 
 
+// --------------------------- P2（2026-11-28 目视评审）：空草稿态不得自称「大纲为空」 ---------------------------
+// 实测问题：项目已有 5 章 22 节已确认大纲，右栏「编号与层级」按它统计且校验通过；
+// 左树没有未确认草稿，却显示「0 章 · 0 节」+「大纲为空，点右上角「添加章」手动搭建」——
+// 同屏两套互斥数字，人会以为大纲丢了去手动重建。
+describe("P2 · 空草稿态不渲染「0 章 · 0 节」，文案指向「已确认大纲仍在」", () => {
+  it("树头在 nodes 为空时不拼「章 · 节」统计", () => {
+    expect(TREE).toContain("nodes.length === 0")
+    expect(TREE).toMatch(/nodes\.length === 0[\s\S]{0,80}?description/)
+  })
+
+  it("空态文案可由调用侧覆盖，标书大纲页传「已确认大纲不受影响」", () => {
+    expect(TREE).toContain("emptyHint")
+    expect(COMPOSE).toContain('emptyHint={')
+    expect(COMPOSE).toContain("已确认大纲不受影响")
+  })
+})
+
 describe("④ 大纲树展示与生成/导入入口", () => {
   it("左树标题为「大纲树」，按商务/技术分组并撑满剩余高度", () => {
     expect(COMPOSE).toContain('heading="大纲树"')

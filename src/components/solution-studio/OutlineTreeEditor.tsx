@@ -32,6 +32,11 @@ type OutlineTreeEditorProps = {
   groupByPart?: boolean
   /** 去掉 max-h-96，让树区占满父级剩余高度并独立滚动 */
   fillHeight?: boolean
+  /**
+   * 空态文案。标书大纲页会传「草稿为空但已确认大纲仍在」的说明——
+   * 默认文案「大纲为空，点添加章手动搭建」在那种情形下会让人以为大纲丢了（2026-11-28 目视评审 P2）。
+   */
+  emptyHint?: string
 }
 
 function NodeRow({
@@ -246,6 +251,7 @@ export function OutlineTreeEditor({
   description = "可直接改名、增删、上下移动，确认后开始生成正文",
   groupByPart = false,
   fillHeight = false,
+  emptyHint = "大纲为空，点右上角「添加章」手动搭建",
 }: OutlineTreeEditorProps) {
   // 删除大纲节点（含其下级）前走模态确认，确认状态挂在顶层
   const [pendingRemoveNode, setPendingRemoveNode] = useState<{ id: string; title: string } | null>(null)
@@ -279,7 +285,11 @@ export function OutlineTreeEditor({
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">{heading}</p>
           <p className="text-xs text-muted-foreground">
-            {groupByPart || fillHeight ? `${chapters} 章 · ${sections} 节${description ? " · " + description : ""}` : description}
+            {nodes.length === 0
+              ? description
+              : groupByPart || fillHeight
+                ? `${chapters} 章 · ${sections} 节${description ? " · " + description : ""}`
+                : description}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -320,8 +330,8 @@ export function OutlineTreeEditor({
       </div>
       <ul className={listClass}>
         {nodes.length === 0 ? (
-          <li className="rounded-md border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
-            大纲为空，点右上角「添加章」手动搭建
+          <li className="rounded-md border border-dashed border-border px-4 py-10 text-center text-xs leading-relaxed text-muted-foreground">
+            {emptyHint}
           </li>
         ) : grouped ? (
           <>

@@ -1031,6 +1031,16 @@ export function ComposeStep(p: ComposeStepProps) {
                 heading="大纲树"
                 groupByPart
                 fillHeight
+                description={
+                  !p.outlineDraft.length && projectOutlineNodes?.length
+                    ? "当前没有未确认草稿"
+                    : "可直接改名、增删、上下移动，确认后开始生成正文"
+                }
+                emptyHint={
+                  projectOutlineNodes?.length
+                    ? "当前没有未确认草稿（已确认大纲不受影响，见右栏统计）"
+                    : undefined
+                }
               />
             </div>
           </div>
