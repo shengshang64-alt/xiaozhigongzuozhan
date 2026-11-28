@@ -119,6 +119,20 @@ describe("① 废标闸门", () => {
     // 未应答同时进问题清单（提示级）
     expect(m.issues.some((i) => i.category === "偏离表" && i.level === "info")).toBe(true)
   })
+
+  // 2026-11-28（目视评审 P10）：实测合成项目此卡出现过「通过」徽标 +「还没有废标检查结果」
+  // + 子项「废标条款逐条判定：未运行」三者同框——偏离表应答不能替代废标条款判定。
+  it("废标条款一条都没判定（void_check 为空）但偏离表全应答 → 仍是 not_run，不得显示通过", () => {
+    const m = buildCheckModel(base({ deviationTotal: 6, deviationUncovered: 0 }))
+    const gate = m.gates.find((g) => g.id === "void")!
+    expect(gate.status).toBe("not_run")
+    expect(gate.headline).toContain("废标条款还没逐条判定")
+    // 与子项口径一致：逐条判定仍是「未运行」
+    expect(gate.checks[0].ok).toBeNull()
+    expect(gate.checks[0].verdict).toBe("未运行")
+    // 偏离表子项仍显示已应答（两件事分开表达）
+    expect(gate.checks[1].verdict).toBe("6 / 6 已应答")
+  })
 })
 
 describe("② 一致性闸门", () => {

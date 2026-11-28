@@ -139,8 +139,17 @@ export function buildCheckModel(input: BuildInput): CheckModel {
   }
 
   const deviationPass = input.deviationTotal > 0 && input.deviationUncovered === 0
+  // 2026-11-28（目视评审 P10）：废标条款一条都没判定过（void_check 为空）时，不能因为偏离表全应答
+  // 就把整闸判「通过」——实测合成项目此屏出现「通过」徽标 +「还没有废标检查结果」按语，
+  // 与本仓「没跑过不能显示成已通过」同一条红线冲突。此时整闸只能是「未运行」。
   const voidStatus: GateStatus =
-    voidTotal === 0 && input.deviationTotal === 0 ? "not_run" : voidUnresolved > 0 || !deviationPass ? "fail" : "pass"
+    voidUnresolved > 0 || (input.deviationTotal > 0 && !deviationPass)
+      ? "fail"
+      : voidTotal === 0
+        ? "not_run"
+        : deviationPass
+          ? "pass"
+          : "fail"
 
   const voidGate: Gate = {
     id: "void",
@@ -148,7 +157,9 @@ export function buildCheckModel(input: BuildInput): CheckModel {
     status: voidStatus,
     headline:
       voidTotal === 0
-        ? "还没有废标检查结果"
+        ? input.deviationTotal > 0
+          ? "废标条款还没逐条判定（偏离表已应答，不替代本项）"
+          : "还没有废标检查结果"
         : voidUnresolved > 0
           ? `${voidUnresolved} 条阻断级条款待核销`
           : `${voidCompliant} / ${voidTotal} 已合规应答`,
