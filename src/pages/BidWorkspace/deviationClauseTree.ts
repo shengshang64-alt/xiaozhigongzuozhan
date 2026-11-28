@@ -585,12 +585,26 @@ export function buildVerbatimDeviationRows(
  *   · 未达阈值 → 判「部分响应」+ needs_review，响应内容留空说明待补，
  *     **绝不**回退成抄招标要求（那样等于伪造应答）。
  *
+ * 2026-11-28（目视评审 P1）两条口径补充：
+ *   · **共享句不算专属应答**：一句正文同时命中 ≥2 条条款（典型是「（2）某系统对应
+ *     3.1.1、3.1.2 两条…」这种总述句），说明它答的是一组而不是某一条。把它摘给其中
+ *     一条就是「写超」，摘给同组每一条就是「两行响应逐字雷同」。故共享句一律不参与
+ *     单条摘录；只被共享句覆盖的条款按「部分响应 + 待人工核对 + 响应留空」处理，
+ *     交给人补专属应答，不静默吞掉。
+ *   · **摘句按正文出现顺序拼接**：选句按得分排序（挑最相关的），拼接按句子在正文里
+ *     的先后顺序——否则会出现行内「（2）」排在「（1）」前面这种与条款号对不上的乱序。
+ *
  * @param clauses    招标要求条款
- * @param bidSentences 投标正文拆成的句子（由 splitBidSentences 产出）
+ * @param bidSentences 投标正文拆成的句子（由 splitBidSentences 产出，数组顺序即正文顺序）
  * @param opts       阈值与前导语
  */
 export const DEVIATION_GROUND_MIN_SCORE = 0.34
 export const DEVIATION_GROUND_MAX_PER_CLAUSE = 2
+/**
+ * 「共享句」判定比：一句对另一条条款的得分 ≥ 最高分 × 本值，就算同时答了多条，不再归属任何单条。
+ * 0.7 由合成项目实测标定（双覆盖总述句实测次高/最高比 0.77 / 0.92 / 0.93 / 0.96，专属细则句远低于此）。
+ */
+export const DEVIATION_GROUND_SHARE_RATIO = 0.7
 
 export type GroundedRowStats = {
   matched: number
@@ -608,12 +622,42 @@ export function buildGroundedDeviationRows(
   const preamble = String(opts?.preamble ?? "").trim()
   const sentences = Array.isArray(bidSentences) ? bidSentences : []
   const stats: GroundedRowStats = { matched: 0, partial: 0, missing: 0 }
+  const clauseList = clauses ?? []
+  const clauseTexts = clauseList.map((c) => String(c.text ?? "").trim())
+  // 一次性算全量分数矩阵：一句对每条条款各得多少分。行=条款，列=句子（列序=正文顺序）
+  const scoreMatrix = clauseTexts.map((t) => sentences.map((s) => bigramScore(t, s.text)))
 
-  const rows: DeviationRow[] = (clauses ?? []).map((c) => {
-    const clauseText = String(c.text ?? "").trim()
-    const scored = sentences
-      .map((s) => ({ s, score: bigramScore(clauseText, s.text) }))
-      .filter((x) => x.score >= minScore)
+  // 每句至多归属一条条款；被多条条款高分同时命中的句子视为「共享句」，谁都不给。
+  //
+  // 为什么不是「取最高分的那条」：总述句（如「（2）临床信息系统对应 3.1.1、3.1.2 两条…」）
+  // 对多条条款的得分往往只差几分之一，按最高分归属仍会把整句塞给其中一条，观感上就是「写超」。
+  // 判据改为「另有一条条款也拿到 ≥DEVIATION_GROUND_SHARE_RATIO×最高分 的命中」——
+  // 说明这句确实同时在答多条。0.7 取自合成项目实测：典型双覆盖总述句的次高/最高分比为
+  // 0.77 / 0.92 / 0.93 / 0.96，全在 0.7 之上；专属细则句的比值远低于此。
+  const ownerOf: number[] = sentences.map((_, si) => {
+    const hits: { ci: number; score: number }[] = []
+    for (let ci = 0; ci < scoreMatrix.length; ci += 1) {
+      const sc = scoreMatrix[ci][si]
+      if (sc >= minScore) hits.push({ ci, score: sc })
+    }
+    if (!hits.length) return -1
+    hits.sort((a, b) => b.score - a.score)
+    if (hits.length >= 2 && hits[1].score >= hits[0].score * DEVIATION_GROUND_SHARE_RATIO) return -1
+    return hits[0].ci
+  })
+
+  const rows: DeviationRow[] = clauseList.map((c, ci) => {
+    const clauseText = clauseTexts[ci]
+    // 只取「归属本条」的句子：共享句已被别的条款认领，不再重复进本条响应
+    const candidates: { s: { text: string; chapter: string; chapterId?: string }; score: number; index: number }[] = []
+    for (let si = 0; si < sentences.length; si += 1) {
+      if (ownerOf[si] !== ci) continue
+      const score = scoreMatrix[ci][si]
+      if (score < minScore) continue
+      candidates.push({ s: sentences[si], score, index: si })
+    }
+    const scored = candidates
+      .slice()
       .sort((a, b) => b.score - a.score)
       .slice(0, maxPerClause)
 
@@ -635,11 +679,15 @@ export function buildGroundedDeviationRows(
       }
     }
 
-    // 命中：摘录正文逐字原文（多句时按出现顺序拼接，保持可读）
-    const picked = scored.map((x) => x.s).slice(0, maxPerClause)
-    const bodyText = picked.map((s) => s.text).join("\n")
+    // 命中：摘录正文逐字原文。挑句按得分（挑最相关的），**拼接按正文出现顺序**——
+    // 否则会出现行内「（2）」排在「（1）」前面、与招标条款号对不上的乱序（P1 实测）。
+    const picked = scored
+      .map((x) => x)
+      .sort((a, b) => a.index - b.index)
+    const bodyText = picked.map((x) => x.s.text).join("\n")
     const responseText = preamble ? `${preamble}\n${bodyText}` : bodyText
-    const top = picked[0]
+    // 章节归属仍取得分最高那句所在章（它最能代表本条应答的落点）
+    const top = scored[0].s
     const strong = scored[0].score >= minScore * 1.6
     stats.matched += strong ? 1 : 0
     if (!strong) stats.partial += 1

@@ -102,6 +102,82 @@ describe("buildGroundedDeviationRows：响应内容必须来自投标正文", ()
   })
 })
 
+/**
+ * 目视评审 P1（2026-11-28）：合成项目实测到两行响应逐字雷同 + 行内序号乱序。
+ * 这里用同一形态的最小语料钉住两条新口径，防止回退。
+ */
+describe("P1：共享总述句不得被同组多条条款重复摘用，摘句按正文顺序拼接", () => {
+  const P1_CLAUSES: RequirementClause[] = [
+    clause("3.1.1", "3.1.1 临床信息系统 3.1.1 电子病历编辑结构化模板与自由文本混合录入。"),
+    clause("3.1.2", "3.1.2 临床信息系统 3.1.2 医嘱闭环支持口头医嘱补录与双人核对。"),
+  ]
+  // 正文顺序：总述句在前，两条各自细则在后——与合成项目里 L39/L45/L46 的形态一致
+  const P1_SENTENCES = [
+    {
+      text: "临床信息系统对应第三章 3.1.1、3.1.2 两条，电子病历编辑结构化模板与自由文本混合录入，医嘱闭环支持口头医嘱补录与双人核对。",
+      chapter: "其他技术响应条款",
+      chapterId: "n1",
+    },
+    {
+      text: "电子病历编辑结构化模板与自由文本混合录入在同一编辑界面内完成。",
+      chapter: "其他技术响应条款",
+      chapterId: "n1",
+    },
+    {
+      text: "医嘱闭环支持口头医嘱补录与双人核对在同一闭环流程内串联。",
+      chapter: "其他技术响应条款",
+      chapterId: "n1",
+    },
+  ]
+
+  const { rows } = buildGroundedDeviationRows(P1_CLAUSES, P1_SENTENCES, { preamble: "" })
+
+  it("同组两条响应不得共享同一句正文（不出现逐字雷同）", () => {
+    const a = (rows[0].response_text ?? "").split("\n").filter(Boolean)
+    const b = (rows[1].response_text ?? "").split("\n").filter(Boolean)
+    const shared = a.filter((line) => b.includes(line))
+    expect(shared).toEqual([])
+  })
+
+  it("每条只摘自己的细则句，总述句不进任何一行的响应", () => {
+    expect(rows[0].response_text).toContain("结构化模板与自由文本混合录入在同一编辑界面内完成")
+    expect(rows[1].response_text).toContain("口头医嘱补录与双人核对在同一闭环流程内串联")
+    for (const r of rows) expect(r.response_text).not.toContain("对应第三章 3.1.1、3.1.2 两条")
+  })
+
+  it("多句响应按正文出现顺序拼接，不是按得分排序", () => {
+    // 先出现的「（1）」类细则必须排在后出现的句子之前
+    const ORDER_CLAUSES: RequirementClause[] = [
+      clause("3.3.1", "3.3.1 数据治理 数据治理要求数据治理口径统一。"),
+    ]
+    const ORDER_SENTENCES = [
+      { text: "数据治理口径统一由数据治理小组统一维护。", chapter: "c", chapterId: "n1" },
+      { text: "数据治理要求数据治理口径统一，口径变更留痕。", chapter: "c", chapterId: "n2" },
+    ]
+    const out = buildGroundedDeviationRows(ORDER_CLAUSES, ORDER_SENTENCES, { preamble: "" })
+    const lines = (out.rows[0].response_text ?? "").split("\n").filter(Boolean)
+    const first = lines.indexOf("数据治理口径统一由数据治理小组统一维护。")
+    const second = lines.indexOf("数据治理要求数据治理口径统一，口径变更留痕。")
+    expect(first).toBeGreaterThanOrEqual(0)
+    expect(second).toBeGreaterThanOrEqual(0)
+    expect(first).toBeLessThan(second)
+  })
+
+  it("只有共享句命中时，相关条款仍判部分响应 + 待核对 + 响应留空（不静默吞掉、不写超）", () => {
+    const onlyShared = buildGroundedDeviationRows(
+      P1_CLAUSES,
+      [P1_SENTENCES[0]],
+      { preamble: "" },
+    )
+    for (const r of onlyShared.rows) {
+      expect(r.response_level).toBe("partial")
+      expect(r.needs_review).toBe(true)
+      expect(r.response_text).toBe("")
+    }
+    expect(onlyShared.stats.missing).toBe(2)
+  })
+})
+
 describe("旧 verbatim 口径仍可用，但不再默认", () => {
   it("verbatim 行的响应内容确实是招标要求原文（用于「形式表」场景）", () => {
     const rows = buildVerbatimDeviationRows(CLAUSES, "完全响应招标文件内容，具体如下：")
