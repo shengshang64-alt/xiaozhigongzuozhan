@@ -10,7 +10,7 @@ import type { Chapter } from "../SolutionStudio/solutionTypes"
 
 // UX-v2 ⑦ 组卷导出：三块数据都必须来自项目档案真值。
 // 这组测试锁三件事：
-//   ① 组卷顺序 = 导出真正写入的章序（章 → 卷，无正文的章也在，只是页数按 1 页算）；
+//   ① 组卷顺序 = 导出真正写入的章序（章 → 卷，无正文的章也在，但页数给 null 不虚增）；
 //   ② 前置件按真开关出（toc 关了就标「可选」并说明已关闭，不假装有目录）；
 //   ③ 导出清单不预填体积，未就绪项如实说缺什么。
 
@@ -64,7 +64,7 @@ describe("buildVolumeRows · 组卷顺序 = 导出真正写入的章序", () => 
     expect(withCatalog.some((v) => v.id === "front-catalog")).toBe(true)
   })
 
-  it("每章一行，页数按字数折算；空章仍占 1 页并说明「只有章标题」", () => {
+  it("每章一行，页数按字数折算；没有正文的章不给页数（不按 1 页虚增），仍说明「只有章标题」", () => {
     const rows = buildVolumeRows({
       chapters: [
         chapter({ node_id: "a", title: "技术方案", content: "正文".repeat(1900) }), // 3800 字 / 950 ≈ 4 页
@@ -77,9 +77,30 @@ describe("buildVolumeRows · 组卷顺序 = 导出真正写入的章序", () => 
     expect(tech?.pages).toBe(4)
     expect(tech?.kind).toBe("tech")
 
+    // 2026-11-28（目视评审 P11）：空章曾按 1 页计入「预计正文」，5 个空章把 11 页算成 16 页
     const empty = rows.find((r) => r.id === "ch-b")
-    expect(empty?.pages).toBe(1)
+    expect(empty?.pages).toBeNull()
     expect(empty?.note).toContain("还没有正文")
+  })
+
+  it("页数随版式设置的每页字数变化（与编制页页头同一换算）", () => {
+    const text = "正".repeat(1900)
+    const normal = buildVolumeRows({
+      chapters: [chapter({ node_id: "a", content: text })],
+      format: fmt(),
+      hasCatalogIndex: false,
+    })
+    // 默认 A4 四号仿宋 1.5 倍 ≈ 950 字/页 → 2 页
+    expect(normal.find((r) => r.id === "ch-a")?.pages).toBe(2)
+
+    // 小二（18pt）字号更大 → 每页字数更少 → 页数更多；两处必须一起变
+    const bigFont = buildVolumeRows({
+      chapters: [chapter({ node_id: "a", content: text })],
+      format: fmt({ body: { ...DEFAULT_FORMAT_SETTINGS.body, size: "小二" } }),
+      hasCatalogIndex: false,
+    })
+    const bigPages = bigFont.find((r) => r.id === "ch-a")?.pages ?? 0
+    expect(bigPages).toBeGreaterThan(2)
   })
 
   it("商务章标 biz 且说明「线下填写」；前置件页数给 null（不编页数）", () => {
@@ -167,6 +188,27 @@ describe("buildExportComposeModel · 汇总口径", () => {
     expect(m.bodyPages).toBe(3)
     // 卷数含前置件
     expect(m.volumes.length).toBe(4)
+  })
+
+  it("空正文章不计入「预计正文」页数（与编制页按总字数算的口径对齐）", () => {
+    const m = buildExportComposeModel({
+      project: project(),
+      chapters: [
+        chapter({ node_id: "a", content: "正".repeat(9995) }), // 11 页
+        chapter({ node_id: "b", content: "" }),
+        chapter({ node_id: "c", content: "" }),
+      ],
+      format: fmt(),
+      hasCatalogIndex: false,
+      techParamTotal: 0,
+      techParamCovered: 0,
+      deviationRows: 0,
+    })
+    // 章数仍按真实章数报（导出确实会写入这三个章标题）
+    expect(m.chapterCount).toBe(3)
+    // 页数只按有正文的章算：11 页，而不是 11 + 1 + 1 = 13
+    expect(m.bodyPages).toBe(11)
+    expect(m.volumes.find((v) => v.id === "ch-b")?.pages).toBeNull()
   })
 })
 

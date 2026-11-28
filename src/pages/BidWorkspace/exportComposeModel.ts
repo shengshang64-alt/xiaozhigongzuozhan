@@ -6,7 +6,8 @@
  * 这里只从项目档案派生，不编任何数：
  *
  *   组卷顺序    导出实际会写进 docx 的章顺序（= bid_chapters 顺序，与 bidFiles 导出同一真源），
- *               页数用既有 estimatePagesFromChars 折算（与编制页「正文实际 ≈N 页」同口径）。
+ *               页数用既有 estimatePagesFromChars 折算，每页字数取 formatCharsPerPage(format)
+ *               ——与编制页「正文实际 ≈N 页」同口径；没有正文的章不占页数（UI 显示「—」）。
  *               前置件（封面/目录/目录对照表）按 format_settings 与大纲真实有无判定是否生成。
  *   版式设置    FormatSettings 里的真字段（页眉页脚/页码/目录/纸张/字体/字号/行距），
  *               改动直接落 format_settings，导出即生效。
@@ -14,8 +15,8 @@
  *               **不显示文件体积**——未生成前没有任何真值，原型那几个 MB 是演示数据。
  */
 import {
-  DEFAULT_CHARS_PER_PAGE,
   estimatePagesFromChars,
+  formatCharsPerPage,
   isBizPart,
   type BidProjectRecord,
   type FormatSettings,
@@ -27,7 +28,7 @@ import { summarizeTenderTables, type TenderTableRecord } from "./tenderTables"
 export type VolumeRow = {
   id: string
   title: string
-  /** 正文页数估算；前置件无字数时给 null（UI 显示「—」而不是编一个 1 页） */
+  /** 正文章正文页数估算；前置件、没有正文的章都给 null（UI 显示「—」而不是编一个页数） */
   pages: number | null
   kind: "front" | "tech" | "biz"
   /** 必选=招标要求缺即无效；可选=按开关生成 */
@@ -65,8 +66,12 @@ export function buildVolumeRows(input: {
   format: FormatSettings
   /** 有招标目录要求且能对上章节时才插「目录对照表」 */
   hasCatalogIndex: boolean
+  /** 每页字数（与编制页页头同一口径，来自 formatCharsPerPage；不传用默认 950） */
+  charsPerPage?: number
 }): VolumeRow[] {
   const { chapters, format } = input
+  // 每页字数随版式设置变化（与编制页页头「正文实际 ≈N 页」同一函数）
+  const cpp = input.charsPerPage ?? formatCharsPerPage(format)
   const rows: VolumeRow[] = [
     { id: "front-cover", title: "封面", pages: null, kind: "front", required: true, note: "导出时自动生成" },
     {
@@ -93,7 +98,8 @@ export function buildVolumeRows(input: {
     rows.push({
       id: `ch-${c.node_id}`,
       title: c.title,
-      pages: chars > 0 ? estimatePagesFromChars(chars) : 1,
+      // 没有正文的章不给页数（UI 显示「—」）：按 1 页计入会让「预计正文」每个空章多算一页
+      pages: chars > 0 ? estimatePagesFromChars(chars, cpp) : null,
       kind: isBizPart(c) ? "biz" : "tech",
       required: true,
       note:
@@ -187,12 +193,16 @@ export function buildExportComposeModel(input: {
   techParamCovered: number
   deviationRows: number
 }): ExportComposeModel {
+  // 每页字数随版式设置变化（与编制页页头「正文实际 ≈N 页」同一函数）
+  const charsPerPage = formatCharsPerPage(input.format)
   const volumes = buildVolumeRows({
     chapters: input.chapters,
     format: input.format,
     hasCatalogIndex: input.hasCatalogIndex,
+    charsPerPage,
   })
   const bodyChapters = volumes.filter((v) => v.kind !== "front")
+  // 空正文章 pages 为 null（不计入），此处按 0 累加
   const bodyPages = bodyChapters.reduce((a, v) => a + (v.pages ?? 0), 0)
   const files = buildExportFiles({
     project: input.project,
@@ -219,4 +229,4 @@ export function formatSummary(fmt: FormatSettings): string {
 }
 
 /** 预计页数的口径说明（页头 meta 悬停），避免把估算读成精确值 */
-export const PAGE_ESTIMATE_HINT = `按每页 ${DEFAULT_CHARS_PER_PAGE} 字折算，与实际排版有出入`
+export const PAGE_ESTIMATE_HINT = "按版式设置折算每页字数（与实际排版有出入）；没有正文的章不计页"
