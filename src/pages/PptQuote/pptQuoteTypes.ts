@@ -904,17 +904,34 @@ export function inferKindFromTitle(title: string, idx: number, total: number): S
   return "bullets"
 }
 
+/**
+ * 剥要点前缀：只去「项目符号」与「编号标记」，绝不吃正文开头的数字。
+ *
+ * 旧实现 `replace(/^[-•*·\d.、)\s]+/, "")` 把 `\d` 混进字符类，导致
+ * 「18 个月内完成改造」被剥成「个月内完成改造」——数字开头的要点直接丢字（PPT 目视评审 P15）。
+ * 现在编号必须带分隔符（`1.` / `1、` / `1)` / `(1)` / `①` / `1.2.`）才认作编号。
+ */
+function stripBulletPrefix(s: string): string {
+  return s
+    .replace(/^\d{1,2}(\.\d{1,2})+\s*[.、)）]?\s+/, "") // 1.2 / 1.2.3 层次编号
+    .replace(/^[-•*·\u25cf\u25aa\s]+/, "") // 纯项目符号 / 空白
+    .replace(/^\d{1,2}\s*[.、)）]\s*/, "") // 1. / 1、 / 1)
+    .replace(/^\(\d{1,2}\)\s*/, "") // (1)
+    .replace(/^[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]\s*/, "") // 圈号
+    .trim()
+}
+
 function normalizeBulletList(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     return raw
       .map((b) => (typeof b === "string" ? b : String((b as Record<string, unknown>)?.text ?? "")))
-      .map((b) => b.replace(/^[-•*·\d.、)\s]+/, "").trim())
+      .map(stripBulletPrefix)
       .filter(Boolean)
   }
   if (typeof raw === "string") {
     return raw
       .split("\n")
-      .map((b) => b.replace(/^[-•*·\d.、)\s]+/, "").trim())
+      .map(stripBulletPrefix)
       .filter(Boolean)
   }
   return []

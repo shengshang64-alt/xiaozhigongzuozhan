@@ -496,6 +496,37 @@ describe("normalizeSlides 保留页型 kind", () => {
   })
 })
 
+// 2026-11-28（目视评审 P15）：要点前缀剥离曾把 \d 混进字符类，
+// 「18 个月内完成改造」被剥成「个月内完成改造」，数字开头的要点直接丢字。
+describe("normalizeSlides 要点前缀剥离不吃正文数字", () => {
+  it("数字开头的要点原样保留", () => {
+    const out = normalizeSlides(
+      { slides: [{ title: "推进节奏", bullets: ["18 个月内完成改造、自评、模拟测评并申报", "5 月完成一期验收"] }] },
+      null,
+    )
+    expect(out[0].bullets).toEqual(["18 个月内完成改造、自评、模拟测评并申报", "5 月完成一期验收"])
+  })
+
+  it("项目符号与带分隔符的编号仍会被剥掉", () => {
+    const out = normalizeSlides(
+      { slides: [{ title: "要点", bullets: ["- 平台线：集成平台加主索引", "1. 临床线：通医嘱闭环", "(2) 数据治理线：字典归一", "① 运维同步进场"] }] },
+      null,
+    )
+    expect(out[0].bullets).toEqual([
+      "平台线：集成平台加主索引",
+      "临床线：通医嘱闭环",
+      "数据治理线：字典归一",
+      "运维同步进场",
+    ])
+  })
+
+  it("模型给的是「18 个月…」这种带数量正文时，不得剥成「个月…」", () => {
+    const out = normalizeSlides({ slides: [{ title: "页", bullets: ["18 个月具备申报条件"] }] }, null)
+    expect(out[0].bullets[0].startsWith("个月")).toBe(false)
+    expect(out[0].bullets[0]).toBe("18 个月具备申报条件")
+  })
+})
+
 
 // ---------------------------------------------------------------------------
 // R285（r281-quote-discount-no-entry）：折扣百分比单一口径
