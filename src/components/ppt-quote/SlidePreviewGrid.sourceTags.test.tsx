@@ -92,6 +92,35 @@ describe("slide 来源标记", () => {
     expect(screen.getByText("本地架构图")).toBeInTheDocument()
   })
 
+  // P18：标题曾与 3-5 个 shrink-0 徽标挤在同一行，17 字的正常标题被截成「4 级靠人工补录，数…」，
+  // 且 truncate 没有 title 属性，扫预览时既看不出全句也悬停不出全句。现在标题独占一行可折两行、带 title。
+  it("标题不被徽标挤成半句：可折两行、悬停可看全句、徽标在下一行", () => {
+    const fullTitle = "4 级靠人工补录，数据源头无从追溯"
+    render(
+      <SlidePreviewGrid
+        deckName="合成册"
+        onEdit={noop}
+        slides={[
+          slide({
+            id: "s7",
+            title: fullTitle,
+            kind: "bullets",
+            role: "problem",
+            layout: "image-right",
+          }),
+        ]}
+      />,
+    )
+    const titleEl = screen.getByText(fullTitle).closest("span")
+    expect(titleEl).not.toBeNull()
+    expect(titleEl).toHaveClass("line-clamp-2")
+    expect(titleEl).not.toHaveClass("truncate")
+    expect(titleEl).toHaveAttribute("title", fullTitle)
+    // 徽标必须落在标题所在行之外——否则又会退回「标题 + 徽标抢一行」的挤字
+    const layoutBadge = screen.getByText("文左图右")
+    expect(titleEl!.parentElement!.contains(layoutBadge)).toBe(false)
+  })
+
   it("有配图的缺图标记页不再标「缺本地架构图」（已补上就不该继续标）", () => {
     render(
       <SlidePreviewGrid

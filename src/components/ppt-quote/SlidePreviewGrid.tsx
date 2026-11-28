@@ -132,57 +132,70 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
             className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left shadow-md transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span className="block border-b border-border bg-muted/50 px-4 py-2.5">
-              <span className="flex items-center gap-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+              {/* P18：标题单独占一行、可折到两行；徽标下移一行。
+                  原实现把标题与 3-5 个 shrink-0 徽标放在同一行，17 字的正常标题被挤成
+                  「4 级靠人工补录，数…」这种半句，且 truncate 没有 title 属性可以悬停看全，
+                  扫预览时反而认不出这页讲什么。 */}
+              <span className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                   {index + 1}
                 </span>
-                <span className="truncate text-sm font-semibold text-foreground">{slide.title || "（未命名页）"}</span>
-                {/* 2026-10-30 叙事角色徽章：让全册的 SCQA 推进一目了然 */}
-                {slide.role ? (
-                  <span
-                    className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${ROLE_TONE[slide.role] ?? "border-border bg-muted text-muted-foreground"}`}
-                  >
-                    {SLIDE_ROLE_LABEL[slide.role]}
-                  </span>
-                ) : null}
-                {badge ? (
-                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${badge.tone}`}>{badge.text}</span>
-                ) : null}
-                {/* P0-2：大纲页型徽标（与结构自检同源，用户一眼看出这册的页型分布） */}
-                {slide.kind && KIND_BADGE[slide.kind] ? (
-                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${KIND_BADGE[slide.kind]!.tone}`}>
-                    {KIND_BADGE[slide.kind]!.text}
-                  </span>
-                ) : null}
-                {/* P0-2：声明结构化页型却没有可编辑图示 → 直接标缺，不靠用户点进去才发现 */}
-                {slide.kind && ["architecture", "flow", "table"].includes(slide.kind) && !hasEditableFigure(slide) ? (
-                  <span className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                    缺图示
-                  </span>
-                ) : null}
-                {/* 来源与缺图：任务书要求「页型、缺图、知识库/本地图来源要看得出」。
-                    来源分三类显示——知识库、本地架构图、用户素材；没有来源就不显示（不编）。 */}
-                {sourceTag ? (
-                  <span
-                    className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${sourceTag.tone}`}
-                    title={sourceTag.title}
-                  >
-                    {sourceTag.text}
-                  </span>
-                ) : null}
-                {missingLocal ? (
-                  <span
-                    className="shrink-0 rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
-                    title="素材库「01_架构图」里没有匹配图；可补本地图或改用原生形状绘制"
-                  >
-                    缺本地架构图
-                  </span>
-                ) : null}
-                <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-background px-2 py-0.5 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <span
+                  className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold text-foreground"
+                  title={slide.title || undefined}
+                >
+                  {slide.title || "（未命名页）"}
+                </span>
+                <span className="flex shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-background px-2 py-0.5 text-xs text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   <Pencil className="h-3 w-3" />
                   点击编辑
                 </span>
               </span>
+              {slide.role || badge || (slide.kind && KIND_BADGE[slide.kind]) || sourceTag || missingLocal ? (
+                <span className="mt-1.5 flex flex-wrap items-center gap-1 pl-7">
+                  {/* 2026-10-30 叙事角色徽章：让全册的 SCQA 推进一目了然 */}
+                  {slide.role ? (
+                    <span
+                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${ROLE_TONE[slide.role] ?? "border-border bg-muted text-muted-foreground"}`}
+                    >
+                      {SLIDE_ROLE_LABEL[slide.role]}
+                    </span>
+                  ) : null}
+                  {badge ? (
+                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${badge.tone}`}>{badge.text}</span>
+                  ) : null}
+                  {/* P0-2：大纲页型徽标（与结构自检同源，用户一眼看出这册的页型分布） */}
+                  {slide.kind && KIND_BADGE[slide.kind] ? (
+                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${KIND_BADGE[slide.kind]!.tone}`}>
+                      {KIND_BADGE[slide.kind]!.text}
+                    </span>
+                  ) : null}
+                  {/* P0-2：声明结构化页型却没有可编辑图示 → 直接标缺，不靠用户点进去才发现 */}
+                  {slide.kind && ["architecture", "flow", "table"].includes(slide.kind) && !hasEditableFigure(slide) ? (
+                    <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
+                      缺图示
+                    </span>
+                  ) : null}
+                  {/* 来源与缺图：任务书要求「页型、缺图、知识库/本地图来源要看得出」。
+                      来源分三类显示——知识库、本地架构图、用户素材；没有来源就不显示（不编）。 */}
+                  {sourceTag ? (
+                    <span
+                      className={`rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${sourceTag.tone}`}
+                      title={sourceTag.title}
+                    >
+                      {sourceTag.text}
+                    </span>
+                  ) : null}
+                  {missingLocal ? (
+                    <span
+                      className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                      title="素材库「01_架构图」里没有匹配图；可补本地图或改用原生形状绘制"
+                    >
+                      缺本地架构图
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
             </span>
             {slide.image ? (
               <span className="block px-4 pt-3">
