@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react"
 import type { Chapter } from "@/pages/SolutionStudio/solutionTypes"
+import { DEFAULT_CHARS_PER_PAGE, estimatePagesFromChars } from "@/pages/BidWorkspace/bidTypes"
 import { editorStripClass } from "./editorStrip"
 
 // ---------------------------------------------------------------------------
@@ -11,11 +12,15 @@ type ChapterBudgetBarProps = {
   charCount: number
   budget: number
   supplementState: { nodeId: string; round: number } | null
+  /** 每页字数（与正文页头同一口径，来自 formatCharsPerPage；不传用默认 950） */
+  charsPerPage?: number
 }
 
-export function ChapterBudgetBar({ activeChapter, charCount, budget, supplementState }: ChapterBudgetBarProps) {
+export function ChapterBudgetBar({ activeChapter, charCount, budget, supplementState, charsPerPage = DEFAULT_CHARS_PER_PAGE }: ChapterBudgetBarProps) {
   if (!activeChapter || budget <= 0) return null
-  const pages = Math.max(1, Math.round(charCount / 500))
+  // 页数换算与页头「正文实际 ≈N 页」同源（estimatePagesFromChars）：此前这里写死 500 字/页，
+  // 同一屏会出现「本章约 21 页 / 全文约 11 页」两套口径。
+  const pages = estimatePagesFromChars(charCount, charsPerPage)
   const pct = Math.min(100, Math.round((charCount / budget) * 100))
   const reached = charCount >= budget * 0.9
   const supplementing = supplementState?.nodeId === activeChapter.node_id

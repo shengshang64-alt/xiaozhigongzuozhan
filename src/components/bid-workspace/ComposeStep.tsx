@@ -36,7 +36,7 @@ import { PrintChapterFlow, PrintExportButton } from "@/components/common/PrintEx
 import { useResizableSidebar } from "@/components/common/useResizableSidebar"
 import { BidWordPreview } from "./BidWordPreview"
 import type { UseBidWorkspace } from "@/pages/BidWorkspace/useBidWorkspace"
-import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, clauseMatchesTitle, FIGURES_UNLIMITED, previewOutlineChanges, sectionText, type BidScope, type RequirementClause } from "@/pages/BidWorkspace/bidTypes"
+import { BID_OUTLINE_REQ_KEY, bulkQueueClear, bulkQueueLoad, clauseMatchesTitle, FIGURES_UNLIMITED, formatCharsPerPage, previewOutlineChanges, sectionText, type BidScope, type RequirementClause } from "@/pages/BidWorkspace/bidTypes"
 import type { DraftChapter } from "@/pages/BidWorkspace/bidDraftMerge"
 import type { OutlineMergeMode } from "@/pages/BidWorkspace/bidBizOutline"
 import { outlineNeedsConfirm } from "@/pages/BidWorkspace/bidBizOutline"
@@ -1919,6 +1919,8 @@ export function ComposeStep(p: ComposeStepProps) {
                       charCount={activeCharCount}
                       budget={activeBudget}
                       supplementState={p.supplementState}
+                      // 与页头「正文实际 ≈N 页」同一换算（此前篇幅条写死 500 字/页，同屏两套页数）
+                      charsPerPage={formatCharsPerPage(proj.format_settings)}
                     />
                     {p.activeChapter?.underlength && (
                       <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-2 text-xs leading-relaxed">

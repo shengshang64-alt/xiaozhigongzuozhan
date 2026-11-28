@@ -66,4 +66,13 @@ describe("正文页三条状态条：同一套外壳", () => {
   it("篇幅条进度条留出内边距（不被圆角裁切）", () => {
     expect(BUDGET).toContain("mx-2 mb-2 h-1")
   })
+
+  // 2026-11-28（目视评审 P8）：篇幅条曾写死 500 字/页，与页头 formatCharsPerPage（默认 950）不同源，
+  // 同屏出现「本章约 21 页 / 全文约 11 页」。现在页数必须走 estimatePagesFromChars + 传入的每页字数。
+  it("篇幅条页数与页头同源：走 estimatePagesFromChars，不再写死 500 字/页", () => {
+    expect(BUDGET).not.toContain("charCount / 500")
+    expect(BUDGET).toContain("estimatePagesFromChars(charCount, charsPerPage)")
+    expect(BUDGET).toContain("charsPerPage = DEFAULT_CHARS_PER_PAGE")
+    expect(COMPOSE).toContain("charsPerPage={formatCharsPerPage(proj.format_settings)}")
+  })
 })
