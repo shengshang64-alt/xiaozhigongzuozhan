@@ -32,12 +32,19 @@ export function DeckSourcePanel({
   if (totalRefs === 0) {
     return (
       <div className="rounded-md border border-border bg-muted/30 p-3">
-        <p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
+        <div className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
-          整册没有任何素材引用。这说明生成时没有使用参考素材，内容来自 AI 通用行业知识
-          ——<span className="font-medium text-foreground">涉及数据、客户名称、政策条款的段落请人工核对</span>。
-          建议下次新建时在第 2 步上传可研报告 / 历史方案 / 标书；已接本地知识库的账号，也可以在生成前确认「知识库检索」确实命中（未命中会标「知识库未覆盖」，不会自动补通用套话）。
-        </p>
+          {/* 文字必须包在同一个 span 里：直接写在 flex 容器里会被拆成多个匿名 flex 项，
+              长段落被挤成若干窄列（实测该面板 4 段文字挤成 6 列，几乎读不出来） */}
+          <span className="min-w-0 flex-1">
+            整册没有任何素材引用。这说明生成时没有使用参考素材，内容来自 AI 通用行业知识
+            ——<span className="font-medium text-foreground">涉及数据、客户名称、政策条款的段落请人工核对</span>。
+            建议下次新建时在第 2 步上传可研报告 / 历史方案 / 标书。知识库命中的页会在此列出引用；
+            没命中的页按「无引用（通用知识）」如实标注，系统不会替你标成「有依据」。
+            个别页若整页标「知识库暂无足够依据」，说明该页所属章节在知识库里找不到素材，需补齐后再生成。
+            注意：PPT 页不使用「知识库未覆盖」这个说法（那是标书正文页的依据卡），本面板只按「有没有引用」标注。
+          </span>
+        </div>
       </div>
     )
   }

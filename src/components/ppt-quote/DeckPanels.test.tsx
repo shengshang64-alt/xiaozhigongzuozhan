@@ -81,6 +81,26 @@ describe("DeckSourcePanel：素材来源面板", () => {
     expect(screen.getAllByText(/无引用/).length).toBeGreaterThan(0)
   })
 
+  it("无引用时的说明不得许诺 PPT 侧不存在的标记：只能讲「无引用（通用知识）」与「知识库暂无足够依据」", () => {
+    const deck = mkDeck([{ title: "页面A" }, { title: "页面B" }])
+    render(<DeckSourcePanel deck={deck} currentSlideIndex={0} onJumpToPage={() => {}} />)
+    // 「知识库未覆盖」只存在于标书侧台账，PPT 生成链路从未产出这个标记，
+    // 面板里许诺它会让用户去找一个永远不出现的东西
+    expect(screen.queryByText(/未命中会标「知识库未覆盖」/)).toBeNull()
+    expect(screen.getByText(/没命中的页按/)).toBeTruthy()
+    expect(screen.getByText(/知识库暂无足够依据/)).toBeTruthy()
+  })
+
+  it("整段说明必须落在同一个文字容器里（不能拆成 flex 匿名项挤成窄列）", () => {
+    const deck = mkDeck([{ title: "页面A" }])
+    render(<DeckSourcePanel deck={deck} currentSlideIndex={0} onJumpToPage={() => {}} />)
+    // 实测缺陷：文字直接写在 flex 容器里，被拆成多个匿名 flex 项，段落在窄面板里挤成 6 个窄列
+    const head = screen.getByText(/整册没有任何素材引用/)
+    const tail = screen.getByText(/PPT 页不使用「知识库未覆盖」这个说法/)
+    // 首句与末句属于同一个容器 → 整段是连续文字流
+    expect(head.closest("span")?.contains(tail)).toBe(true)
+  })
+
   it("点页码触发跳转", () => {
     const deck = mkDeck([{ title: "A" }, { title: "B" }])
     let jumped = -1
