@@ -69,6 +69,27 @@ describe("stepGuidance：每一步都说清当前与下一步", () => {
     expect(g.next).toContain(LABEL(5))
   })
 
+  // P23：默认生成方式已从 verbatim（原文响应）改为 grounded（摘录正文原文），
+  // 步骤指引这两处写死的旧口径会与偏离表面板当场打架；且「重新生成」会按当前正文
+  // 整体重建 rows，手改行不保留，所以不能承诺「手改不被覆盖」。
+  it("第 4 步与第 5 步都按 grounded 口径说默认生成方式", () => {
+    const withChapters = { ...EMPTY, bid_chapters: [{ node_id: "n1", title: "章", sections: [], content: "正文", gen_status: "done" }] } as unknown as BidProjectRecord
+    expect(stepGuidance(4, withChapters).next).toContain("摘录正文原文")
+    expect(stepGuidance(4, withChapters).next).not.toContain("原文响应")
+  })
+
+  it("第 5 步：不再承诺「手改不被覆盖」，并说清重新生成会整体重算", () => {
+    const withDev = {
+      ...EMPTY,
+      response_map: { rows: [{ clause_id: "c1", clause_text: "条款", response_level: "full", response_text: "响应" }] },
+    } as unknown as BidProjectRecord
+    const g = stepGuidance(5, withDev)
+    expect(g.doing).toContain("摘录正文原文")
+    expect(g.doing).not.toContain("手改不被覆盖")
+    expect(g.doing).not.toContain("默认原文响应")
+    expect(g.doing).toContain("重新生成会按当前正文整体重算")
+  })
+
   it("第 6 步：闸门未确认时明确报数量并提示先处理", () => {
     const g = stepGuidance(6, EMPTY)
     expect(g.tone).toBe("warn")

@@ -99,7 +99,7 @@ export function stepGuidance(step: number, proj: BidProjectRecord | null): StepG
         doing: total ? `逐章生成与编辑正文（已完成 ${done}/${total} 章）` : "确认大纲后才会有章节清单",
         next: partial
           ? `先把剩余 ${total - done} 章写完；每章生成后看越界检查、知识库依据与条款覆盖`
-          : `去「${labelOf(5)}」核对偏离表（默认按编号树原文响应）与条款一对一`,
+          : `去「${labelOf(5)}」核对偏离表（默认摘录正文原文）与条款一对一`,
         tone: !total ? "action" : partial ? "action" : "ok",
       }
     }
@@ -108,7 +108,7 @@ export function stepGuidance(step: number, proj: BidProjectRecord | null): StepG
       return {
         step,
         stepLabel,
-        doing: hasDev ? "核对偏离表与参数响应（默认原文响应，手改不被覆盖）" : "还没有偏离表",
+        doing: hasDev ? "核对偏离表与参数响应（默认摘录正文原文；重新生成会按当前正文整体重算）" : "还没有偏离表",
         next: hasDev ? `去「${labelOf(6)}」做交卷自查（闸门未过不能导出）` : "生成偏离表后再逐条核对",
         tone: hasDev ? "ok" : "action",
       }
