@@ -41,6 +41,8 @@ const h = vi.hoisted(() => {
     qualAlerts: [] as Array<Record<string, unknown>>,
     /** 置 true 则让资质核验接口直接抛错，模拟未建台账 / 未登录 / 断网（R81 · B43 用） */
     qualFails: false,
+    /** 非空则让导出器抛出该消息的 Error（P25：失败原因可见性用） */
+    exportThrows: "",
     project: {} as Record<string, unknown>,
   }
   const chapterWithBody = () => [
@@ -114,12 +116,15 @@ vi.mock("sonner", () => {
 
 vi.mock("./bidFiles", () => ({
   exportBidDocx: async (p: { id?: string }) => {
+    if (h.exportThrows) throw new Error(h.exportThrows)
     h.exports.push({ fn: "exportBidDocx", projectId: p?.id })
   },
   exportReportDocx: async (kind: string, p: { id?: string }) => {
+    if (h.exportThrows) throw new Error(h.exportThrows)
     h.exports.push({ fn: "exportReportDocx", kind, projectId: p?.id })
   },
   exportDeviationDocx: async (p: { id?: string }) => {
+    if (h.exportThrows) throw new Error(h.exportThrows)
     h.exports.push({ fn: "exportDeviationDocx", projectId: p?.id })
   },
 }))
@@ -145,6 +150,7 @@ beforeEach(() => {
   h.exports.length = 0
   h.qualAlerts.length = 0
   h.qualFails = false
+  h.exportThrows = ""
   Object.assign(h.project, h.freshProject())
   localStorage.clear() // 资质硬拦截开关（qual_hard_block）必须逐用例干净
 })
@@ -345,5 +351,64 @@ describe("R61（B32 第四簇）导出行为网：预检 / 成功路径 / 顺序
     })
     expect(exports().map((e) => e.fn)).toContain("exportBidDocx")
     expect(h.toasts.filter((t) => t.includes("资质")).length).toBeGreaterThan(0)
+  })
+
+  // ---- P25：导出失败必须说出真实原因（此前四个入口一律「导出失败，请稍后重试」，把原因吞成一句空话）----
+  // 同文件 `exportPurchaseListWord` / `exportTechParamWord` 早已透出 e.message，本次让其余四个入口对齐同一口径。
+  it("导出投标文件失败：透出导出器给出的中文原因，不吞成固定兜底", async () => {
+    h.exportThrows = "配图渲染失败：第 2 张图无法解码"
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    expect(exports(), "导出器失败仍记为导出成功").toEqual([])
+    expect(h.toasts.join("\n")).toContain("配图渲染失败：第 2 张图无法解码")
+    expect(result.current.exportBusy).toBe("")
+  })
+
+  it("导出投标文件失败：英文/内部串回落中文兜底，不外泄内部字段", async () => {
+    h.exportThrows = "Packer.toBlob failed: OOM"
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportBidWord()
+    })
+    const text = h.toasts.join("\n")
+    expect(text).toContain("导出失败，请稍后重试")
+    expect(text, "内部错误串被直接弹给用户").not.toContain("Packer.toBlob")
+    expect(text).not.toContain("OOM")
+  })
+
+  it("导出报告失败：透出中文原因（解析/检查/评标三档共用同一入口）", async () => {
+    h.exportThrows = "报告内容为空，请先完成解析或检查"
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportReport("parse")
+    })
+    expect(h.toasts.join("\n")).toContain("报告内容为空，请先完成解析或检查")
+    expect(result.current.exportBusy).toBe("")
+  })
+
+  it("导出技术偏离表失败：透出中文原因", async () => {
+    h.project.response_map = h.deviationTableRaw()
+    h.exportThrows = "偏离表行数异常，无法排版"
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportDeviationWord()
+    })
+    expect(h.toasts.join("\n")).toContain("偏离表行数异常，无法排版")
+    expect(result.current.exportBusy).toBe("")
+  })
+
+  it("全套导出失败：透出中文原因，且不得报成功", async () => {
+    h.project.stage_gates = h.allGatesConfirmed()
+    h.project.response_map = h.deviationTableRaw()
+    h.exportThrows = "第三份报告生成失败，请重试"
+    const { result } = await mountWithProject()
+    await act(async () => {
+      await result.current.exportAllDocs()
+    })
+    expect(h.toasts.join("\n")).toContain("第三份报告生成失败，请重试")
+    expect(h.toasts.join("\n"), "全套失败仍报成功").not.toContain("全套投标文档已导出")
+    expect(result.current.exportBusy).toBe("")
   })
 })

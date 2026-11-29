@@ -10483,8 +10483,10 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         const { exportBidDocx } = await import("./bidFiles")
         await exportBidDocx(cur)
         toast.success("投标文件 Word 已导出")
-      } catch {
-        toast.error("导出失败，请稍后重试")
+      } catch (e) {
+        // 导出失败同口径（与 handleLlmError 一致）：真实原因含中文才透出（如「配图渲染失败」），
+        // 英文/内部串一律回落中文兜底，不外泄内部字段（与同文件采购清单/技术参数两个入口对齐）
+        handleLlmError(e, "导出失败，请稍后重试")
       } finally {
         setExportBusy("")
       }
@@ -10494,7 +10496,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       return
     }
     await perform()
-  }, [flushEditingContent, requestExportRiskConfirm, warnExpiredQuals])
+  }, [flushEditingContent, handleLlmError, requestExportRiskConfirm, warnExpiredQuals])
 
   const exportReport = useCallback(
     async (kind: "parse" | "dup_void" | "eval") => {
@@ -10505,13 +10507,13 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         const { exportReportDocx } = await import("./bidFiles")
         await exportReportDocx(kind, cur)
         toast.success("报告已导出")
-      } catch {
-        toast.error("导出失败，请稍后重试")
+      } catch (e) {
+        handleLlmError(e, "导出失败，请稍后重试")
       } finally {
         setExportBusy("")
       }
     },
-    [],
+    [handleLlmError],
   )
 
   /** 改造 4：独立导出技术偏离表 Word（归档全套文档亦含该表） */
@@ -10528,12 +10530,12 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       const { exportDeviationDocx } = await import("./bidFiles")
       await exportDeviationDocx(cur)
       toast.success("技术偏离表 Word 已导出")
-    } catch {
-      toast.error("导出失败，请稍后重试")
+    } catch (e) {
+      handleLlmError(e, "导出失败，请稍后重试")
     } finally {
       setExportBusy("")
     }
-  }, [])
+  }, [handleLlmError])
 
   /**
    * 2026-10-23（P0-3 正文可读性）：一键拆段——纯本地、零 AI、字符零改动。
@@ -10674,8 +10676,9 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         if (cur.dup_report || cur.void_check) await exportReportDocx("dup_void", cur)
         if (cur.ai_review) await exportReportDocx("eval", cur)
         toast.success("全套投标文档已导出（仅包含已就绪的部分）")
-      } catch {
-        toast.error("全套导出失败，请稍后重试")
+      } catch (e) {
+        // 整包是顺序导出：前面已落盘的文件保留，这里只报「哪一步失败」，真实原因含中文才透出
+        handleLlmError(e, "全套导出失败，请稍后重试")
       } finally {
         setExportBusy("")
       }
@@ -10685,7 +10688,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       return
     }
     await perform()
-  }, [flushEditingContent, requestExportRiskConfirm, warnExpiredQuals])
+  }, [flushEditingContent, handleLlmError, requestExportRiskConfirm, warnExpiredQuals])
 
   // ------------------------------ 第十一轮改造 3：步骤条按产物放行 ------------------------------
   /** 步骤导航：目标步骤的前置产物就绪即放行，否则 toast 说明缺什么（不再无差别拦截/放行） */
