@@ -278,16 +278,40 @@ export function mergeKbGrounding(ledgers: readonly KbGroundingLedger[]): KbGroun
         : list.every((l) => l.status === "skipped")
           ? "skipped"
           : "none"
+  // 口径：note 的「N 条来源」必须与真正落库 / 注入模型的条数一致。
+  // 去重后可能超过 KB_MAX_SOURCES，截断后就只剩 6 条；若仍按截断前的总数报数，
+  // 界面会出现「命中 10 条来源」与徽标「6 条来源」并列，且夸大了真正参与生成的来源数。
+  // 超出部分如实写「另有 N 条来源未列出」，不隐去。
+  const kept = sources.slice(0, KB_MAX_SOURCES)
+  const hidden = sources.length - kept.length
+  const baseNote = noteFor(status, kept.length, covered.size, covered.size + uncovered.size)
   const merged: KbGroundingLedger = {
     status,
     query: list.map((l) => l.query).filter(Boolean).slice(0, 3).join(" | "),
     librarySize: list.find((l) => l.librarySize !== null)?.librarySize ?? null,
-    sources: sources.slice(0, KB_MAX_SOURCES),
+    sources: kept,
     coveredClauseNos: [...covered],
     uncoveredClauseNos: [...uncovered],
-    note: noteFor(status, sources.length, covered.size, covered.size + uncovered.size),
+    note: hidden > 0 ? `${baseNote}（另有 ${hidden} 条来源未列出）` : baseNote,
   }
   return merged
+}
+
+/**
+ * 台账 note 里的「命中 N 条来源」与实际列出的来源条数对齐。
+ *
+ * 为什么需要：note 在合并/落库时算，存量台账可能记的是合并前总数（如 10 条），
+ * 而真正落库、真正参与生成的只有 KB_MAX_SOURCES 条（如 6 条）。直接展示会造成
+ * 「左边说 10 条、展开只数出 6 条」的口径分裂，所以按实际条数改写并说明差额。
+ */
+export function syncNoteSourceCount(note: string, actualCount: number): string {
+  const m = note.match(/命中 (\d+) 条来源/)
+  if (!m) return note
+  const stated = Number(m[1])
+  if (stated === actualCount) return note
+  const rest = note.replace(/另有 \d+ 条来源未列出/, "").replace(/（\s*）/g, "")
+  const fixed = rest.replace(/命中 (\d+) 条来源/, `命中 ${actualCount} 条来源`)
+  return stated > actualCount ? `${fixed}（另有 ${stated - actualCount} 条来源未列出）` : fixed
 }
 
 /** 章节落库前把台账挂上去（不动其余字段） */

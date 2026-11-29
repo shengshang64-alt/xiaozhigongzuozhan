@@ -2,6 +2,7 @@ import { useState } from "react"
 import { BookOpen, ChevronDown, ChevronRight, FileText, ShieldAlert } from "lucide-react"
 import type { Chapter } from "@/pages/SolutionStudio/solutionTypes"
 import type { ChapterKbGrounding } from "@/pages/BidWorkspace/kbGrounding"
+import { syncNoteSourceCount } from "@/pages/BidWorkspace/kbGrounding"
 import { EDITOR_STRIP_ACTION, EDITOR_STRIP_HEAD, editorStripBodyClass, editorStripClass } from "./editorStrip"
 
 // ---------------------------------------------------------------------------
@@ -48,6 +49,11 @@ export function KbGroundingCard({
   const sources = g?.sources ?? []
   const uncovered = g?.uncoveredClauseNos ?? []
   const covered = g?.coveredClauseNos ?? []
+  // 标题行只允许出现一个来源数：note 已经写了「命中 N 条来源」时，右侧不再重复一遍。
+  // 存量台账里 note 可能记的是合并前总数（如 10 条），而真正落库/列出的是 6 条；
+  // 展示时以实际列出的 sources 为准并如实说明「另有 N 条未列出」，不并列两套数字。
+  const displayNote = g ? syncNoteSourceCount(g.note, sources.length) : ""
+  const noteStatesCount = /条来源/.test(displayNote)
   // 需要重试的状态：检索失败（可复现的瞬时故障）、未覆盖（可能补素材后命中）、未检索（开关打开后可补）
   const needsRetry = state === "error" || state === "none" || state === "skipped" || state === "empty-library"
 
@@ -64,11 +70,11 @@ export function KbGroundingCard({
         <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium ${tone.chip}`}>{tone.label}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {g
-            ? g.note
+            ? displayNote
             : "这一章还没记录知识库依据（可能是接入前生成的）。重新生成后会记录来源与未覆盖条款。"}
         </span>
         <span className={EDITOR_STRIP_ACTION}>
-          {sources.length ? `${sources.length} 条来源 · ` : ""}
+          {sources.length && !noteStatesCount ? `${sources.length} 条来源 · ` : ""}
           {open ? "收起" : "查看"}
         </span>
       </button>

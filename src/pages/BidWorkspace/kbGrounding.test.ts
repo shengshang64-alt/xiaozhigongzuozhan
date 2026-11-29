@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest"
 import {
   KB_GROUNDING_LABEL,
+  KB_MAX_SOURCES,
   buildKbGroundingLedger,
   chapterKbGrounding,
   kbGroundingPromptBlock,
@@ -200,5 +201,18 @@ describe("落库与合并", () => {
     const merged = mergeKbGrounding([a, b])
     expect(merged!.status).toBe("none")
     expect(merged!.sources).toHaveLength(0)
+  })
+
+  it("合并后去重来源超过上限：note 报的条数与实际列出的条数同源，超出部分如实说明", () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ title: `合成-章源${i}`, snippet: "门诊挂号收费" }))
+    const ch = buildKbGroundingLedger({ query: "章", librarySize: 10, docHits: many.slice(0, 5), clauses: CLAUSES })
+    const sec = buildKbGroundingLedger({ query: "节", librarySize: 10, docHits: many.slice(3, 9), clauses: CLAUSES })
+    const merged = mergeKbGrounding([ch, sec])
+    // 合并去重后共 9 条来源，落库只留 KB_MAX_SOURCES 条
+    const deduped = 9
+    expect(merged!.sources).toHaveLength(KB_MAX_SOURCES)
+    expect(merged!.note).toContain(`知识库命中 ${KB_MAX_SOURCES} 条来源`)
+    expect(merged!.note).not.toContain(`命中 ${deduped} 条来源`)
+    expect(merged!.note).toContain(`另有 ${deduped - KB_MAX_SOURCES} 条来源未列出`)
   })
 })

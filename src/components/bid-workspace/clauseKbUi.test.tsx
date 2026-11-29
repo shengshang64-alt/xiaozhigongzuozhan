@@ -15,7 +15,7 @@ afterEach(() => cleanup())
 import { KbGroundingCard } from "./KbGroundingCard"
 import { OverreachCheckBar } from "./OverreachCheckBar"
 import { ParseClauseTreePane } from "./parse-report/ParseClauseTreePane"
-import { buildKbGroundingLedger, chapterKbGrounding } from "@/pages/BidWorkspace/kbGrounding"
+import { buildKbGroundingLedger, chapterKbGrounding, syncNoteSourceCount } from "@/pages/BidWorkspace/kbGrounding"
 import { resolveAlignedClauseSet, type OverreachFlag } from "@/pages/BidWorkspace/clauseAlignment"
 import type { Chapter } from "@/pages/SolutionStudio/solutionTypes"
 
@@ -246,5 +246,49 @@ describe("P0-3 收口：覆盖了哪几条条款要看得出来", () => {
     expect(screen.queryByText(/知识库已覆盖条款/)).not.toBeInTheDocument()
     // 未覆盖仍要显示（这条本来就有）
     expect(screen.getByText(/知识库未覆盖的条款/)).toBeInTheDocument()
+  })
+
+  it("标题行只报一个来源数：note 已写「命中 N 条来源」时右侧不再重复另一组数字", () => {
+    const ledger = buildKbGroundingLedger({
+      query: "门诊挂号",
+      librarySize: 30,
+      docHits: [{ title: "合成-门诊", snippet: "挂号与收费数据实时同步。" }],
+      clauses: resolveAlignedClauseSet(SYNTH_TENDER).clauses,
+    })
+    const ch: Chapter = { ...CHAPTER, kb_grounding: chapterKbGrounding(ledger) ?? undefined }
+    render(<KbGroundingCard chapter={ch} />)
+    const strip = document.querySelector("[data-kb-grounding]") as HTMLElement
+    const text = strip.textContent ?? ""
+    // 「条来源」只出现一次（note 里那一次），不会同屏并列两个数字
+    expect(text.split("条来源").length - 1).toBe(1)
+    expect(text).toContain("知识库命中 1 条来源")
+  })
+
+  it("note 没带来源数时，右侧仍补上条数（信息不丢）", () => {
+    const legacy = {
+      status: "hit" as const,
+      sources: [
+        { title: "合成-甲", snippet: "内容", clauseNos: [] },
+        { title: "合成-乙", snippet: "内容", clauseNos: [] },
+      ],
+      coveredClauseNos: [],
+      uncoveredClauseNos: [],
+      note: "知识库已命中，可引用并标注来源",
+    }
+    const ch: Chapter = { ...CHAPTER, kb_grounding: legacy }
+    render(<KbGroundingCard chapter={ch} />)
+    expect(screen.getByText(/2 条来源/)).toBeInTheDocument()
+  })
+
+  it("存量台账 note 记 10 条、实际只列 6 条：按实际条数展示并如实说明差额", () => {
+    expect(syncNoteSourceCount("知识库命中 10 条来源，覆盖 3/3 条条款", 6)).toBe(
+      "知识库命中 6 条来源，覆盖 3/3 条条款（另有 4 条来源未列出）",
+    )
+    expect(syncNoteSourceCount("知识库命中 6 条来源，覆盖 3/3 条条款（另有 4 条来源未列出）", 6)).toBe(
+      "知识库命中 6 条来源，覆盖 3/3 条条款（另有 4 条来源未列出）",
+    )
+    // 没有来源数 / 条数一致时原样返回
+    expect(syncNoteSourceCount("知识库没有命中", 0)).toBe("知识库没有命中")
+    expect(syncNoteSourceCount("知识库命中 2 条来源", 2)).toBe("知识库命中 2 条来源")
   })
 })
