@@ -2364,7 +2364,9 @@ export function ComposeStep(p: ComposeStepProps) {
             ) : null}
             {outlineChangePreview?.removedTitles.length ? (
               <li className="text-warning">
-                {outlineChangePreview.removedTitles.length} 章大纲里已无对应，本次**不会删除**，仍保留在清单里：
+                {outlineChangePreview.removedTitles.length} 章大纲里已无对应，本次
+                <span className="font-medium">不会删除</span>
+                ，仍保留在清单里：
                 {outlineChangePreview.removedTitles.slice(0, 4).join("、")}
                 {outlineChangePreview.removedTitles.length > 4 ? " 等" : ""}；确需删除请在章节列表里手动操作。
               </li>

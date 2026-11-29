@@ -321,6 +321,12 @@ describe("确认大纲只确认大纲：不清空、不重建已有章节清单"
     expect(compose).toContain("大纲里减少的节点不会自动删章")
   })
 
+  it("预览文案不得把 markdown 加粗星号漏进界面（P19：字面 **不会删除**）", () => {
+    // 人看到的是「本次**不会删除**，仍保留在清单里」——两个星号原样显示，像源码没渲染完。
+    expect(compose).not.toContain("**不会删除**")
+    expect(compose).toContain("不会删除")
+  })
+
   it("预览确认后仍调 confirmOutline，取消路径不调", () => {
     const calls = compose.match(/p\.confirmOutline\(\)/g) ?? []
     // 两处：无变化直通 + 预览弹窗内确认；取消按钮不调用
