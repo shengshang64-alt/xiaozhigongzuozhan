@@ -47,6 +47,23 @@ describe("偏离表默认走编号树原文响应，不调模型", () => {
   })
 })
 
+describe("面板说明口径与真实默认一致（P22）", () => {
+  // 默认生成方式是 grounded（摘录正文原文，需要先有正文），不是历史默认的 verbatim（原文响应）。
+  // 面板头部说明与空态提示此前仍写着「默认…完全响应，无需先写正文」，与实际行为相反。
+  it("hook 默认 grounded", () => {
+    expect(HOOK).toContain('useState<DeviationGenMode>("grounded")')
+  })
+
+  it("头部说明与空态提示都描述 grounded 口径，不再承诺「无需先写正文 / 默认按原文响应」", () => {
+    expect(PANEL).not.toContain("无需先写正文")
+    expect(PANEL).not.toContain("默认按原文响应")
+    expect(PANEL).toContain("默认「摘录正文原文」")
+    expect(PANEL).toContain("正文没写到的判「部分响应」并标待核对")
+    // 空态必须给出「正文未写时」的出路，不能只说需要正文
+    expect(PANEL).toContain("正文还没写可在上方切「完全响应（不摘正文）」出一张形式表")
+  })
+})
+
 describe("页面把前导语、生成方式与改行方法传到偏离表面板", () => {
   it("BidWorkspacePage 三处入口都挂上新方法，避免 is not a function", () => {
     expect(count(PAGE, "deviationGenMode={p.deviationGenMode}")).toBe(3)

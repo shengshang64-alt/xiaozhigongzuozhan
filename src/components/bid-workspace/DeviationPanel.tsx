@@ -169,7 +169,7 @@ export function DeviationPanel(p: DeviationPanelProps) {
             技术偏离表
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            条款按招标技术部分原有编号抽取。默认以「前导语 + 招标要求原文」作为响应、符合情况为完全响应，无需先写正文，也不调用模型。
+            条款按招标技术部分原有编号抽取。默认「摘录正文原文」：响应取投标正文里对应段落的逐字原文，正文没写到的判「部分响应」并标待核对，不调用模型；正文还没写可切「完全响应（不摘正文）」先出一张形式表。
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -321,7 +321,7 @@ export function DeviationPanel(p: DeviationPanelProps) {
       <div className="p-4">
         {rows.length === 0 ? (
           <p className="rounded-md border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
-            还没有偏离表：确认拆分维度、生成方式和前导语后，点右上角「生成偏离表」。默认按原文响应，无需先写正文。
+            还没有偏离表：确认拆分维度、生成方式和前导语后，点右上角「生成偏离表」。默认「摘录正文原文」需要先有正文；正文还没写可在上方切「完全响应（不摘正文）」出一张形式表。
           </p>
         ) : (
           <>
