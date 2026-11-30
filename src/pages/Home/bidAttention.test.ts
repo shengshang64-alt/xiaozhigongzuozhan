@@ -3,8 +3,11 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { todayStartMs } from "./homeLayout"
 import {
+  bidAttentionDaysLabel,
+  bidAttentionToneClass,
   buildBidAttention,
   isPendingBidResult,
+  type BidAttentionItem,
   type BidAttentionRow,
 } from "./bidAttention"
 
@@ -113,5 +116,33 @@ describe("BidAttentionBoard 加载态", () => {
     expect(src).toContain("还没写完")
     expect(src).toContain("待回填结果")
     expect(src).not.toContain("正在读取投标项目")
+  })
+})
+
+describe("bidAttentionDaysLabel / bidAttentionToneClass", () => {
+  const base: BidAttentionItem = {
+    id: "a",
+    title: "某项目",
+    date: "2026-11-20",
+    daysLeft: 7,
+    stage: "composing",
+    stageLabel: "编制中",
+    chapterLine: "",
+    href: "/bid-workspace?project=a",
+  }
+
+  it("即将开标统一写还剩 N 天；7 天内用警告色，不与已过开标同用危险红", () => {
+    expect(bidAttentionDaysLabel({ ...base, daysLeft: 7 }, "upcoming")).toBe("还剩 7 天")
+    expect(bidAttentionDaysLabel({ ...base, daysLeft: 1 }, "upcoming")).toBe("还剩 1 天")
+    expect(bidAttentionDaysLabel({ ...base, daysLeft: 0 }, "upcoming")).toBe("今天开标")
+    expect(bidAttentionToneClass({ ...base, daysLeft: 7 }, "upcoming")).toBe("text-warning")
+    expect(bidAttentionToneClass({ ...base, daysLeft: 0 }, "upcoming")).toBe("text-warning")
+    expect(bidAttentionToneClass({ ...base, daysLeft: 8 }, "upcoming")).toBe("text-amber-600")
+  })
+
+  it("已过开标继续用危险红", () => {
+    expect(bidAttentionDaysLabel({ ...base, daysLeft: -3 }, "pending")).toBe("已过开标 3 天")
+    expect(bidAttentionToneClass({ ...base, daysLeft: -3 }, "pending")).toBe("text-destructive")
+    expect(bidAttentionToneClass({ ...base, daysLeft: -10 }, "incomplete")).toBe("text-destructive")
   })
 })

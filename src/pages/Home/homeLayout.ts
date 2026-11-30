@@ -1,5 +1,6 @@
 import type { ActivityEvent } from "@/hooks/useActivityFeed"
 import type { QualRiskView } from "@/pages/QualCerts/qualsCore"
+import type { BidAttentionItem } from "./bidAttention"
 import type { MustSeeItem, MustSeeToday, ProjectItem } from "./useHome"
 
 // ---------------------------------------------------------------------------
@@ -75,6 +76,8 @@ export type DeadlineInfo = {
   /** YYYY-MM-DD */
   deadline: string
   daysLeft: number
+  /** 标书工作台深链；指标卡点击走这里，不再打开首页项目详情 */
+  href?: string
 }
 
 /** 截止日紧迫度分档：≤3 天危险、≤7 天关注、其余平静 */
@@ -106,6 +109,23 @@ export function nearestDeadlineOf(projects: ProjectItem[], todayStart: number): 
 }
 
 /**
+ * 「最近投标截止」与「标书要事 · 距开标」同源：取即将开标列表里剩余天数最短的一项。
+ * upcoming 已由 buildBidAttention 按 daysLeft 升序排好，这里只取第一项。
+ */
+export function nearestBidOpenOf(upcoming: readonly BidAttentionItem[]): DeadlineInfo | null {
+  const first = upcoming[0]
+  if (!first || first.daysLeft == null || first.daysLeft < 0) return null
+  return {
+    projectId: first.id,
+    name: first.title,
+    hospital: "",
+    deadline: first.date,
+    daysLeft: first.daysLeft,
+    href: first.href,
+  }
+}
+
+/**
  * 首页三张关键指标卡（资质预警 / 情报待确认 / 最近投标截止）。
  * 资质口径与驾驶舱 qualRiskView 逐字一致：value 展示紧急数（已过期 + 30 天内），
  * 90 天内观察量体现在明细行；无紧急但有观察时 severity 用 warning 提示「值得看一眼」。
@@ -115,7 +135,7 @@ export function keyMetricsOf(
   intelPendingCount: number,
   deadline: DeadlineInfo | null,
   /** T1（2026-11-22）：资质台账汇总尚在加载——detail 不给「暂无」假结论，改显加载中 */
-  opts?: { qualLoading?: boolean },
+  opts?: { qualLoading?: boolean; deadlineLoading?: boolean },
 ): KeyMetricSpec[] {
   const qualSeverity: KeyMetricSeverity =
     qualRisk.urgent > 0 ? "danger" : qualRisk.watch > 0 ? "warning" : "info"
@@ -142,24 +162,34 @@ export function keyMetricsOf(
       severity: "info",
       actionLabel: "进入情报中心",
     },
-    deadline
+    opts?.deadlineLoading
+      ? {
+          key: "deadline",
+          title: "最近投标截止",
+          value: null,
+          unit: "天",
+          detail: "投标开标日加载中…",
+          severity: "info",
+          actionLabel: "打开标书工作台",
+        }
+      : deadline
       ? {
           key: "deadline",
           title: "最近投标截止",
           value: deadline.daysLeft,
           unit: "天",
-          detail: `${deadline.name} · ${deadline.deadline} 截止`,
+          detail: `${deadline.name} · ${deadline.deadline} 开标`,
           severity: deadlineToneOf(deadline.daysLeft),
-          actionLabel: "查看项目",
+          actionLabel: "打开标书工作台",
         }
       : {
           key: "deadline",
           title: "最近投标截止",
           value: null,
           unit: "天",
-          detail: "暂无带截止日期的进行中项目",
+          detail: "未来 60 天没有开标项目",
           severity: "info",
-          actionLabel: "去登记项目",
+          actionLabel: "去标书工作台",
         },
   ]
 }

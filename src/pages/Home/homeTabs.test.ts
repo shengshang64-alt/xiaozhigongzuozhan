@@ -90,4 +90,13 @@ describe("④ 拆屏零丢失：每个原有模块都还能在某个 Tab 里被�
     // 折叠区只收非原型模块，投标节点/复盘/待办不进折叠区
     expect(page).toContain("MoreHomeModules")
   })
+
+  it("优先任务排在标书要事上方，保证首屏先看到任务", () => {
+    const page = readSrc("./HomePage.tsx")
+    const tasks = page.indexOf("<PriorityTasksBoard")
+    const attention = page.indexOf("<BidAttentionBoard")
+    expect(tasks).toBeGreaterThan(0)
+    expect(attention).toBeGreaterThan(0)
+    expect(tasks).toBeLessThan(attention)
+  })
 })

@@ -5,10 +5,12 @@ import {
   deadlineToneOf,
   eventsTodayOf,
   keyMetricsOf,
+  nearestBidOpenOf,
   nearestDeadlineOf,
   priorityTasksOf,
   todayStartMs,
 } from "./homeLayout"
+import type { BidAttentionItem } from "./bidAttention"
 import type { MustSeeItem, MustSeeToday, ProjectItem } from "./useHome"
 
 // ---------------------------------------------------------------------------
@@ -177,11 +179,52 @@ describe("keyMetricsOf：三张指标卡口径", () => {
     expect(intel.value).toBe(12)
     expect(withDeadline.value).toBe(3)
     expect(withDeadline.detail).toContain("某方案")
+    expect(withDeadline.detail).toContain("开标")
+    expect(withDeadline.actionLabel).toBe("打开标书工作台")
     expect(withDeadline.severity).toBe("danger")
 
     const withoutDeadline = keyMetricsOf({ urgent: 0, watch: 0, total: 0, line: "" }, 0, null)[2]
     expect(withoutDeadline.value).toBeNull()
-    expect(withoutDeadline.detail).toBe("暂无带截止日期的进行中项目")
+    expect(withoutDeadline.detail).toBe("未来 60 天没有开标项目")
+  })
+})
+
+describe("nearestBidOpenOf：与标书要事距开标同源", () => {
+  function item(over: Partial<BidAttentionItem> & { id: string }): BidAttentionItem {
+    return {
+      title: over.title ?? over.id,
+      date: over.date ?? "2026-11-17",
+      daysLeft: over.daysLeft ?? 3,
+      stage: "composing",
+      stageLabel: "编制中",
+      chapterLine: "",
+      href: `/bid-workspace?project=${over.id}`,
+      ...over,
+    }
+  }
+
+  it("取即将开标列表第一项（已按剩余天数排好）", () => {
+    const best = nearestBidOpenOf([
+      item({ id: "near", title: "较近", date: "2026-11-17", daysLeft: 3 }),
+      item({ id: "far", title: "较远", date: "2026-12-01", daysLeft: 17 }),
+    ])
+    expect(best?.projectId).toBe("near")
+    expect(best?.daysLeft).toBe(3)
+    expect(best?.deadline).toBe("2026-11-17")
+    expect(best?.href).toBe("/bid-workspace?project=near")
+  })
+
+  it("空列表或没有可解析开标日时返回 null", () => {
+    expect(nearestBidOpenOf([])).toBeNull()
+    expect(nearestBidOpenOf([item({ id: "x", daysLeft: null })])).toBeNull()
+  })
+})
+
+describe("keyMetricsOf deadlineLoading：加载中不给暂无假结论", () => {
+  it("deadlineLoading 时明细写加载中，不把空值说成没有开标项目", () => {
+    const card = keyMetricsOf({ urgent: 0, watch: 0, total: 0, line: "" }, 0, null, { deadlineLoading: true })[2]
+    expect(card.value).toBeNull()
+    expect(card.detail).toBe("投标开标日加载中…")
   })
 })
 

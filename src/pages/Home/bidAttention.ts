@@ -131,3 +131,31 @@ export function buildBidAttention(
 
   return { upcoming, incomplete, pendingResults }
 }
+
+export type BidAttentionKind = "upcoming" | "pending" | "incomplete"
+
+/** 距开标 / 已过开标的人话标签。即将开标统一写「还剩 N 天」（当天写「今天开标」）。 */
+export function bidAttentionDaysLabel(item: BidAttentionItem, kind: BidAttentionKind): string {
+  if (item.daysLeft == null) return kind === "incomplete" ? item.stageLabel : "未填开标日"
+  if (kind === "upcoming") {
+    if (item.daysLeft === 0) return "今天开标"
+    return `还剩 ${item.daysLeft} 天`
+  }
+  if (kind === "pending") return `已过开标 ${Math.abs(item.daysLeft)} 天`
+  if (item.daysLeft < 0) return `已过开标 ${Math.abs(item.daysLeft)} 天`
+  if (item.daysLeft === 0) return "今天开标"
+  return `还剩 ${item.daysLeft} 天`
+}
+
+/**
+ * 色彩分级：已过开标用危险红；还剩 7 天内用警告色，不再和已过开标同色。
+ */
+export function bidAttentionToneClass(item: BidAttentionItem, kind: BidAttentionKind): string {
+  if (kind === "pending") return "text-destructive"
+  if (item.daysLeft == null) return "text-muted-foreground"
+  if (item.daysLeft < 0) return "text-destructive"
+  if (item.daysLeft <= 7) return "text-warning"
+  if (item.daysLeft <= 30) return "text-amber-600"
+  return "text-muted-foreground"
+}
+

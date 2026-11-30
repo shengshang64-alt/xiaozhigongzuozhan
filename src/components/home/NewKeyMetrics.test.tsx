@@ -41,7 +41,7 @@ describe("NewKeyMetrics：三张指标卡", () => {
     expect(screen.getByText("已过期 1 · 30 天内到期 3")).toBeInTheDocument()
     expect(screen.getByText("29")).toBeInTheDocument() // 情报待确认
     expect(screen.getByText("3")).toBeInTheDocument() // 截止倒计时 3 天
-    expect(screen.getByText("某医院智慧病房方案 · 2026-11-10 截止")).toBeInTheDocument()
+    expect(screen.getByText("某医院智慧病房方案 · 2026-11-10 开标")).toBeInTheDocument()
   })
 
   it("点击资质卡 → /qual-certs；点击情报卡 → /intel-center", () => {
@@ -53,11 +53,11 @@ describe("NewKeyMetrics：三张指标卡", () => {
     expect(screen.getByTestId("loc")).toHaveTextContent("/intel-center")
   })
 
-  it("点击截止卡 → 打开项目详情回调（不走路由）", () => {
+  it("点击截止卡 → 触发打开标书工作台回调（不走路由）", () => {
     const onOpen = vi.fn()
     const metrics = keyMetricsOf(NO_RISK, 0, DEADLINE)
     renderWithRouter(<NewKeyMetrics metrics={metrics} onOpenDeadlineProject={onOpen} />)
-    fireEvent.click(screen.getByText("查看项目"))
+    fireEvent.click(screen.getByText("打开标书工作台"))
     expect(onOpen).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId("loc")).toHaveTextContent("/")
   })
@@ -68,6 +68,6 @@ describe("NewKeyMetrics：三张指标卡", () => {
     expect(screen.getByText("暂无")).toBeInTheDocument()
     expect(screen.queryByText("—")).not.toBeInTheDocument()
     expect(screen.queryByText("天")).not.toBeInTheDocument()
-    expect(screen.getByText("暂无带截止日期的进行中项目")).toBeInTheDocument()
+    expect(screen.getByText("未来 60 天没有开标项目")).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { ChevronDown } from "lucide-react"
 import { ActiveWorkSection } from "@/components/home/ActiveWorkSection"
 import { ActivityFeedSection } from "@/components/home/ActivityFeedSection"
@@ -24,11 +24,13 @@ import { ShellAccountContext } from "@/components/shell/shellAccountContext"
 import {
   eventsTodayOf,
   keyMetricsOf,
-  nearestDeadlineOf,
+  nearestBidOpenOf,
   priorityTasksOf,
   todayStartMs,
 } from "./homeLayout"
 import { parseHomeTab } from "./homeTabs"
+import { BID_ATTENTION_HORIZON_DAYS, buildBidAttention } from "./bidAttention"
+import { useBidAttention } from "./useBidAttention"
 import type { useHome } from "./useHome"
 
 // ---------------------------------------------------------------------------
@@ -69,10 +71,20 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
   // 首屏派生数据（纯函数见 homeLayout.ts，可单测）；时钟用 useHome 的 30s 心跳 nowTick，
   // 不在渲染期直接调 Date.now()（react-hooks/purity 约束，且与待办分桶的口径同源）
   const { nowTick } = p
-  const deadline = useMemo(() => nearestDeadlineOf(p.projects, todayStartMs(nowTick)), [p.projects, nowTick])
+  const navigate = useNavigate()
+  const bidAttention = useBidAttention()
+  const attention = useMemo(
+    () => buildBidAttention(bidAttention.rows, todayStartMs(nowTick), BID_ATTENTION_HORIZON_DAYS),
+    [bidAttention.rows, nowTick],
+  )
+  const deadline = useMemo(() => nearestBidOpenOf(attention.upcoming), [attention])
   const metrics = useMemo(
-    () => keyMetricsOf(p.qualRisk, p.intelPendingCount, deadline, { qualLoading: p.qualLoading }),
-    [p.qualRisk, p.intelPendingCount, deadline, p.qualLoading],
+    () =>
+      keyMetricsOf(p.qualRisk, p.intelPendingCount, deadline, {
+        qualLoading: p.qualLoading,
+        deadlineLoading: bidAttention.loading && !bidAttention.hidden,
+      }),
+    [p.qualRisk, p.intelPendingCount, deadline, p.qualLoading, bidAttention.loading, bidAttention.hidden],
   )
   const priorityTasks = useMemo(() => priorityTasksOf(p.mustSee, 3), [p.mustSee])
   const todayEvents = useMemo(() => eventsTodayOf(p.activityEvents, nowTick), [p.activityEvents, nowTick])
@@ -91,19 +103,14 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
       />
 
       {/* 先看数、再看事：三张关键指标卡紧跟问候条，保证首屏先看到最该知道的 3 个数；
-          「标书要事」是明细，放在指标之后。 */}
+          优先任务放在标书要事上方，保证首屏能看到第一条任务；「标书要事」与指标卡开标日同源。 */}
       <NewKeyMetrics
         metrics={metrics}
         loading={p.qualLoading || (p.crmLoading && p.intelLoading)}
         onOpenDeadlineProject={() => {
-          if (deadline) {
-            const project = p.projects.find((pr) => pr.id === deadline.projectId)
-            if (project) p.openProjectDetail(project)
-          }
+          navigate(deadline?.href || "/bid-workspace")
         }}
       />
-
-      <BidAttentionBoard todayMs={todayStartMs(nowTick)} />
 
       <PriorityTasksBoard
         tasks={priorityTasks}
@@ -112,6 +119,13 @@ function OverviewTab(p: ReturnType<typeof useHome>) {
         onOpenProject={(task) => {
           if (task.project) p.openProjectDetail(task.project)
         }}
+      />
+
+      <BidAttentionBoard
+        todayMs={todayStartMs(nowTick)}
+        rows={bidAttention.rows}
+        loading={bidAttention.loading}
+        hidden={bidAttention.hidden}
       />
 
       <CompactProgressPanel

@@ -1,42 +1,25 @@
 // 工作台总览第一屏「标书要事」：距开标、还没写完、待回填结果。
-// 自持拉取 bid_projects（与 BidNodesCard 同接口），投标节点 Tab 仍保留 60 天时间轴。
-import { useEffect, useMemo, useState } from "react"
+// 数据由 HomePage 经 useBidAttention 注入，与「最近投标截止」指标卡同源。
+import { useMemo } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { FileWarning } from "lucide-react"
-import { getPocketBaseUrl } from "@/lib/pb"
-import { vibexAuthHeaders } from "@/lib/rhLogin"
 import {
   BID_ATTENTION_HORIZON_DAYS,
   BID_ATTENTION_LIMIT,
+  bidAttentionDaysLabel,
+  bidAttentionToneClass,
   buildBidAttention,
   type BidAttentionItem,
+  type BidAttentionKind,
   type BidAttentionRow,
 } from "@/pages/Home/bidAttention"
 
-function rhUid(): string {
-  const h = vibexAuthHeaders() as Record<string, string>
-  return h["X-Rh-User-Id"] || "local-user"
+function daysLabel(item: BidAttentionItem, kind: BidAttentionKind): string {
+  return bidAttentionDaysLabel(item, kind)
 }
 
-function daysLabel(item: BidAttentionItem, kind: "upcoming" | "pending" | "incomplete"): string {
-  if (item.daysLeft == null) return kind === "incomplete" ? item.stageLabel : "未填开标日"
-  if (kind === "upcoming") {
-    if (item.daysLeft === 0) return "今天开标"
-    return `还剩 ${item.daysLeft} 天`
-  }
-  if (kind === "pending") return `已过开标 ${Math.abs(item.daysLeft)} 天`
-  if (item.daysLeft < 0) return `已过开标 ${Math.abs(item.daysLeft)} 天`
-  if (item.daysLeft === 0) return "今天开标"
-  return `还剩 ${item.daysLeft} 天`
-}
-
-function toneClass(item: BidAttentionItem, kind: "upcoming" | "pending" | "incomplete"): string {
-  if (kind === "pending") return "text-destructive"
-  if (item.daysLeft == null) return "text-muted-foreground"
-  if (item.daysLeft <= 0) return "text-destructive"
-  if (item.daysLeft <= 7) return "text-destructive"
-  if (item.daysLeft <= 30) return "text-amber-600"
-  return "text-muted-foreground"
+function toneClass(item: BidAttentionItem, kind: BidAttentionKind): string {
+  return bidAttentionToneClass(item, kind)
 }
 
 function Column({
@@ -49,7 +32,7 @@ function Column({
   title: string
   items: BidAttentionItem[]
   empty: string
-  kind: "upcoming" | "pending" | "incomplete"
+  kind: BidAttentionKind
   onOpen: (href: string) => void
 }) {
   const shown = items.slice(0, BID_ATTENTION_LIMIT)
@@ -94,30 +77,18 @@ function Column({
   )
 }
 
-export function BidAttentionBoard({ todayMs }: { todayMs: number }) {
+export function BidAttentionBoard({
+  todayMs,
+  rows,
+  loading,
+  hidden,
+}: {
+  todayMs: number
+  rows: BidAttentionRow[]
+  loading: boolean
+  hidden: boolean
+}) {
   const navigate = useNavigate()
-  const [loading, setLoading] = useState(true)
-  const [rows, setRows] = useState<BidAttentionRow[]>([])
-  const [hidden, setHidden] = useState(false)
-
-  useEffect(() => {
-    let alive = true
-    fetch(`${getPocketBaseUrl()}/api/bid_projects?rh_user_id=${encodeURIComponent(rhUid())}&page=1&perPage=200`, {
-      headers: { "Content-Type": "application/json", ...vibexAuthHeaders() },
-    })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data: { items?: BidAttentionRow[] }) => {
-        if (!alive) return
-        setRows((data.items ?? []).filter((b) => !b.deleted_at))
-        setLoading(false)
-      })
-      .catch(() => {
-        if (alive) setHidden(true)
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
 
   const lists = useMemo(
     () => buildBidAttention(rows, todayMs, BID_ATTENTION_HORIZON_DAYS),
