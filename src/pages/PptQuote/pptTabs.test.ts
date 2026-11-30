@@ -3,7 +3,16 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { PPT_QUOTE_TABS, parsePptQuoteTab, pptQuoteTabHref, type PptQuoteTab } from "./pptTabs"
+import {
+  PPT_QUOTE_DOMAINS,
+  PPT_QUOTE_TABS,
+  defaultTabOfDomain,
+  domainOfPptQuoteTab,
+  innerTabsOfDomain,
+  parsePptQuoteTab,
+  pptQuoteTabHref,
+  type PptQuoteTab,
+} from "./pptTabs"
 
 const readSrc = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf-8")
 
@@ -50,6 +59,34 @@ describe("② ?tab= 解析与地址参数", () => {
     expect(pptQuoteTabHref("deck-list")).toBe("/ppt-quote")
     expect(pptQuoteTabHref("deck-editor")).toBe("/ppt-quote?tab=deck-editor")
     expect(pptQuoteTabHref("quote-preview")).toBe("/ppt-quote?tab=quote-preview")
+  })
+})
+
+describe("②b 外层两域，屏仍全部可解析", () => {
+  it("域为「汇报 PPT | 报价」，各自包含列表/编辑（报价另有预览）", () => {
+    expect(PPT_QUOTE_DOMAINS.map((d) => d.key)).toEqual(["ppt", "quote"])
+    expect(PPT_QUOTE_DOMAINS.map((d) => d.label)).toEqual(["汇报 PPT", "报价"])
+    expect(PPT_QUOTE_DOMAINS[0].tabs).toEqual(["deck-list", "deck-editor"])
+    expect(PPT_QUOTE_DOMAINS[1].tabs).toEqual(["quote-list", "quote-editor", "quote-preview"])
+  })
+
+  it("五枚旧 ?tab= 都能进对应域，缺省域落列表屏", () => {
+    expect(domainOfPptQuoteTab("deck-editor")).toBe("ppt")
+    expect(domainOfPptQuoteTab("quote-preview")).toBe("quote")
+    expect(defaultTabOfDomain("ppt")).toBe("deck-list")
+    expect(defaultTabOfDomain("quote")).toBe("quote-list")
+    expect(innerTabsOfDomain("ppt").map((t) => t.key)).toEqual(["deck-list", "deck-editor"])
+    expect(innerTabsOfDomain("quote").map((t) => t.label)).toEqual(["列表", "编辑", "预览"])
+  })
+
+  it("工具条外层用「报价」，子栏只渲染当前域内屏，不再五枚平权 Tab", () => {
+    const sub = readSrc("../../components/ppt-quote/QuoteSubtabs.tsx")
+    expect(sub).toContain("innerTabsOfDomain")
+    expect(sub).toContain("domainOfPptQuoteTab")
+    expect(sub).not.toContain("PPT_QUOTE_TABS.map")
+    const toolbar = readSrc("../../components/ppt-quote/QuoteToolbar.tsx")
+    expect(toolbar).toContain('label: "报价"')
+    expect(toolbar).not.toContain('label: "报价清单"')
   })
 })
 

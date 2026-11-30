@@ -16,7 +16,7 @@ type QuoteToolbarProps = {
 
 const VIEW_TABS: { key: "deck" | "quote"; label: string }[] = [
   { key: "deck", label: "汇报 PPT" },
-  { key: "quote", label: "报价清单" },
+  { key: "quote", label: "报价" },
 ]
 
 export function QuoteToolbar({
