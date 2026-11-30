@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { HOME_PATH, ROUTES } from "./routeRegistry"
 import {
+  TAB_BAR_VISIBLE_LIMIT,
   TAB_LIMIT,
   closeAllTabs,
   closeOtherTabs,
@@ -11,6 +12,7 @@ import {
   loadTabs,
   openTab,
   saveTabs,
+  splitTabBarItems,
   type WorkspaceTabsState,
 } from "./workspaceTabs"
 
@@ -120,6 +122,33 @@ describe("批量关闭", () => {
 
   it("全部关闭：回首页", () => {
     expect(closeAllTabs()).toEqual({ items: [HOME_PATH], active: HOME_PATH, touched: [HOME_PATH] })
+  })
+})
+
+describe("splitTabBarItems（只改展示，不关标签）", () => {
+  it(`不超过 ${TAB_BAR_VISIBLE_LIMIT} 个时全部露出，更多为空`, () => {
+    const items = PATHS.slice(0, TAB_BAR_VISIBLE_LIMIT)
+    expect(splitTabBarItems(items, items[0])).toEqual({ visible: items, overflow: [] })
+    expect(splitTabBarItems(items.slice(0, 2), items[0]).overflow).toEqual([])
+  })
+
+  it("超过上限时，前 N 个在栏内，其余进更多；不丢路径", () => {
+    const items = PATHS.slice(0, TAB_BAR_VISIBLE_LIMIT + 2)
+    const { visible, overflow } = splitTabBarItems(items, items[0])
+    expect(visible).toEqual(items.slice(0, TAB_BAR_VISIBLE_LIMIT))
+    expect(overflow).toEqual(items.slice(TAB_BAR_VISIBLE_LIMIT))
+    expect([...visible, ...overflow]).toEqual(items)
+  })
+
+  it("当前标签若本会进更多，则抽到栏内，避免激活态被藏住", () => {
+    const items = PATHS.slice(0, TAB_BAR_VISIBLE_LIMIT + 2)
+    const active = items[items.length - 1]
+    const { visible, overflow } = splitTabBarItems(items, active)
+    expect(visible).toContain(active)
+    expect(visible).toHaveLength(TAB_BAR_VISIBLE_LIMIT)
+    expect(overflow).not.toContain(active)
+    expect([...visible, ...overflow].sort()).toEqual([...items].sort())
+    expect(visible.slice(0, -1)).toEqual(items.slice(0, TAB_BAR_VISIBLE_LIMIT - 1))
   })
 })
 

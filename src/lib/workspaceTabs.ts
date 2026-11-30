@@ -16,6 +16,29 @@ import { HOME_PATH, hasRoute } from "./routeRegistry"
  *  6 个：1600px 屏宽标签栏内可完整露出，再多就要横向滚动条，可读性骤降。 */
 export const TAB_LIMIT = 6
 
+/** 标签栏最多直接露出的个数。超出的收入「更多」，只改展示，不关标签、不改持久化。 */
+export const TAB_BAR_VISIBLE_LIMIT = 5
+
+/**
+ * 把已打开标签分成栏内与「更多」。
+ * 只用于渲染：不删 items，也不改 active / touched。
+ * 当前标签始终放在栏内，避免激活态藏进菜单。
+ */
+export function splitTabBarItems(
+  items: string[],
+  active: string,
+  limit = TAB_BAR_VISIBLE_LIMIT,
+): { visible: string[]; overflow: string[] } {
+  if (items.length <= limit) return { visible: [...items], overflow: [] }
+  const activeIdx = items.indexOf(active)
+  if (activeIdx < 0 || activeIdx < limit) {
+    return { visible: items.slice(0, limit), overflow: items.slice(limit) }
+  }
+  const visible = [...items.slice(0, Math.max(0, limit - 1)), active]
+  const overflow = items.filter((p) => !visible.includes(p))
+  return { visible, overflow }
+}
+
 /** 持久化键：换账号会在 resetForAccount 后重写 */
 const STORAGE_KEY = "xz_workspace_tabs"
 

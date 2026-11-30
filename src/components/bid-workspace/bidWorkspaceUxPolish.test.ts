@@ -116,8 +116,11 @@ describe("⑥ 隐藏标签页的 inert 是真布尔", () => {
 describe("⑦ 标签栏 sticky 生效且与顶栏不重叠", () => {
   it("包一层的兜底容器不再单独承担 sticky（合并到同一层）", () => {
     expect(TABS).toContain('<div className="sticky top-[60px] z-30 min-w-0 max-w-full overflow-x-clip">')
-    // 内层只负责横向滚动，不再自带 sticky
-    expect(TABS).toContain('className="flex h-[38px] min-w-0 max-w-full items-stretch gap-1 overflow-x-auto')
+    // 高度层不再自己横向滚动；滚动只在 tablist 内，右侧「更多」保持钉住。tablist 不再自带 sticky。
+    expect(TABS).toContain('className="flex h-[38px] min-w-0 max-w-full items-stretch border-b border-border bg-card/70 backdrop-blur"')
+    expect(TABS).toContain('className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto overscroll-x-contain px-2"')
+    const tablist = TABS.slice(TABS.indexOf('role="tablist"'), TABS.indexOf("{visible.map(renderTab)}"))
+    expect(tablist.includes("sticky")).toBe(false)
   })
 
   it("不再用会建立滚动容器、让 sticky 失效的 overflow-hidden 包裹", () => {
