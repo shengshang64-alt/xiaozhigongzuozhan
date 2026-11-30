@@ -21,6 +21,7 @@ import {
   FileCheck2,
   FileText,
   Flame,
+  HardDrive,
   Images,
   LayoutGrid,
   ListChecks,
@@ -81,6 +82,7 @@ const ROUTE_DEFS: RouteDef[] = [
   def("/competitors", "竞品分析", Building2, () => import("@/pages/Competitors/index.tsx")),
   def("/assistant", "小智助手", Bot, () => import("@/pages/Assistant/index.tsx")),
   def("/model-config", "模型配置", Settings, () => import("@/pages/ModelConfig/index.tsx")),
+  def("/local-deps", "本机依赖检查", HardDrive, () => import("@/pages/LocalDeps/index.tsx")),
   def("/team", "团队管理", UserCog, () => import("@/pages/Team/index.tsx"), true),
 ]
 
@@ -119,7 +121,7 @@ export const NAV_GROUPS: { title: string; paths: string[] }[] = [
   { title: "方案 · 标书 · 汇报", paths: ["/product-mapping", "/solution-studio", "/bid-workspace", "/materials", "/ppt-quote", "/bid-check", "/review", "/format-tool"] },
   // UX-R2（docs/ux-review-2026-11 §二十三·减法项）：AI 动态并入情报中心的「行业前沿」来源过滤；
   // 路由与页面保留（防外链失效），只从侧栏导航移除。
-  { title: "沉淀 · 团队", paths: ["/knowledge", "/qual-certs", "/competitors", "/assistant", "/model-config", "/team"] },
+  { title: "沉淀 · 团队", paths: ["/knowledge", "/qual-certs", "/competitors", "/assistant", "/model-config", "/local-deps", "/team"] },
 ]
 
 /** 侧栏默认收进「更多」的低频入口。路由与分组仍保留；当前页若在其中则自动展开。 */

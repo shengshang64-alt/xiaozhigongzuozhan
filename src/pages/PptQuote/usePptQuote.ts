@@ -1840,8 +1840,13 @@ ${block}` }
           if (qa.report.warnCount > 0) toast.warning(qaReportSummary(qa.report))
         }
 
-        // 2026-11-17（方案 C·C 线）：QA 通过后，WPS COM 收尾增强（失败静默回退原字节）。
+        // 2026-11-17（方案 C·C 线）：QA 通过后，WPS COM 收尾增强（失败回退原字节，并当面说明）。
         let finalBytes: Uint8Array = bytes
+        if (!wpsFinishEnabled) {
+          const { wpsExportDegradeMessage } = await import("@/lib/localDeps")
+          const degrade = wpsExportDegradeMessage(false, false)
+          if (degrade) toast.message(degrade)
+        }
         if (wpsFinishEnabled) {
           setDeckProgress("正在用 WPS 做导出收尾（兼容性自检 + 字体回退 + 标准另存）…")
           const { wpsFinishDeck } = await import("./deckWpsClient")
