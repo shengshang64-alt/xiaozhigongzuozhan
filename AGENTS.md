@@ -28,7 +28,7 @@
 |---|---|---|
 | 1 | `npx tsc -b` | 0 error |
 | 2 | `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 npx vite build` | 构建成功 |
-| 3 | `npx vitest run` | 全绿（基线 **548 files（545 passed + 3 skipped 文件） / 6270 passed / 11 skipped**，2026-11-30 单命令整包实测；较 6251 多 19 例，为 Midscene 目视评审 P26 偏离表生成失败留持久失败条 + 就地重试（`DeviationPanel.test.tsx` 6 例 + `deviationPanelWiring.test.ts` 4 例）+ P27 页头「仅导出标书」导出中转圈换文案（`exportComposeWiring.test.ts` 2 例）+ P28 暗标闸门不再把「没跑过体检」显示成通过（`checkGateModel.test.ts` 3 例）+ P29 换册即清「导出后报告」（`deckReportScopeOnSwitch.test.ts` 4 例） |
+| 3 | `npx vitest run` | 全绿（基线 **548 files（545 passed + 3 skipped 文件） / 6271 passed / 11 skipped**，2026-11-30 单命令整包实测；较 6251 多 20 例，为 Midscene 目视评审 P26 偏离表生成失败留持久失败条 + 就地重试（`DeviationPanel.test.tsx` 6 例 + `deviationPanelWiring.test.ts` 4 例）+ P27 页头「仅导出标书」导出中转圈换文案（`exportComposeWiring.test.ts` 2 例）+ P28 暗标闸门不再把「没跑过体检」显示成通过（`checkGateModel.test.ts` 3 例）+ P29 换册即清「导出后报告」（`deckReportScopeOnSwitch.test.ts` 4 例）+ P31 材料台账全为「人工确认」时不得说「无缺失」（`materialLedger.test.ts` 1 例） |
 | 4 | `npx eslint .` | error ≤ **0** 且 warning ≤ **0**（2026-11-25 eslint 全量重构轮按当场实测下调 102/10 → 0/0，见 `eslint-budget.json`） |
 
 > 第 3、4 条基线随轮次下降，**以 `eslint-budget.json` 与 `docs/evolution/_loop_state.json` 的 `gatesBaseline` 为准**（两者必须同源，
