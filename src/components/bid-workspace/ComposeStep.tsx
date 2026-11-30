@@ -228,6 +228,8 @@ type ComposeStepProps = Pick<
   | "deviationClauseCount"
   | "deviationSourceLabel"
   | "mapLoading"
+  // P26：偏离表生成失败的会话内持久失败条（失败必须可见、可解释、可重试）
+  | "deviationGenError"
   | "generateDeviationTable"
   | "deviationGenMode"
   | "setDeviationGenMode"
@@ -2180,6 +2182,7 @@ export function ComposeStep(p: ComposeStepProps) {
             deviationClauseCount={p.deviationClauseCount}
             deviationSourceLabel={p.deviationSourceLabel}
             mapLoading={p.mapLoading}
+            deviationGenError={p.deviationGenError}
             generateDeviationTable={p.generateDeviationTable}
             deviationGenMode={p.deviationGenMode}
             setDeviationGenMode={p.setDeviationGenMode}

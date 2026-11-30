@@ -28,7 +28,7 @@
 |---|---|---|
 | 1 | `npx tsc -b` | 0 error |
 | 2 | `CODEBUDDY_SAFE_DELETE_BULK_THRESHOLD=100000 npx vite build` | 构建成功 |
-| 3 | `npx vitest run` | 全绿（基线 **547 files（544 passed + 3 skipped 文件） / 6251 passed / 11 skipped**，2026-11-29 单命令整包实测；较 P21 的 6242 多 9 例，为 Midscene 目视评审 P22 偏离表面板默认口径文案对齐 grounded（2 例）+ P23 步骤指引行撤掉「手改不被覆盖」假承诺（2 例）+ P25 导出失败透出真实原因（5 例：投标文件中文原因 / 英文内部串回落兜底 / 报告 / 技术偏离表 / 全套导出） |
+| 3 | `npx vitest run` | 全绿（基线 **547 files（544 passed + 3 skipped 文件） / 6261 passed / 11 skipped**，2026-11-30 单命令整包实测；较 6251 多 10 例，为 Midscene 目视评审 P26 偏离表生成失败留持久失败条 + 就地重试（DeviationPanel.test.tsx 6 例 + deviationPanelWiring.test.ts 4 例） |
 | 4 | `npx eslint .` | error ≤ **0** 且 warning ≤ **0**（2026-11-25 eslint 全量重构轮按当场实测下调 102/10 → 0/0，见 `eslint-budget.json`） |
 
 > 第 3、4 条基线随轮次下降，**以 `eslint-budget.json` 与 `docs/evolution/_loop_state.json` 的 `gatesBaseline` 为准**（两者必须同源，

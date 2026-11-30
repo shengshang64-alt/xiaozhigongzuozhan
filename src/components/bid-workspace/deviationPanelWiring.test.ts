@@ -64,6 +64,44 @@ describe("面板说明口径与真实默认一致（P22）", () => {
   })
 })
 
+describe("P26 偏离表生成失败：hook 落持久失败条、面板/页面接线齐全", () => {
+  it("每次尝试先清旧失败条，切项目也清（失败属于具体项目，不串台）", () => {
+    const runIdx = HOOK.indexOf("const runDeviationTable = useCallback")
+    expect(runIdx).toBeGreaterThan(0)
+    const runBody = HOOK.slice(runIdx, runIdx + 300)
+    expect(runBody).toContain("setDeviationGenError(null)")
+    const openIdx = HOOK.indexOf("const openProject = useCallback")
+    const openBody = HOOK.slice(openIdx, openIdx + 600)
+    expect(openBody).toContain("setDeviationGenError(null)")
+  })
+
+  it("四条早退与 catch 分支都把原因写到持久失败条（不再只留一次性 toast）", () => {
+    const runIdx = HOOK.indexOf("const runDeviationTable = useCallback")
+    const runFn = HOOK.slice(runIdx, runIdx + 9000)
+    // 早退 4 处：无条款 / grounded 无正文 / 切不出句子 / grounded 空行（+ verbatim 空行）
+    expect(runFn.split("setDeviationGenError(").length - 1).toBeGreaterThanOrEqual(5)
+    // catch 用 handleLlmError 的返回值落状态——不另抄一份「含中文才透出」判定
+    expect(runFn).toContain("setDeviationGenError(handleLlmError(")
+  })
+
+  it("handleLlmError 返回真正弹出的文案（toast 与持久条同源）", () => {
+    const idx = HOOK.indexOf("const handleLlmError = useCallback")
+    expect(idx).toBeGreaterThan(0)
+    const body = HOOK.slice(idx, idx + 700)
+    expect(body).toContain("): string =>")
+    expect(body).toContain("toast.error(text)")
+    expect(body).toContain("return text")
+  })
+
+  it("页面三处入口都补传 deviationGenError，面板渲染 role=alert 失败条", () => {
+    expect(count(PAGE, "deviationGenError={p.deviationGenError}")).toBe(3)
+    expect(COMPOSE).toContain("deviationGenError={p.deviationGenError}")
+    expect(PANEL).toContain('data-deviation-gen-error')
+    expect(PANEL).toContain("上次偏离表生成失败")
+    expect(HOOK).toMatch(/return \{[\s\S]*deviationGenError[\s\S]*\}/)
+  })
+})
+
 describe("页面把前导语、生成方式与改行方法传到偏离表面板", () => {
   it("BidWorkspacePage 三处入口都挂上新方法，避免 is not a function", () => {
     expect(count(PAGE, "deviationGenMode={p.deviationGenMode}")).toBe(3)

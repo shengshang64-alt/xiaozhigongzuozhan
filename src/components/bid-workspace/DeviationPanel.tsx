@@ -52,6 +52,8 @@ type DeviationPanelProps = Pick<
   | "deviationClauseCount"
   | "deviationSourceLabel"
   | "mapLoading"
+  // P26：生成失败的会话内持久失败条（toast 会消失，这条留到下次成功生成或切项目）
+  | "deviationGenError"
   | "generateDeviationTable"
   | "deviationTable"
   | "deviationSummary"
@@ -319,6 +321,37 @@ export function DeviationPanel(p: DeviationPanelProps) {
         </div>
       )}
       <div className="p-4">
+        {/* P26：生成失败此前只弹一次性 toast，几秒后界面与「从未生成」无差别。
+            这里留一条持久失败条：写明失败原因 + 就地重试（重跑一次模型是要花钱的，
+            不该让用户自己去猜「刚才到底败在哪一步」）。成功生成或换个项目即清除。 */}
+        {p.deviationGenError && (
+          <div
+            role="alert"
+            data-deviation-gen-error
+            className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs leading-relaxed"
+          >
+            <p className="font-medium text-destructive">上次偏离表生成失败</p>
+            <p className="mt-0.5 text-muted-foreground">{p.deviationGenError}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={p.generateDeviationTable}
+                disabled={generateDisabled}
+                className="h-7 border-border px-2 text-xs text-card-foreground hover:bg-secondary"
+              >
+                重试
+              </Button>
+              <span className="text-muted-foreground">
+                {p.mapLoading
+                  ? "正在重新生成…"
+                  : generateDisabled
+                    ? "先按上面的原因处理（补正文或确认招标技术章节），条件满足后即可重试。"
+                    : "若持续失败，请检查右上角模型状态与接口账户额度。"}
+              </span>
+            </div>
+          </div>
+        )}
         {rows.length === 0 ? (
           <p className="rounded-md border border-dashed border-border py-8 text-center text-xs text-muted-foreground">
             还没有偏离表：确认拆分维度、生成方式和前导语后，点右上角「生成偏离表」。默认「摘录正文原文」需要先有正文；正文还没写可在上方切「完全响应（不摘正文）」出一张形式表。

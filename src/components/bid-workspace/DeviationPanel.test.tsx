@@ -32,7 +32,12 @@ const rowOf = (over: Partial<DeviationRow> = {}): DeviationRow =>
     ...over,
   }) as DeviationRow
 
-function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"], tenderText?: string) {
+function panel(
+  rows: DeviationRow[],
+  alignment?: DeviationTable["alignment"],
+  tenderText?: string,
+  extra: Record<string, unknown> = {},
+) {
   const table = { split_dim: "system", rows, generated_at: "2026-10-15T00:00:00.000Z", ...(alignment ? { alignment } : {}) } as DeviationTable
   const st: DeviationStats = {
     total: rows.length,
@@ -63,6 +68,8 @@ function panel(rows: DeviationRow[], alignment?: DeviationTable["alignment"], te
     deviationPreamble: "完全响应招标文件内容，具体如下：",
     applyDeviationPreamble: () => {},
     updateDeviationRow: () => {},
+    deviationGenError: null,
+    ...extra,
   } as unknown as Parameters<typeof DeviationPanel>[0]
   return render(<DeviationPanel {...props} />)
 }
@@ -483,5 +490,60 @@ describe("P0-1 收口：偏离表回招标原文对读", () => {
   it("没传招标原文 → 不渲染「看原文」（不做点了没反应的按钮）", () => {
     panel([rowOf({ clause_id: "c1" })])
     expect(screen.queryByRole("button", { name: /看原文/ })).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * P26（Midscene 目视评审）：偏离表生成失败此前只弹一次性 toast——几秒后状态栏清空，
+ * 面板与「从未生成」完全无差别，用户既看不出上次失败、也看不出为什么失败。
+ * evidence 模式每次重跑都是一次收费模型调用，失败原因不该蒸发。
+ * 守的是「失败持久可见 + 就地重试」，不是「渲染不抛错」。
+ */
+describe("P26 偏离表生成失败：持久可见、可就地重试", () => {
+  it("有失败原因 → role=alert 的持久失败条，写出原因并给重试入口", () => {
+    panel([], undefined, undefined, { deviationGenError: "偏离表解析失败，请重试" })
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveAttribute("data-deviation-gen-error")
+    expect(screen.getByText("上次偏离表生成失败")).toBeInTheDocument()
+    // 原因原样透出，不吞成一句空话
+    expect(screen.getByText("偏离表解析失败，请重试")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /重试/ })).toBeInTheDocument()
+  })
+
+  it("点「重试」直接复用同一生成入口（不另造一条重试路径）", () => {
+    const onGenerate = vi.fn()
+    // 条款数 > 0 才会真的允许点：失败条里的重试与右上角生成按钮共用同一 disabled 判定
+    panel([], undefined, undefined, {
+      deviationGenError: "模型超时，请稍后重试",
+      deviationClauseCount: 6,
+      generateDeviationTable: onGenerate,
+    })
+    fireEvent.click(screen.getByRole("button", { name: /重试/ }))
+    expect(onGenerate).toHaveBeenCalledTimes(1)
+  })
+
+  it("条件不满足（如没有正文）时重试禁用，并说明该先做什么（不是干放一个点不动的按钮）", () => {
+    panel([], undefined, undefined, { deviationGenError: "偏离表生成失败，请重试", deviationClauseCount: 0 })
+    expect(screen.getByRole("button", { name: /重试/ })).toBeDisabled()
+    expect(screen.getByText(/条件满足后即可重试/)).toBeInTheDocument()
+  })
+
+  it("生成中重试按钮禁用并换文案（避免连点重复计费）", () => {
+    panel([], undefined, undefined, { deviationGenError: "模型超时，请稍后重试", mapLoading: true })
+    expect(screen.getByRole("button", { name: /重试/ })).toBeDisabled()
+    expect(screen.getByText("正在重新生成…")).toBeInTheDocument()
+  })
+
+  it("已有旧偏离表时重新生成失败，失败条照样压在表格上方（旧表还在不等于这次成功了）", () => {
+    panel([rowOf()], undefined, undefined, { deviationGenError: "偏离表生成失败，请重试" })
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+    // 旧表仍在渲染，失败条不遮住既有数据
+    expect(screen.getAllByText("技术偏离表").length).toBeGreaterThan(0)
+  })
+
+  it("没有失败原因时不出现失败条（反噪音：不能让失败条常驻）", () => {
+    panel([rowOf()])
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.queryByText("上次偏离表生成失败")).toBeNull()
   })
 })

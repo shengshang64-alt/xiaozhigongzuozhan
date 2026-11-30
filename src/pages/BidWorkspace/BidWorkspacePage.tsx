@@ -814,6 +814,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               deviationClauseCount={p.deviationClauseCount}
               deviationSourceLabel={p.deviationSourceLabel}
               mapLoading={p.mapLoading}
+              deviationGenError={p.deviationGenError}
               generateDeviationTable={p.generateDeviationTable}
               deviationGenMode={p.deviationGenMode}
               setDeviationGenMode={p.setDeviationGenMode}
@@ -1012,6 +1013,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
               deviationClauseCount={p.deviationClauseCount}
               deviationSourceLabel={p.deviationSourceLabel}
               mapLoading={p.mapLoading}
+              deviationGenError={p.deviationGenError}
               generateDeviationTable={p.generateDeviationTable}
               deviationGenMode={p.deviationGenMode}
               setDeviationGenMode={p.setDeviationGenMode}
@@ -1123,6 +1125,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
                 deviationClauseCount={p.deviationClauseCount}
                 deviationSourceLabel={p.deviationSourceLabel}
                 mapLoading={p.mapLoading}
+                deviationGenError={p.deviationGenError}
                 generateDeviationTable={p.generateDeviationTable}
                 deviationGenMode={p.deviationGenMode}
                 setDeviationGenMode={p.setDeviationGenMode}

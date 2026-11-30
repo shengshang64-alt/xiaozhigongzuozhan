@@ -1716,14 +1716,18 @@ export function useBidWorkspace() {
     saveModelChoice(decodeRhToken()?.sub ?? null, key)
   }, [])
 
-  const handleLlmError = useCallback((e: unknown, fallback: string) => {
+  // 返回真正弹出去的那句文案：toast 几秒即失，需要留持久失败条的调用方（P26 偏离表）
+  // 直接拿返回值落状态，不另抄一份「含中文才透出」的判定。
+  const handleLlmError = useCallback((e: unknown, fallback: string): string => {
     if (e instanceof AuthRequiredError) {
       toast.error(e.message)
-    } else {
-      // 循环 7 A5：非中文 / 裸错误码不透出（与 llmErrorText 同口径），落到调用方的中文 fallback
-      const msg = e instanceof Error ? e.message.trim() : ""
-      toast.error(msg && /[一-龥]/.test(msg) ? msg : fallback)
+      return e.message
     }
+    // 循环 7 A5：非中文 / 裸错误码不透出（与 llmErrorText 同口径），落到调用方的中文 fallback
+    const msg = e instanceof Error ? e.message.trim() : ""
+    const text = msg && /[一-龥]/.test(msg) ? msg : fallback
+    toast.error(text)
+    return text
   }, [])
 
   const requireLogin = useCallback((): boolean => {
@@ -3495,6 +3499,8 @@ export function useBidWorkspace() {
 
   const openProject = useCallback(    (rec: BidProjectRecord) => {
     setOutlineGenError(null)
+      // P26：换项目时清掉上一个项目留下的偏离表失败条（失败属于具体项目，不该串台）
+      setDeviationGenError(null)
       // A1 修复：进入新项目前先按旧项目 id 冲刷三组防抖草稿，再兜底设置补丁，杜绝跨项目串写
       flushTenderDraft()
       flushRefTpl()
@@ -8926,6 +8932,10 @@ const [outlineLoading, setOutlineLoading] = useState(false)
 
   // ------------------------------ 改造 4：技术偏离表（条款拆分 + AI 响应映射） ------------------------------
   const [mapLoading, setMapLoading] = useState(false)
+  // P26：偏离表生成失败的会话内持久失败条。此前失败只有一次性 toast，几秒后界面
+  // 与「从未生成」无差别，用户看不出上次失败了、为什么失败；evidence 模式每次重跑
+  // 都是一次真金白银的模型调用，失败原因不该蒸发。openProject / 每次尝试开始时清除。
+  const [deviationGenError, setDeviationGenError] = useState<string | null>(null)
   // 拆分维度 clauseGranularity 已持久化（第五轮改造 1），派生值见上方设置区
 
   const deviationTable: DeviationTable | null = activeProject?.response_map ?? null
@@ -8995,15 +9005,17 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     flushEditingContent()
     const cur = activeProjectRef.current
     if (!cur) return
+    // P26：每次尝试都先清掉上一次的失败条——重试进行中不该还挂着旧失败原因
+    setDeviationGenError(null)
     // 与面板条数预告（deviationSource）同调 resolveDeviationClauseTree。
     const clauses = resolveDeviationClauseTree(cur.tender_text, {
       limit: 200,
       granularity: clauseGranularity,
     }).clauses
     if (!clauses.length) {
-      toast.error(
-        "没有从招标文件技术部分抽到带编号的条款，请确认原文含「采购内容及要求」中的「技术和服务要求」或同等技术章节",
-      )
+      const msg = "没有从招标文件技术部分抽到带编号的条款，请确认原文含「采购内容及要求」中的「技术和服务要求」或同等技术章节"
+      toast.error(msg)
+      setDeviationGenError(msg)
       return
     }
     if (deviationGenMode === "grounded") {
@@ -9011,19 +9023,22 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       // 纯本地、零 AI、零费用：拆句 → 按条款 bigram 定位 → 摘原文 / 判部分响应+待核对。
       const hasBody = cur.bid_chapters.some((c) => (c.content ?? "").trim())
       if (!hasBody) {
-        toast.error(
-          "「摘录正文原文」需要先有正文：请先在 ④ 正文编写里生成或写入章节，或临时改用「完全响应（不摘正文）」出一张形式表",
-        )
+        const msg = "「摘录正文原文」需要先有正文：请先在 ④ 正文编写里生成或写入章节，或临时改用「完全响应（不摘正文）」出一张形式表"
+        toast.error(msg)
+        setDeviationGenError(msg)
         return
       }
       const sentences = splitBidSentences(cur)
       if (!sentences.length) {
-        toast.error("未能从正文里切出可用句子，请检查章节内容是否为空")
+        const msg = "未能从正文里切出可用句子，请检查章节内容是否为空"
+        toast.error(msg)
+        setDeviationGenError(msg)
         return
       }
       const { rows, stats } = buildGroundedDeviationRows(clauses, sentences, { preamble: deviationPreamble })
       if (!rows.length) {
         toast.error("偏离表生成失败，请重试")
+        setDeviationGenError("偏离表生成失败：本次没能从正文摘出任何可用响应行，可重试或改用「完全响应（不摘正文）」")
         return
       }
       const alignment = checkDeviationAlignment(rows, clauses)
@@ -9048,6 +9063,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       const rows = buildVerbatimDeviationRows(clauses, deviationPreamble)
       if (!rows.length) {
         toast.error("偏离表生成失败，请重试")
+        setDeviationGenError("偏离表生成失败：本次没能装配出任何响应行，可重试或检查条款抽取维度")
         return
       }
       const alignment = checkDeviationAlignment(rows, clauses)
@@ -9067,7 +9083,9 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       return
     }
     if (!cur.bid_chapters.some((c) => c.content.trim())) {
-      toast.error("按已写正文对照响应需要先有正文，请先生成或编写章节内容，或改用「原文响应」")
+      const msg = "按已写正文对照响应需要先有正文，请先生成或编写章节内容，或改用「原文响应」"
+      toast.error(msg)
+      setDeviationGenError(msg)
       return
     }
     // R50（P0-3）：偏离表素材从「每章前 300 字摘要」改为按条款定向检索的证据包
@@ -9115,7 +9133,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
       // R50（P0-3）：本次注入的可见范围同样必须让用户看见
       if (!deviationEvidence.report.input_complete) toast.info(describeBidVisibility(deviationEvidence, "技术偏离表"))
     } catch (e) {
-      handleLlmError(e, "偏离表生成失败，请重试")
+      // P26：把真正弹出的那句中文同时挂到面板持久失败条上（handleLlmError 已做「含中文才透出、否则兜底」）
+      setDeviationGenError(handleLlmError(e, "偏离表生成失败，请重试"))
     } finally {
       setMapLoading(false)
     }
@@ -11577,6 +11596,8 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     materialLedgerStat,
     // ③ 技术偏离表（改造 4）
     mapLoading,
+    // P26：偏离表生成失败的会话内持久失败条（失败可见、可解释、可重试）
+    deviationGenError,
     generateDeviationTable,
     deviationGenMode,
     setDeviationGenMode,
