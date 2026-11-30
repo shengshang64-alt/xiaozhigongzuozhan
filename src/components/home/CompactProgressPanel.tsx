@@ -40,8 +40,8 @@ export function CompactProgressPanel({
   const eventRows = todayEvents.slice(0, PROGRESS_PANEL_LIMIT)
   const workOverflow = Math.max(0, activeWork.length - workRows.length)
   return (
-    <section aria-label="进行中事项与今日动态" className="mb-4 grid gap-4 lg:grid-cols-2">
-      <div className="rounded-xl border border-border bg-card p-4 shadow-md">
+    <section aria-label="进行中事项与今日动态" className="mb-5 grid gap-4 lg:grid-cols-2">
+      <div className="rounded-xl border border-border bg-card p-4 shadow-md lg:p-5">
         <header className="mb-3 flex items-center gap-2">
           <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-foreground">
@@ -70,7 +70,7 @@ export function CompactProgressPanel({
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <span className="min-w-0 flex-1 truncate text-sm text-foreground">{item.name}</span>
-                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       {ACTIVE_WORK_KIND_LABEL[item.kind]}
                     </span>
                     <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{item.statusLabel}</span>
@@ -79,7 +79,7 @@ export function CompactProgressPanel({
               ))}
             </ul>
             {workOverflow > 0 ? (
-              <p className="mt-1.5 px-2 text-[11px] text-muted-foreground">
+              <p className="mt-1.5 px-2 text-xs text-muted-foreground">
                 另有 {workOverflow} 项，见下方「工作台进行中事项」
               </p>
             ) : null}
@@ -87,7 +87,7 @@ export function CompactProgressPanel({
         )}
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 shadow-md">
+      <div className="rounded-xl border border-border bg-card p-4 shadow-md lg:p-5">
         <header className="mb-3 flex items-center gap-2">
           <ArrowRight className="h-4 w-4 text-primary" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-foreground">今日动态</h2>

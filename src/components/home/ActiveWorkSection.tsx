@@ -74,7 +74,7 @@ export function ActiveWorkSection({ items, loading, total }: ActiveWorkSectionPr
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium text-foreground">{item.name}</span>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         {ACTIVE_WORK_KIND_LABEL[item.kind]}
                       </span>
                     </span>

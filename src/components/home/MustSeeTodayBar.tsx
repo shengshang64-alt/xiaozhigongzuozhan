@@ -88,7 +88,7 @@ export function MustSeeTodayBar({ data, loading, onOpenProject }: MustSeeTodayBa
           <p className="truncate text-xs text-muted-foreground">逾期、今日到期与进行中的行动项，点击直达处理</p>
         </div>
         {data.total > 0 ? (
-          <span className="ml-auto hidden shrink-0 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground sm:inline-flex">
+          <span className="ml-auto hidden shrink-0 text-xs font-medium text-muted-foreground sm:inline-flex">
             {data.total} 项待处理
           </span>
         ) : null}
@@ -121,7 +121,7 @@ export function MustSeeTodayBar({ data, loading, onOpenProject }: MustSeeTodayBa
                 <div className={`mb-1 flex items-center gap-1.5 px-1 text-xs font-semibold ${g.tone.text}`}>
                   <g.tone.Icon className="h-3.5 w-3.5" />
                   {g.tone.label}
-                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${g.tone.chip}`}>
+                  <span className="text-xs font-medium tabular-nums text-muted-foreground">
                     {g.items.length}
                   </span>
                 </div>
@@ -131,7 +131,7 @@ export function MustSeeTodayBar({ data, loading, onOpenProject }: MustSeeTodayBa
                   ))}
                 </div>
                 {g.items.length > MAX_ROWS ? (
-                  <p className="px-2.5 pt-0.5 text-[11px] text-muted-foreground">
+                  <p className="px-2.5 pt-0.5 text-xs text-muted-foreground">
                     另有 {g.items.length - MAX_ROWS} 项，见下方对应模块
                   </p>
                 ) : null}

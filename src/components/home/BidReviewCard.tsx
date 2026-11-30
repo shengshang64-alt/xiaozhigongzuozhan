@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo } from "react"
-import { Loader2, TrendingUp, Trophy, XCircle } from "lucide-react"
+import { Loader2, TrendingUp, Trophy } from "lucide-react"
 import type { EChartsOption } from "echarts"
 import { CHART_COLORS } from "@/lib/chartTheme"
 import { EmptyHintLine } from "@/components/home/EmptyHintLine"
@@ -77,9 +77,7 @@ export function BidReviewCard({ review, loading }: BidReviewCardProps) {
           <TrendingUp className="h-4 w-4 text-primary" />
           胜负复盘
         </h2>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-          已出结果商机 {decided} 个
-        </span>
+        <span className="text-xs text-muted-foreground">已出结果商机 {decided} 个</span>
       </header>
 
       {review.sourceCapped && !loading && (
@@ -105,12 +103,12 @@ export function BidReviewCard({ review, loading }: BidReviewCardProps) {
                 {review.winRate == null ? "—" : `${review.winRate}%`}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary">
-                  <Trophy className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                   赢单 {review.won}
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 font-medium text-destructive">
-                  <XCircle className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 font-medium text-destructive">
+                  <span className="h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
                   输单 {review.lost}
                 </span>
               </div>

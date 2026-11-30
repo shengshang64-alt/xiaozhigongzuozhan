@@ -15,13 +15,13 @@ type CompactWelcomeBarProps = {
 
 export function CompactWelcomeBar({ dateLabel, greeting, displayName, summaryLines }: CompactWelcomeBarProps) {
   return (
-    <section className="mb-4 rounded-xl border border-border bg-card px-5 py-4 shadow-md">
+    <section className="mb-5 rounded-xl border border-border bg-card px-5 py-4 shadow-md">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {greeting}
           {displayName ? `，${displayName}` : ""}
         </h1>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5" />
           {dateLabel}
         </span>

@@ -28,7 +28,7 @@ type NewKeyMetricsProps = {
 export function NewKeyMetrics({ metrics, loading = false, onOpenDeadlineProject }: NewKeyMetricsProps) {
   const navigate = useNavigate()
   return (
-    <section aria-label="今日关键指标" className="mb-4 grid gap-4 md:grid-cols-3">
+    <section aria-label="今日关键指标" className="mb-5 grid gap-4 md:grid-cols-3">
       {metrics.map((metric) => {
         const Icon = METRIC_ICONS[metric.key]
         const tone = TONE_STYLES[metric.severity]

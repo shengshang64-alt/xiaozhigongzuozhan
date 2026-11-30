@@ -39,12 +39,12 @@ function Column({
   const rest = items.length - shown.length
   return (
     <div className="min-w-0">
-      <h4 className="mb-2 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-foreground">
+      <h4 className="mb-2 flex items-baseline justify-between gap-2 text-sm font-semibold text-foreground">
         <span>{title}</span>
-        <span className="text-[11px] font-normal text-muted-foreground">{items.length} 项</span>
+        <span className="text-xs font-normal text-muted-foreground">{items.length} 项</span>
       </h4>
       {items.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border px-2.5 py-3 text-[12px] leading-relaxed text-muted-foreground">
+        <p className="rounded-md border border-dashed border-border px-2.5 py-3 text-xs leading-relaxed text-muted-foreground">
           {empty}
         </p>
       ) : (
@@ -56,10 +56,10 @@ function Column({
                 onClick={() => onOpen(item.href)}
                 className="flex w-full min-w-0 flex-col rounded-md border border-border bg-background px-2.5 py-2 text-left transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <span className="truncate text-[12.5px] font-medium text-foreground" title={item.title}>
+                <span className="truncate text-sm font-medium text-foreground" title={item.title}>
                   {item.title}
                 </span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   <span className={toneClass(item, kind)}>{daysLabel(item, kind)}</span>
                   {kind === "incomplete" ? <span>{item.chapterLine || item.stageLabel}</span> : null}
                   {kind === "pending" ? <span>{item.stageLabel}</span> : null}
@@ -71,7 +71,7 @@ function Column({
         </ul>
       )}
       {rest > 0 ? (
-        <p className="mt-1.5 text-[11px] text-muted-foreground">还有 {rest} 项，打开项目后可继续处理</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">还有 {rest} 项，打开项目后可继续处理</p>
       ) : null}
     </div>
   )
@@ -106,7 +106,7 @@ export function BidAttentionBoard({
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-foreground">标书要事</h3>
         <Link
           to="/?tab=calendar"
-          className="text-[12px] text-primary hover:underline"
+          className="text-xs text-primary hover:underline"
         >
           查看投标节点
         </Link>
@@ -119,7 +119,7 @@ export function BidAttentionBoard({
         >
           {["距开标", "还没写完", "待回填结果"].map((title) => (
             <div key={title} className="min-w-0">
-              <h4 className="mb-2 flex items-baseline justify-between gap-2 text-[13px] font-semibold text-foreground">
+              <h4 className="mb-2 flex items-baseline justify-between gap-2 text-sm font-semibold text-foreground">
                 <span>{title}</span>
                 <span className="h-3 w-8 animate-pulse rounded bg-muted/80" aria-hidden="true" />
               </h4>
@@ -160,7 +160,7 @@ export function BidAttentionBoard({
               onOpen={(href) => navigate(href)}
             />
           </div>
-          <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             「还没写完」按项目阶段和已写章节统计，不展开每份标书里的待填写处。点项目会打开标书工作台；开标已过且结果未登的会直接进入归档复盘。
           </p>
         </>

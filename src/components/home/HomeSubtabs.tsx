@@ -29,7 +29,7 @@ export function HomeSubtabs({ active }: { active: HomeTab }) {
           </button>
         )
       })}
-      <span className="ml-auto hidden pr-0.5 text-[11.5px] text-muted-foreground sm:block">{current?.hint}</span>
+      <span className="ml-auto hidden pr-0.5 text-xs text-muted-foreground sm:block">{current?.hint}</span>
     </nav>
   )
 }

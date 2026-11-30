@@ -125,7 +125,7 @@ export const NAV_GROUPS: { title: string; paths: string[] }[] = [
 ]
 
 /** 侧栏默认收进「更多」的低频入口。路由与分组仍保留；当前页若在其中则自动展开。 */
-export const NAV_MORE_PATHS = ["/bid-check", "/format-tool"] as const
+export const NAV_MORE_PATHS = ["/bid-check", "/review", "/format-tool"] as const
 
 /** 侧栏不展示：浮窗已提供入口，全屏对话从浮窗放大进入。路由与分组保留。 */
 export const NAV_SIDEBAR_HIDDEN = ["/assistant"] as const

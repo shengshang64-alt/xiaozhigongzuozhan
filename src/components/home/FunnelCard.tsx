@@ -69,9 +69,7 @@ export function FunnelCard({ data, total, loading }: FunnelCardProps) {
           <BarChart3 className="h-4 w-4 text-primary" />
           商机阶段分布
         </h2>
-        <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
-          共 {total} 条商机
-        </span>
+        <span className="text-xs text-muted-foreground">共 {total} 条商机</span>
       </header>
 
       <div className="mt-2 flex-1">

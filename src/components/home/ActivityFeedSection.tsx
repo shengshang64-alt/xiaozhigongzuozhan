@@ -60,7 +60,7 @@ export function ActivityFeedSection({ events, loading }: ActivityFeedSectionProp
           <h2 className="text-lg font-semibold text-foreground">最新动态</h2>
           <p className="truncate text-xs text-muted-foreground">客户、商机、跟进、标书、方案与情报的最新进展，点击直达详情</p>
         </div>
-        <span className="ml-auto hidden shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">
+        <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline-flex">
           最近 {deduped.length} 条
         </span>
       </header>

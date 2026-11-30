@@ -58,10 +58,13 @@ export function TodoCard({
       <header className="flex min-h-10 shrink-0 items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">待办事项</h2>
         <span className="flex shrink-0 items-center gap-1.5">
-          {overdueTodoCount > 0 ? <span className="badge-danger">逾期 {overdueTodoCount}</span> : null}
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-            {pendingTodoCount} 项待处理
-          </span>
+          {overdueTodoCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-destructive">
+              <span className="h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
+              逾期 {overdueTodoCount}
+            </span>
+          ) : null}
+          <span className="text-xs text-muted-foreground">{pendingTodoCount} 项待处理</span>
         </span>
       </header>
 

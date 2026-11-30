@@ -53,14 +53,14 @@ function NavItem({
         (collapsed ? "justify-center px-0 py-[11px]" : "px-2.5 py-[9px]") +
         " " +
         (active
-          ? "bg-gradient-to-r from-primary/35 to-primary/10 font-medium text-white"
-          : "text-[#9BB8BD] hover:bg-white/[.06] hover:text-[#DCEEEC]")
+          ? "bg-gradient-to-r from-primary/35 to-primary/10 font-medium text-sidebar-primary-foreground"
+          : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")
       }
     >
       {active && (
         <span className="absolute -left-2.5 bottom-2 top-2 w-[3px] rounded-r-[3px] bg-primary" />
       )}
-      <Icon className={"h-[19px] w-[19px] shrink-0 " + (active ? "text-[#22B8CE]" : "text-[#7FA09B] group-hover:text-[#9BB8BD]")} />
+      <Icon className={"h-[19px] w-[19px] shrink-0 " + (active ? "text-sidebar-primary" : "text-sidebar-foreground/70 group-hover:text-sidebar-foreground")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </button>
   )
@@ -97,7 +97,7 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
     <aside
       className={
         "sticky top-0 z-50 flex h-screen shrink-0 flex-col border-r border-sidebar-border text-sidebar-foreground transition-[width] duration-200 " +
-        "[background:linear-gradient(180deg,hsl(177_55%_11%)_0%,hsl(var(--sidebar-background))_100%)] " +
+        "bg-sidebar " +
         // 2026-10-31 移动端修复：原来只有 collapsed 开关，小屏（390px）仍占 236px = 60% 视口，
         // 内容区只剩 150px 完全不可用（实测各页横向溢出 400~1100px）。
         // 小屏强制走折叠宽度 72px；sm 以上才允许 236px。
@@ -105,14 +105,14 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
       }
     >
       {/* Logo */}
-      <header className={"flex shrink-0 items-center gap-2.5 border-b border-white/[.07] py-4 " + (collapsed ? "justify-center px-2" : "px-[18px]")}>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-primary to-[#0A5D76] text-white shadow-md">
+      <header className={"flex shrink-0 items-center gap-2.5 border-b border-sidebar-border py-4 " + (collapsed ? "justify-center px-2" : "px-[18px]")}>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-primary to-sidebar-primary text-sidebar-primary-foreground shadow-md">
           <Layers className="h-[19px] w-[19px]" />
         </span>
         {!collapsed && (
           <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[15px] font-bold text-[#EAF4F2]">售前工作台</span>
-            <span className="block truncate text-[10px] tracking-wide text-[#6F908B]">PRESALES DESK</span>
+            <span className="block truncate text-[15px] font-bold text-sidebar-accent-foreground">售前工作台</span>
+            <span className="block truncate text-[10px] tracking-wide text-sidebar-foreground/70">PRESALES DESK</span>
           </span>
         )}
       </header>
@@ -130,7 +130,7 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
           return (
           <div key={section.title} className="mb-1">
             {!collapsed && (
-              <p className="px-2.5 pb-1.5 pt-3 text-[10px] font-medium tracking-[1.6px] text-[#5E7F7B]">
+              <p className="px-2.5 pb-1.5 pt-3 text-[10px] font-medium tracking-[1.6px] text-sidebar-foreground/60">
                 {section.title}
               </p>
             )}
@@ -161,15 +161,15 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
                 (collapsed ? "justify-center px-0 py-[11px]" : "px-2.5 py-[9px]") +
                 " " +
                 (moreActive
-                  ? "font-medium text-white"
-                  : "text-[#9BB8BD] hover:bg-white/[.06] hover:text-[#DCEEEC]")
+                  ? "font-medium text-sidebar-primary-foreground"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")
               }
             >
-              <MoreHorizontal className={"h-[19px] w-[19px] shrink-0 " + (moreActive ? "text-[#22B8CE]" : "text-[#7FA09B] group-hover:text-[#9BB8BD]")} />
+              <MoreHorizontal className={"h-[19px] w-[19px] shrink-0 " + (moreActive ? "text-sidebar-primary" : "text-sidebar-foreground/70 group-hover:text-sidebar-foreground")} />
               {!collapsed && (
                 <>
                   <span className="min-w-0 flex-1 truncate text-left">更多</span>
-                  <ChevronDown className={"h-3.5 w-3.5 shrink-0 text-[#7FA09B] transition-transform " + (moreOpen ? "rotate-180" : "")} />
+                  <ChevronDown className={"h-3.5 w-3.5 shrink-0 text-sidebar-foreground/70 transition-transform " + (moreOpen ? "rotate-180" : "")} />
                 </>
               )}
             </button>
@@ -197,19 +197,19 @@ export function SidebarNav({ accountInfo, collapsed = false }: SidebarNavProps) 
           onClick={() => navigate("/model-config")}
           title="账户与模型配置"
           className={
-            "flex w-full items-center gap-2.5 rounded-[11px] bg-white/[.06] p-2.5 transition-colors hover:bg-white/[.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring " +
+            "flex w-full items-center gap-2.5 rounded-[11px] bg-sidebar-accent p-2.5 transition-colors hover:bg-sidebar-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring " +
             (collapsed ? "justify-center" : "")
           }
         >
-          <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#22B8CE] to-primary text-[13px] font-semibold text-white">
+          <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-sidebar-primary to-primary text-[13px] font-semibold text-sidebar-primary-foreground">
             {avatarInitial}
           </span>
           {!collapsed && (
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[12.5px] font-medium text-[#E4F1EF]">
+              <span className="block truncate text-[12.5px] font-medium text-sidebar-accent-foreground">
                 {displayName ?? "本地用户"}
               </span>
-              <span className="block truncate text-[10.5px] text-[#6F908B]">医疗售前工程师</span>
+              <span className="block truncate text-[10.5px] text-sidebar-foreground/70">医疗售前工程师</span>
             </span>
           )}
         </button>

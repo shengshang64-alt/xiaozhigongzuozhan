@@ -68,8 +68,10 @@ describe("routeRegistry 一致性", () => {
     const paths = group!.paths
     expect(paths.indexOf("/product-mapping")).toBeGreaterThanOrEqual(0)
     expect(paths.indexOf("/product-mapping")).toBeLessThan(paths.indexOf("/solution-studio"))
-    expect(NAV_MORE_PATHS).toEqual(["/bid-check", "/format-tool"])
+    expect(NAV_MORE_PATHS).toEqual(["/bid-check", "/review", "/format-tool"])
     expect((NAV_MORE_PATHS as readonly string[]).includes("/product-mapping")).toBe(false)
+    expect((NAV_MORE_PATHS as readonly string[]).includes("/")).toBe(false)
+    expect((NAV_MORE_PATHS as readonly string[]).includes("/local-deps")).toBe(false)
     expect(labelFor("/product-mapping")).toBe("建设清单工作台")
   })
 

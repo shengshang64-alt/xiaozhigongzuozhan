@@ -31,8 +31,14 @@ export function FollowUpReminderCard({ items, loading }: FollowUpReminderCardPro
           待跟进商机
         </h2>
         <div className="flex shrink-0 items-center gap-2 text-xs">
-          <span className="rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive">已逾期 {overdue.length}</span>
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">今日到期 {dueToday.length}</span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-destructive">
+            <span className="h-1.5 w-1.5 rounded-full bg-destructive" aria-hidden="true" />
+            已逾期 {overdue.length}
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+            今日到期 {dueToday.length}
+          </span>
         </div>
       </header>
       <div className="p-4">

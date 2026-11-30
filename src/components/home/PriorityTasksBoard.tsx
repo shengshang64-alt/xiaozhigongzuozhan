@@ -8,7 +8,7 @@ import type { PriorityTask } from "@/pages/Home/homeLayout"
 
 const GROUP_TONE: Record<
   PriorityTask["group"],
-  { label: string; Icon: LucideIcon; bar: string; title: string; chip: string; button: string; action: string }
+  { label: string; Icon: LucideIcon; bar: string; title: string; chip: string; status: string; button: string; action: string }
 > = {
   overdue: {
     label: "已逾期",
@@ -16,6 +16,7 @@ const GROUP_TONE: Record<
     bar: "bg-destructive",
     title: "text-destructive",
     chip: "bg-destructive/10 text-destructive",
+    status: "text-destructive",
     button: "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive",
     action: "去处理",
   },
@@ -25,6 +26,7 @@ const GROUP_TONE: Record<
     bar: "bg-warning",
     title: "text-foreground",
     chip: "bg-warning/10 text-warning",
+    status: "text-warning",
     button: "bg-warning text-warning-foreground hover:bg-warning/90 focus-visible:ring-warning",
     action: "今日完成",
   },
@@ -34,6 +36,7 @@ const GROUP_TONE: Record<
     bar: "bg-primary",
     title: "text-foreground",
     chip: "bg-primary/10 text-primary",
+    status: "text-primary",
     button: "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-primary",
     action: "继续推进",
   },
@@ -51,16 +54,14 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
   const navigate = useNavigate()
   const overflow = Math.max(0, total - tasks.length)
   return (
-    <section className="mb-4 rounded-xl border border-border bg-card shadow-md">
+    <section className="mb-5 rounded-xl border border-border bg-card shadow-md">
       <header className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border px-4 py-2.5">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Target className="h-4 w-4" />
         </div>
         <h2 className="text-base font-semibold text-foreground">今日优先任务</h2>
         {total > 0 ? (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-            共 {total} 项
-          </span>
+          <span className="text-xs text-muted-foreground">共 {total} 项</span>
         ) : null}
         {overflow > 0 ? (
           <span className="ml-auto text-xs text-muted-foreground">
@@ -69,7 +70,7 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
         ) : null}
       </header>
 
-      <div className="p-4">
+      <div className="p-4 lg:p-5">
         {loading ? (
           <div className="flex flex-col gap-3" role="status">
             <span className="sr-only">正在汇总今日行动项…</span>
@@ -102,10 +103,11 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
                 >
                   <span className={`absolute inset-y-0 left-0 w-1 ${tone.bar}`} aria-hidden="true" />
                   <div className="mb-1.5 flex items-center gap-2 pl-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${tone.chip}`}>
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.status}`}>
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${tone.bar}`} aria-hidden="true" />
                       {tone.label}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">第 {index + 1} 优先</span>
+                    <span className="text-xs text-muted-foreground">第 {index + 1} 优先</span>
                   </div>
                   <h3 className="mb-1 line-clamp-2 pl-2 text-sm font-semibold leading-snug text-foreground" title={task.title}>
                     {task.title}
@@ -115,7 +117,7 @@ export function PriorityTasksBoard({ tasks, total, loading = false, onOpenProjec
                   </p>
                   {progress !== null ? (
                     <div className="mb-3 pl-2">
-                      <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
+                      <div className="mb-1 flex justify-between text-xs text-muted-foreground">
                         <span>进度</span>
                         <span className="tabular-nums">{progress}%</span>
                       </div>
