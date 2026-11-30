@@ -1542,6 +1542,23 @@ ${block}` }
     }
   })
   const [qaReport, setQaReport] = useState<import("./deckQaClient").QaReport | null>(null)
+  // P29：换册（含新生成、删除当前册后再开别册）即清掉上一册的「导出后报告」。
+  // QA 报告与渲染质检结果都是「某一次导出」的结论（面板文案自己写着「最近一次导出」），
+  // 只属于跑过的那一册；此前换册只重置保存失败横幅，于是导出过 A 册后再打开从未导出过的 B 册，
+  // 「检查」页签仍显示「最近一次导出 QA 通过 / 已渲染检查 N 页」和 A 册的缩略图——
+  // 没跑过却显示通过，踩本仓假绿红线（clearQaReport / clearRenderReport 写了却全仓无人调用）。
+  // 放在 effect 而非 applyDeckState：后者声明在这两个 state 之前，且换册不止一个入口
+  // （列表点开 / 删除当前册 / 向导新建），按「当前册 id 变了」判一次比逐个入口补更不会漏。
+  // 退回列表（id 变 null）时**不清**：再点回同一册仍应看到它最近一次导出的结论；
+  // 只有换成另一册才清，避免把「回到原册」也当成串档。
+  const reportScopeDeckIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const id = activeDeck?.id ?? null
+    if (!id || reportScopeDeckIdRef.current === id) return
+    reportScopeDeckIdRef.current = id
+    setQaReport(null)
+    setRenderReport(null)
+  }, [activeDeck])
   const toggleQaGate = useCallback(() => {
     setQaGateEnabled((prev) => {
       const next = !prev
