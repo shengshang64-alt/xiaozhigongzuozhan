@@ -13,6 +13,9 @@ export const MATERIAL_TABS: { key: MaterialTab; label: string; hint: string }[] 
   { key: "settings", label: "库设置", hint: "分类体系 / 存储 / 回收站 / Key" },
 ]
 
+/** 日常主栏不放「联网抓取」；?tab=web 书签仍可打开该屏，解析函数不变。 */
+export const MATERIAL_PRIMARY_TABS = MATERIAL_TABS.filter((t) => t.key !== "web")
+
 /** 解析 ?tab=；非法/缺省一律落「素材总览」（保持旧链接行为不变） */
 export function parseMaterialTab(raw: string | null): MaterialTab {
   return raw === "import" || raw === "web" || raw === "settings" || raw === "overview" ? raw : "overview"

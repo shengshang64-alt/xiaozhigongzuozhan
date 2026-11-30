@@ -24,7 +24,6 @@ import {
   ChevronDown,
   Download,
   FolderInput,
-  Globe,
   ImagePlus,
   Images,
   Loader2,
@@ -174,7 +173,7 @@ export function MaterialOverview({ p }: { p: UseMaterialLibrary }) {
         desc={
           <>
             素材库的第一价值是<b className="font-semibold text-foreground">做 PPT 时被优先命中</b>，管理不是主线。
-            所以本屏先给「被引用多少次」，再给分类与网格；导入和联网抓取是动作，已挪到右上角。
+            所以本屏先给「被引用多少次」，再给分类与网格；导入本地架构图是动作，已放在右上角。
           </>
         }
         meta={
@@ -194,14 +193,9 @@ export function MaterialOverview({ p }: { p: UseMaterialLibrary }) {
           </>
         }
         actions={
-          <>
-            <Button variant="outline" size="sm" onClick={() => navigate("/materials?tab=web")}>
-              <Globe className="h-3.5 w-3.5" /> 联网抓取
-            </Button>
-            <Button size="sm" onClick={() => navigate("/materials?tab=import")}>
-              <ImagePlus className="h-3.5 w-3.5" /> 导入素材
-            </Button>
-          </>
+          <Button size="sm" onClick={() => navigate("/materials?tab=import")}>
+            <ImagePlus className="h-3.5 w-3.5" /> 导入素材
+          </Button>
         }
       />
 
@@ -449,35 +443,19 @@ export function MaterialOverview({ p }: { p: UseMaterialLibrary }) {
                 <Images className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium text-foreground">素材库还是空的</p>
                 <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-                  两条入库路径：本地导入架构图 / 系统截图 / 现场照，或联网抓取氛围图。入库后这里的分类树、使用排行会随之长出来。
+                  从本地导入架构图。配不上的章节只标缺，不从网上抓图，也不把氛围图或现场照入库。入库后这里的分类树、使用排行会随之长出来。
                 </p>
-                <div className="mx-auto mt-4 grid max-w-md gap-3 sm:grid-cols-2">
+                <div className="mx-auto mt-4 max-w-xs">
                   <button
                     type="button"
                     onClick={() => navigate("/materials?tab=import")}
-                    className="rounded-xl border-2 border-dashed border-border bg-background p-4 text-left transition-colors hover:border-primary/60 hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="w-full rounded-xl border-2 border-dashed border-border bg-background p-4 text-left transition-colors hover:border-primary/60 hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <FolderInput className="mb-1.5 h-5 w-5 text-primary" />
-                    <p className="text-sm font-semibold text-foreground">本地导入</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">架构图 / 系统截图 / 现场照批量入库</p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate("/materials?tab=web")}
-                    className="rounded-xl border-2 border-dashed border-border bg-background p-4 text-left transition-colors hover:border-primary/60 hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <Globe className="mb-1.5 h-5 w-5 text-primary" />
-                    <p className="text-sm font-semibold text-foreground">联网抓取</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">按场景词抓取氛围图，自动留档</p>
+                    <p className="text-sm font-semibold text-foreground">本地导入架构图</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">只收本机架构图，配不上只标缺</p>
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate("/materials?tab=settings")}
-                  className="mt-4 text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  抓图前先到「库设置」配置图库 API Key →
-                </button>
               </div>
             )
           ) : (

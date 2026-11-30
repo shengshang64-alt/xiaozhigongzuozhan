@@ -4,14 +4,16 @@
 // 为什么用 query 而不是四条顶层路由：本应用一个路径一个工作区标签，
 // 拆成四条会让标签栏堆出四个同名「素材库」标签，且四屏各拉一遍列表与统计。
 import { useSearchParams } from "react-router-dom"
-import { MATERIAL_TABS, type MaterialTab } from "./materialTabs"
+import { MATERIAL_PRIMARY_TABS, MATERIAL_TABS, type MaterialTab } from "./materialTabs"
 
 export function MaterialSubtabs({ active }: { active: MaterialTab }) {
   const [, setSearchParams] = useSearchParams()
   const current = MATERIAL_TABS.find((t) => t.key === active)
+  const webTab = MATERIAL_TABS.find((t) => t.key === "web")
+  const tabs = active === "web" && webTab ? [...MATERIAL_PRIMARY_TABS, webTab] : MATERIAL_PRIMARY_TABS
   return (
     <nav aria-label="素材库子屏" className="mb-4 flex flex-wrap items-center gap-0.5 border-b border-border">
-      {MATERIAL_TABS.map((t) => {
+      {tabs.map((t) => {
         const on = t.key === active
         return (
           <button

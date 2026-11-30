@@ -412,7 +412,7 @@ function ProjectCard({
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
         ) : null}
-        <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <span className="flex items-center gap-0.5">
           {view === "active" && (
             <>
               <CardActionButton title="归档项目" onClick={() => onArchive(proj)}>

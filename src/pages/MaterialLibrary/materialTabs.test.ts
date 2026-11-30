@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { MATERIAL_TABS, materialTabHref, parseMaterialTab } from "./materialTabs"
+import { MATERIAL_PRIMARY_TABS, MATERIAL_TABS, materialTabHref, parseMaterialTab } from "./materialTabs"
 
 // 本文件位于 src/pages/MaterialLibrary/ → 仓库根上溯三级
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
@@ -43,6 +43,15 @@ const SCREEN_FILES = [
 describe("① 四个 SubTab 的名称与顺序 = 原型 manifest", () => {
   it("标签文案逐字一致", () => {
     expect(MATERIAL_TABS.map((t) => t.label)).toEqual(["素材总览", "导入", "联网抓取", "库设置"])
+  })
+
+  it("日常主栏不突出「联网抓取」，书签 ?tab=web 仍可打开", () => {
+    expect(MATERIAL_PRIMARY_TABS.map((t) => t.key)).toEqual(["overview", "import", "settings"])
+    const sub = read("src/pages/MaterialLibrary/MaterialSubtabs.tsx")
+    expect(sub).toContain("MATERIAL_PRIMARY_TABS")
+    expect(sub).toContain('active === "web"')
+    expect(parseMaterialTab("web")).toBe("web")
+    expect(materialTabHref("web")).toBe("/materials?tab=web")
   })
 
   it("?tab= 解析：非法值与缺省都落「素材总览」，旧链接行为不变", () => {
@@ -144,6 +153,17 @@ describe("④ 空库保留骨架，且两种空态分开", () => {
   it("回收站为空单独一态，不与空库共用文案", () => {
     const src = read("src/pages/MaterialLibrary/MaterialOverview.tsx")
     expect(src).toContain("回收站为空")
+  })
+
+  it("真空库空态只引导本地架构图，不再邀请氛围图或现场照、也不放联网抓取入口", () => {
+    const src = read("src/pages/MaterialLibrary/MaterialOverview.tsx")
+    expect(src).toContain("从本地导入架构图")
+    expect(src).toContain("不从网上抓图，也不把氛围图或现场照入库")
+    expect(src).not.toContain("两条入库路径")
+    expect(src).not.toContain("或联网抓取氛围图")
+    expect(src).not.toContain("架构图 / 系统截图 / 现场照批量入库")
+    expect(src).not.toContain('navigate("/materials?tab=web")')
+    expect(src).not.toContain("抓图前先到「库设置」")
   })
 })
 
