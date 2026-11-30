@@ -173,13 +173,13 @@ export function KbUploadScreen({
                   {files.map((f, i) => (
                     <li key={`${f.name}_${i}`} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
                       <span className="min-w-0 grow truncate text-xs text-foreground">{f.name}</span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         {(f.size / 1024 / 1024).toFixed(1)} MB
                       </span>
                       <button
                         type="button"
                         onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="shrink-0 text-[11px] text-muted-foreground hover:text-destructive"
+                        className="shrink-0 text-xs text-muted-foreground hover:text-destructive"
                       >
                         移除
                       </button>
@@ -208,7 +208,7 @@ export function KbUploadScreen({
                       </option>
                     ))}
                   </select>
-                  <span className="text-[11px] text-muted-foreground">目录决定「这是什么」，能用在哪些环节由原子场景决定</span>
+                  <span className="text-xs text-muted-foreground">目录决定「这是什么」，能用在哪些环节由原子场景决定</span>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="kb-upload-category" className="text-xs font-medium text-foreground">
@@ -226,7 +226,7 @@ export function KbUploadScreen({
                       </option>
                     ))}
                   </select>
-                  <span className="text-[11px] text-muted-foreground">分类决定检索权重与 AI 上下文策略（原文 / 脱敏摘要 / 禁止进 AI）</span>
+                  <span className="text-xs text-muted-foreground">分类决定检索权重与 AI 上下文策略（原文 / 脱敏摘要 / 禁止进 AI）</span>
                 </div>
               </div>
 
@@ -263,7 +263,7 @@ export function KbUploadScreen({
                 </button>
                 <div className="grow">
                   <p className="text-xs font-medium text-foreground">参与知识原子抽取</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                     开启后这篇文档进入可抽取范围，可在文档库屏点「抽为原子」拆成「一句话事实」候选，进入「原子审核」队列。
                     正文少于 200 字的碎片会自动跳过。
                   </p>
@@ -337,9 +337,9 @@ export function KbUploadScreen({
                             <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
                           </div>
                         ) : r.failReason ? (
-                          <p className="mt-0.5 text-[11px] text-destructive">{r.failReason}</p>
+                          <p className="mt-0.5 text-xs text-destructive">{r.failReason}</p>
                         ) : (
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">入库 {r.okCount} 篇</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">入库 {r.okCount} 篇</p>
                         )}
                       </div>
                     </li>
@@ -353,7 +353,7 @@ export function KbUploadScreen({
                   共 {results.length} 个 · 成功 {okCount} · 解析中 {results.length - doneCount} · 失败 {failCount}
                 </span>
                 <div className="grow" />
-                <span className="text-[11px]">失败不影响其它文件，可单独重试</span>
+                <span className="text-xs">失败不影响其它文件，可单独重试</span>
               </KbCardFoot>
             ) : null}
           </KbCard>
@@ -382,7 +382,7 @@ export function KbUploadScreen({
                       )}
                       <div className="min-w-0 grow">
                         <p className="truncate text-xs text-foreground">{h.fileName}</p>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {h.failReason ? h.failReason : `入库 ${h.okCount} 篇`}
                           {h.targetFolder ? ` · ${h.targetFolder}` : ""}
                         </p>
@@ -406,7 +406,7 @@ export function KbUploadScreen({
                   { value: "personal", label: "我的笔记" },
                 ]}
               />
-              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 团队库对全组可见；我的笔记只自己可见。可对客性（能对外引用）在入库后由「文档策略」归位。
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">

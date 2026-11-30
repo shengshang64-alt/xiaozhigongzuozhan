@@ -154,7 +154,7 @@ export function KbAtomCiteDialog({
             <KbCardBody tight>
               <p className="text-xs font-semibold text-foreground">{atom.title}</p>
               {atom.body ? (
-                <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{atom.body}</p>
+                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{atom.body}</p>
               ) : null}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {atom.docName ? <KbTag>{atom.docName}</KbTag> : null}
@@ -200,7 +200,7 @@ export function KbAtomCiteDialog({
                     )}
                     <span className="min-w-0 grow truncate text-foreground">{p.project_name || p.id}</span>
                     {p.tender_no ? (
-                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{p.tender_no}</span>
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">{p.tender_no}</span>
                     ) : null}
                   </button>
                 </li>
@@ -210,7 +210,7 @@ export function KbAtomCiteDialog({
         </div>
 
         <div className="mt-4 flex items-center justify-end gap-2">
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {picked ? "将复制带项目名的引用文本" : "未选项目：只复制引用文本"}
           </span>
           <Button variant="outline" size="sm" onClick={close}>

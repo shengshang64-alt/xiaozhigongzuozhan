@@ -135,7 +135,7 @@ export function KbQaScreen({
                                   上传相关文档
                                 </Button>
                                 <div className="grow" />
-                                <span className="text-[11px] text-muted-foreground">已记入待补答队列</span>
+                                <span className="text-xs text-muted-foreground">已记入待补答队列</span>
                               </div>
                             </KbAlert>
                           ) : (
@@ -168,7 +168,7 @@ export function KbQaScreen({
                             {m.citations.map((c, i) => (
                               <div key={`${c.docId}-${i}`} className="flex flex-wrap items-center gap-2">
                                 <Badge variant={i === 0 ? "secondary" : "warning"}>[{i + 1}]</Badge>
-                                <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+                                <span className="min-w-0 truncate text-xs text-muted-foreground">
                                   {c.title}
                                   {c.visibility === "personal" ? " · 我的笔记" : " · 团队知识库"}
                                 </span>
@@ -244,7 +244,7 @@ export function KbQaScreen({
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-muted-foreground">检索范围</span>
+              <span className="text-xs text-muted-foreground">检索范围</span>
               <KbSeg
                 value={(p.qaScope as Scope) || "all"}
                 onChange={(v) => p.setQaScope(v)}
@@ -255,7 +255,7 @@ export function KbQaScreen({
                 ]}
               />
               <div className="grow" />
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 答案只基于检索到的库内片段；检索不到时会直说，不会拿模型知识补。
               </span>
             </div>
@@ -272,7 +272,7 @@ export function KbQaScreen({
               }
             />
             <KbCardBody tight>
-              <p className="text-[11px] text-muted-foreground">① 召回并重排后采用的来源</p>
+              <p className="text-xs text-muted-foreground">① 召回并重排后采用的来源</p>
               {citations.length === 0 ? (
                 <EmptyState
                   tone="compact"
@@ -305,11 +305,11 @@ export function KbQaScreen({
                   <b>下一步：补充对应文档，或记入待补答队列。</b>
                 </KbAlert>
                 <div className="h-px bg-border" />
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="h-1.5 w-1.5 rounded-full bg-warning" />
                   前者是「找不到」，后者是「找到了但没写」
                 </p>
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                   两种都绝不编造，都会记入待补答队列
                 </p>

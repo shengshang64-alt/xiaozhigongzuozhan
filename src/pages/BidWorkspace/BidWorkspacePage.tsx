@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react"
+import { useNavigate } from "react-router-dom"
 import { AlertTriangle, MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -102,6 +103,7 @@ function Step5Tabs({ tabs }: { tabs: Step5Tab[] }) {
 const Step6Tabs = Step5Tabs
 
 export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
+  const navigate = useNavigate()
   // UX-v2 ② 解析确认：目录点条目 → 下方解析明细定位到该分区（nonce 保证同一条目连点也能再触发）
   const [parseFocus, setParseFocus] = useState<{ key: string; nonce: number } | null>(null)
   // 解析明细默认折叠；目录条目每次点击（parseFocus 变化）都自动展开
@@ -1426,6 +1428,7 @@ export function BidWorkspacePage(p: ReturnType<typeof useBidWorkspace>) {
         description={p.exportRiskConfirm?.description}
         confirmText={p.exportRiskConfirm?.confirmText}
         tone={p.exportRiskConfirm?.tone ?? "default"}
+        extraAction={{ label: "去台账续期", onSelect: () => navigate("/qual-certs") }}
         onConfirm={p.runExportRiskConfirm}
       />
       <StandardsPickerDialog

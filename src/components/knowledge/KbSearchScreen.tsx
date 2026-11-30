@@ -211,7 +211,7 @@ export function KbSearchScreen({
             <span className="text-xs text-muted-foreground">搜索范围</span>
             <KbSeg value={scope} onChange={setScope} options={SCOPES} />
             <span className="mx-1 h-5 w-px bg-border" />
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {submitted
                 ? `共 ${totalHits} 条结果 · 标题命中 ${titleHits.length} 条 · 正文命中 ${bodyTotal} 条${scope === "atom" ? ` · 原子命中 ${atomTotal} 条` : ""}`
                 : "输入关键词后点「检索」"}
@@ -245,7 +245,7 @@ export function KbSearchScreen({
             />
             <KbCardBody tight>
               <div className="flex flex-col gap-2">
-                <span className="text-[11px] text-muted-foreground">时间</span>
+                <span className="text-xs text-muted-foreground">时间</span>
                 <div className="flex flex-wrap gap-1.5">
                   <KbChip count={timeCounts.d7}>近 7 天</KbChip>
                   <KbChip count={timeCounts.d90}>近 90 天</KbChip>
@@ -263,7 +263,7 @@ export function KbSearchScreen({
                 <li>· 命中词在片段里高亮，点开直接跳到原文那一行。</li>
               </ul>
               <div className="mt-2 flex items-center gap-2">
-                <span className="text-[11px] text-muted-foreground">想按语义提问？</span>
+                <span className="text-xs text-muted-foreground">想按语义提问？</span>
                 <Button size="sm" variant="link" className="h-7 px-1 text-xs" onClick={() => onTab("qa")}>
                   去问知识库 →
                 </Button>
@@ -301,7 +301,7 @@ export function KbSearchScreen({
                         <Badge variant="secondary">{docFormatLabel(h.format)}</Badge>
                         <div className="min-w-0 grow">
                           <p className="truncate text-[13px] font-semibold text-foreground">{h.title}</p>
-                          <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
                             {h.folderPath ? `${h.folderPath}` : "未归类目录"}
                             {h.updated ? ` · ${relativeTimeOf(h.updated)}` : ""}
                           </p>
@@ -369,7 +369,7 @@ export function KbSearchScreen({
                         <div className="flex items-center gap-2">
                           <span className="truncate text-[13px] font-semibold text-foreground">{h.title}</span>
                           <div className="grow" />
-                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                          <span className="shrink-0 text-xs text-muted-foreground">
                             命中 {countSnippetHits(h.snippet)} 处
                           </span>
                         </div>
@@ -384,7 +384,7 @@ export function KbSearchScreen({
                             ),
                           )}
                         </p>
-                        <p className="mt-1 text-[11px] text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {h.folder_path || "未归类目录"}
                           {h.updated ? ` · ${relativeTimeOf(h.updated)}` : ""}
                         </p>
@@ -397,7 +397,7 @@ export function KbSearchScreen({
                 <KbCardFoot>
                   <span>正文命中 {bodyTotal} 条 · 已显示 {Math.min(6, bodyHits.length)} 条</span>
                   <div className="grow" />
-                  <span className="text-[11px]">命中词用琥珀底标出</span>
+                  <span className="text-xs">命中词用琥珀底标出</span>
                 </KbCardFoot>
               ) : null}
             </KbCard>
@@ -434,7 +434,7 @@ export function KbSearchScreen({
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <KbTag>{a.atomType}</KbTag>
                           {a.docName ? <KbTag>{a.docName}</KbTag> : null}
-                          {a.sourceAnchor ? <span className="text-[11px] text-muted-foreground">{a.sourceAnchor}</span> : null}
+                          {a.sourceAnchor ? <span className="text-xs text-muted-foreground">{a.sourceAnchor}</span> : null}
                         </div>
                       </li>
                     ))}

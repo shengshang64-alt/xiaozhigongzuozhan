@@ -72,7 +72,7 @@ export function DocPolicySection({ doc, editable, updateDocPolicy }: DocPolicySe
             ))}
           </select>
         </label>
-        <p className="text-[10px] leading-relaxed text-muted-foreground sm:col-span-2">
+        <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
           分类依据：{explainText}（得分 {explain.score}）
         </p>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">

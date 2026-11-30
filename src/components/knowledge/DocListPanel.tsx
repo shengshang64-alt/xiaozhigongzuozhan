@@ -255,7 +255,7 @@ export function DocListPanel({
             <Trash2 className="h-3.5 w-3.5" />
             最近删除
             {trashCount > 0 && (
-              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{trashCount}</span>
+              <span className="text-xs font-medium text-muted-foreground">{trashCount}</span>
             )}
           </Button>
           <Button
@@ -471,7 +471,7 @@ export function DocListPanel({
                       </span>
                     ) : null}
                     {policy.ai_context_mode === "blocked" ? (
-                      <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         不进 AI
                       </span>
                     ) : null}
@@ -489,7 +489,7 @@ export function DocListPanel({
                         return (
                           <span
                             key={kw}
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                            className={`text-xs ${
                               hit
                                 ? "border border-primary/60 bg-primary/10 text-primary"
                                 : "bg-muted text-muted-foreground"
@@ -500,7 +500,7 @@ export function DocListPanel({
                         )
                       })}
                       {doc.keywords.length > 3 && (
-                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           +{doc.keywords.length - 3}
                         </span>
                       )}
@@ -554,7 +554,7 @@ export function DocListPanel({
                       </Button>
                     ) : null}
                     <div className="grow" />
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground">
                       {extractingDocId === doc.id && extractHint ? (
                         <span className="text-primary">{extractHint}</span>
                       ) : (

@@ -109,7 +109,7 @@ export function KbStatItem({
 /** 标签（原型 .tag）：文档卡上的轻量关键词 */
 export function KbTag({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground", className)}>
+    <span className={cn("inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground", className)}>
       {children}
     </span>
   )

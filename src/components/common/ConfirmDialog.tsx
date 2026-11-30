@@ -15,6 +15,8 @@ type ConfirmDialogProps = {
   tone?: "default" | "danger"
   busy?: boolean
   onConfirm: () => void
+  /** 可选左侧动作，例如软拦确认里的「去台账续期」。不改变确认/取消语义。 */
+  extraAction?: { label: string; onSelect: () => void }
 }
 
 export function ConfirmDialog({
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   tone = "default",
   busy = false,
   onConfirm,
+  extraAction,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -41,7 +44,20 @@ export function ConfirmDialog({
               {description}
             </AlertDialog.Description>
           ) : null}
-          <div className="mt-5 flex justify-end gap-2">
+          <div className="mt-5 flex items-center justify-end gap-2">
+            {extraAction ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onOpenChange(false)
+                  extraAction.onSelect()
+                }}
+                className="mr-auto rounded-md px-1.5 py-2 text-sm text-primary transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {extraAction.label}
+              </button>
+            ) : null}
             <AlertDialog.Cancel asChild>
               <button
                 type="button"

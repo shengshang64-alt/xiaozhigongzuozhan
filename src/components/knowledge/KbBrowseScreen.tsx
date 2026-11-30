@@ -153,17 +153,17 @@ export function KbBrowseScreen({
             </Button>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               一次搜索同时查标题与正文。回车到全文检索，按「标题命中 / 正文命中」分组查看。
             </span>
             <div className="grow" />
-            <span className="text-[11px] text-muted-foreground">热词：</span>
+            <span className="text-xs text-muted-foreground">热词：</span>
             {HOT_WORDS.map((w) => (
               <button
                 key={w}
                 type="button"
                 onClick={() => p.setSearchQuery(w)}
-                className="text-[11px] text-primary underline-offset-2 hover:underline"
+                className="text-xs text-primary underline-offset-2 hover:underline"
               >
                 {w}
               </button>
@@ -262,7 +262,7 @@ export function KbBrowseScreen({
                 回收站 {p.trashItems.length}
               </button>
               <div className="grow" />
-              <span className="text-[11px]">拖右边缘可调宽（双击复位）</span>
+              <span className="text-xs">拖右边缘可调宽（双击复位）</span>
             </KbCardFoot>
             {/* 拖拽把手：贴着目录卡右边缘 */}
             <div
@@ -304,7 +304,7 @@ export function KbBrowseScreen({
                       tone={r.key === "hot" ? "success" : r.key === "warm" ? "warning" : "primary"}
                     />
                   ))}
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                     把「活知识」浮出来：被引用多的通常是可以直接复用的段落。
                   </p>
                 </div>

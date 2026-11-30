@@ -155,7 +155,7 @@ export function KbAtomsScreen({ onTab, userId }: { onTab: (tab: KbTab) => void; 
         actions={
           <>
             <Button variant="outline" onClick={() => onTab("review")}>
-              审核 {pending > 0 ? <span className="rounded-full bg-muted px-1.5 text-[10px]">{pending}</span> : null}
+              审核 {pending > 0 ? <span className="rounded-full bg-muted px-1.5 text-xs">{pending}</span> : null}
             </Button>
             <Button className="gap-1.5" onClick={() => onTab("upload")}>
               <Sparkles className="h-4 w-4" />
@@ -254,7 +254,7 @@ export function KbAtomsScreen({ onTab, userId }: { onTab: (tab: KbTab) => void; 
                         <tr key={a.id} className="border-b border-border/60 last:border-b-0 hover:bg-muted/30">
                           <td className="px-3 py-2.5">
                             <p className="text-[13px] font-semibold text-foreground">{a.title}</p>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            <p className="mt-0.5 text-xs text-muted-foreground">
                               编号 {a.id.slice(0, 8)}
                               {a.conflictGroup ? <span className="ml-1 text-destructive">· 冲突组 {a.conflictGroup}</span> : null}
                             </p>
@@ -326,7 +326,7 @@ export function KbAtomsScreen({ onTab, userId }: { onTab: (tab: KbTab) => void; 
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </Button>
-                <span className="px-1 text-[11px] text-muted-foreground">
+                <span className="px-1 text-xs text-muted-foreground">
                   {page + 1} / {pageCount}
                 </span>
                 <Button
@@ -368,7 +368,7 @@ export function KbAtomsScreen({ onTab, userId }: { onTab: (tab: KbTab) => void; 
                   {topUsed.slice(0, 5).map((t) => (
                     <KbBarRow key={t.id} label={t.title.slice(0, 14)} value={t.usageCount} pct={(t.usageCount / maxTop) * 100} />
                   ))}
-                  <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                     引用次数高 = 被方案与标书反复验证过，优先复用它，别重写。
                   </p>
                 </div>
@@ -400,7 +400,7 @@ export function KbAtomsScreen({ onTab, userId }: { onTab: (tab: KbTab) => void; 
               )}
             </KbCardBody>
             <KbCardFoot>
-              <span className="text-[11px]">裁决规则：数值差异 &gt; 5% 才算冲突</span>
+              <span className="text-xs">裁决规则：数值差异 &gt; 5% 才算冲突</span>
               <div className="grow" />
               <Button size="sm" variant="link" className="h-7 px-1 text-xs" onClick={() => onTab("review")}>
                 去审核 →

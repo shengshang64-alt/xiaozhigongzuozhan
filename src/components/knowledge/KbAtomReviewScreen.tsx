@@ -115,7 +115,7 @@ export function KbAtomReviewScreen({
             />
             <div className="grow" />
             {r.batchPlans.length > 0 ? (
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 检测到 {r.batchPlans.length} 项可批量处理（去重 / 冲突合并）
               </span>
             ) : null}
@@ -134,8 +134,8 @@ export function KbAtomReviewScreen({
             <ul className="flex flex-col gap-1.5">
               {r.batchPlans.map((p, i) => (
                 <li key={i} className="flex items-center gap-2">
-                  <span className="grow text-[11px] text-muted-foreground">{p.reason}</span>
-                  <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => void r.runBatch(p)}>
+                  <span className="grow text-xs text-muted-foreground">{p.reason}</span>
+                  <Button size="sm" variant="outline" className="h-6 text-xs" onClick={() => void r.runBatch(p)}>
                     执行
                   </Button>
                 </li>
@@ -201,11 +201,11 @@ export function KbAtomReviewScreen({
                       }`}
                     >
                       <p className="truncate text-xs font-semibold text-foreground">{a.title}</p>
-                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {a.conflictGroup ? "冲突优先 · " : ""}
                         {ATOM_TYPE_LABEL[a.atomType]} · 置信度 {a.confidence.toFixed(2)}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{a.sourceAnchor || a.sourceDocId}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{a.sourceAnchor || a.sourceDocId}</p>
                     </button>
                   </li>
                 ))}
@@ -213,7 +213,7 @@ export function KbAtomReviewScreen({
             )}
           </KbCardBody>
           <KbCardFoot>
-            <span className="text-[11px]">排序：冲突 → 高潜在价值 → 近期 → 低置信置后</span>
+            <span className="text-xs">排序：冲突 → 高潜在价值 → 近期 → 低置信置后</span>
           </KbCardFoot>
         </KbCard>
 
@@ -250,7 +250,7 @@ export function KbAtomReviewScreen({
                     <div className="rounded-md border border-border bg-muted/30 px-3 py-2.5">
                       <p className="text-xs leading-relaxed text-muted-foreground">{cur.sourceQuote || "（原文片段为空）"}</p>
                     </div>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    <p className="mt-1.5 text-xs text-muted-foreground">
                       原文命中已用琥珀徽标标出，高亮即为抽取依据。
                     </p>
                   </KbCardBody>
@@ -275,7 +275,7 @@ export function KbAtomReviewScreen({
                         onChange={(e) => setDraft({ id: cur.id, title: e.target.value })}
                         className="h-9 text-[13px]"
                       />
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         {cur.conflictGroup
                           ? `与同组其它版本冲突 —— 裁决时保留有原文可溯源的那条，另一条标为「已被替代」。`
                           : "置信度较高，无冲突"}
@@ -321,7 +321,7 @@ export function KbAtomReviewScreen({
 
                     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
                       <Badge variant="success">来源可溯源</Badge>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-xs text-muted-foreground">
                         来源：{cur.docName || cur.sourceDocId}
                         {cur.sourceAnchor ? ` · ${cur.sourceAnchor}` : ""}
                       </span>
@@ -413,19 +413,19 @@ export function KbAtomReviewScreen({
               </div>
             </KbCardBody>
             <KbCardFoot className="flex-col items-start gap-1">
-              <div className="flex w-full items-center gap-2 text-[11px]">
+              <div className="flex w-full items-center gap-2 text-xs">
                 <span className="font-mono">A</span>
                 <span className="text-muted-foreground">通过（需先勾用途）</span>
               </div>
-              <div className="flex w-full items-center gap-2 text-[11px]">
+              <div className="flex w-full items-center gap-2 text-xs">
                 <span className="font-mono">R</span>
                 <span className="text-muted-foreground">驳回（5 选 1 原因）</span>
               </div>
-              <div className="flex w-full items-center gap-2 text-[11px]">
+              <div className="flex w-full items-center gap-2 text-xs">
                 <span className="font-mono">1-8</span>
                 <span className="text-muted-foreground">快速改类型</span>
               </div>
-              <div className="flex w-full items-center gap-2 text-[11px]">
+              <div className="flex w-full items-center gap-2 text-xs">
                 <span className="font-mono">空格</span>
                 <span className="text-muted-foreground">展开 / 收起原文</span>
               </div>
@@ -458,7 +458,7 @@ export function KbAtomReviewScreen({
                   value={stats.low}
                   pct={stats.total ? (stats.low / stats.total) * 100 : 0}
                 />
-                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   按每天 20 条算，{stats.total} 条约需 {Math.ceil(stats.total / 20)} 个工作日。
                 </p>
               </div>
@@ -475,7 +475,7 @@ export function KbAtomReviewScreen({
                   </KbChip>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 为什么必须选原因：月度复盘看「套话 / 不准」占比，才知道抽取提示词该往哪调。
               </p>
             </KbCardBody>
@@ -518,7 +518,7 @@ export function KbAtomReviewScreen({
               </div>
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
-              <span className="text-[11px] text-muted-foreground">影响 1 条原子 · 可 10 秒内撤销</span>
+              <span className="text-xs text-muted-foreground">影响 1 条原子 · 可 10 秒内撤销</span>
               <Button variant="outline" size="sm" onClick={() => setRejectOpen(false)}>
                 取消
               </Button>
