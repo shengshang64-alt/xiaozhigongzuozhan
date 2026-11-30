@@ -155,10 +155,15 @@ export function buildCheckModel(input: BuildInput): CheckModel {
     id: "void",
     label: "废标项闸门",
     status: voidStatus,
+    // 2026-11-30（目视评审 P32）：标题里那句「偏离表已应答」只在偏离表真的全应答时才成立。
+    // 实测真实库 20+ 个项目 void_check 为空、偏离表 0 / 51 已应答，卡片标题却写「偏离表已应答」，
+    // 与同卡下一行「0 / 51 已应答」直接打架——同一张卡里标题与数字必须一致。
     headline:
       voidTotal === 0
         ? input.deviationTotal > 0
-          ? "废标条款还没逐条判定（偏离表已应答，不替代本项）"
+          ? deviationPass
+            ? "废标条款还没逐条判定（偏离表已应答，不替代本项）"
+            : `废标条款还没逐条判定，偏离表也有 ${input.deviationUncovered} 项未应答`
           : "还没有废标检查结果"
         : voidUnresolved > 0
           ? `${voidUnresolved} 条阻断级条款待核销`

@@ -122,6 +122,17 @@ describe("① 废标闸门", () => {
 
   // 2026-11-28（目视评审 P10）：实测合成项目此卡出现过「通过」徽标 +「还没有废标检查结果」
   // + 子项「废标条款逐条判定：未运行」三者同框——偏离表应答不能替代废标条款判定。
+  // 2026-11-30（目视评审 P32）：真实库实测 20+ 个项目 void_check 为空、偏离表 0 / 51 未应答，
+  // 卡片标题却写「偏离表已应答」，与同卡下一行「0 / 51 已应答」自相矛盾。
+  it("废标条款未判定且偏离表未全应答 → 标题不得说「偏离表已应答」", () => {
+    const m = buildCheckModel(base({ deviationTotal: 51, deviationUncovered: 51 }))
+    const gate = m.gates.find((g) => g.id === "void")!
+    expect(gate.status).toBe("fail")
+    expect(gate.headline).not.toContain("偏离表已应答")
+    expect(gate.headline).toContain("偏离表也有 51 项未应答")
+    expect(gate.checks[1].verdict).toBe("0 / 51 已应答")
+  })
+
   it("废标条款一条都没判定（void_check 为空）但偏离表全应答 → 仍是 not_run，不得显示通过", () => {
     const m = buildCheckModel(base({ deviationTotal: 6, deviationUncovered: 0 }))
     const gate = m.gates.find((g) => g.id === "void")!
