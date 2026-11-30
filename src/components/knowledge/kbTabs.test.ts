@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { KB_TABS, kbTabHref, parseKbTab, type KbTab } from "./kbTabs"
+import { KB_PRIMARY_TABS, KB_TABS, isKbFindTab, kbTabHref, parseKbTab, type KbTab } from "./kbTabs"
 
 const readSrc = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf-8")
 
@@ -159,5 +159,34 @@ describe("⑤ 硬编码色值与演示数字不许进生产", () => {
       expect(src.includes("1,842"), `${rel} 写死了演示数字 1,842`).toBe(false)
       expect(src.includes("312 条原子待审核"), `${rel} 写死了演示数字 312`).toBe(false)
     }
+  })
+})
+
+describe("⑥ 主栏收成「找资料」，旧书签仍解析", () => {
+  it("主栏是 找资料 → 知识原子 → 原子审核 → 问知识库，上传不占主栏", () => {
+    expect(KB_PRIMARY_TABS.map((t) => t.label)).toEqual(["找资料", "知识原子", "原子审核", "问知识库"])
+    expect(KB_PRIMARY_TABS.map((t) => t.key)).toEqual(["browse", "atoms", "review", "qa"])
+  })
+
+  it("parseKbTab 仍识别 search 与 upload，地址不变", () => {
+    expect(parseKbTab("search")).toBe("search")
+    expect(parseKbTab("upload")).toBe("upload")
+    expect(kbTabHref("search")).toBe("/knowledge?tab=search")
+    expect(kbTabHref("upload")).toBe("/knowledge?tab=upload")
+    expect(isKbFindTab("search")).toBe(true)
+    expect(isKbFindTab("browse")).toBe(true)
+    expect(isKbFindTab("upload")).toBe(false)
+    expect(isKbFindTab("atoms")).toBe(false)
+  })
+
+  it("主栏组件按主 Tab 渲染，旧书签仍能露出上传 Tab，找资料在 search 下保持选中", () => {
+    const sub = readSrc("./KbSubtabs.tsx")
+    expect(sub).toContain("KB_PRIMARY_TABS")
+    expect(sub).toContain("isKbFindTab")
+    expect(sub).toContain('active === "upload"')
+    expect(sub).toContain("KbFindModeSwitch")
+    const page = readSrc("../../pages/Knowledge/KnowledgePage.tsx")
+    expect(page).toContain("KbFindModeSwitch")
+    expect(page).toContain("isKbFindTab")
   })
 })

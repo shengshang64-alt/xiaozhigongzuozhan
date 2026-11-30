@@ -21,7 +21,7 @@
 // 批量管理 / 导出 CSV / 最近删除 / 分类筛选 / 排序 / 移动目录 / 删除确认全部保留。
 
 import { useMemo, useState } from "react"
-import { AlertTriangle, CheckCheck, MessageCircleQuestion, Search, Sparkles, Upload } from "lucide-react"
+import { AlertTriangle, Search, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -76,7 +76,6 @@ export function KbBrowseScreen({
   const citationMap = useMemo(() => (stats ? docCitationMap(stats) : {}), [stats])
   const bucketRows = useMemo(() => citationBucketRows(citationMap), [citationMap])
   const pendingCount = Number(stats?.byStatus?.pending ?? 0)
-  const approvedCount = Number(stats?.byStatus?.approved ?? 0)
   const totalDocs = p.teamCount + p.personalCount
   const lastUpdated = useMemo(() => {
     const times = p.docs.map((d) => d.updated).filter(Boolean).sort()
@@ -112,7 +111,7 @@ export function KbBrowseScreen({
         desc={
           <>
             这一屏是知识库的<b>入口</b>：一个搜索框找东西，一棵目录树看结构，一屏扫完最近活跃的文档。
-            往深里走分别是「全文检索」「知识原子」「原子审核」「问知识库」。
+            需要按标题 / 正文分组查看命中结果时，切到「全文检索」。上传文档是本屏上的动作。
           </>
         }
         meta={
@@ -131,7 +130,7 @@ export function KbBrowseScreen({
         }
       />
 
-      {/* 搜索 + 四个深水区入口 */}
+      {/* 搜索 + 文档库上的上传动作；全文检索改由「找资料」内切换进入 */}
       <KbCard>
         <KbCardBody>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -140,27 +139,14 @@ export function KbBrowseScreen({
               <Input
                 value={p.searchQuery}
                 onChange={(e) => p.setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && p.searchQuery.trim()) onTab("search")
+                }}
                 placeholder="搜标题与正文 —— 如「电子病历五级」「互联互通四甲」「DRG 智能分组」"
                 aria-label="搜索知识库文档"
                 className="h-9 pl-8 text-[13px]"
               />
             </div>
-            <Button variant="outline" className="gap-1.5" onClick={() => onTab("search")}>
-              <Search className="h-4 w-4" />
-              全文检索
-            </Button>
-            <Button variant="outline" className="gap-1.5" onClick={() => onTab("atoms")}>
-              <Sparkles className="h-4 w-4" />
-              知识原子 {approvedCount > 0 ? approvedCount.toLocaleString("zh-CN") : ""}
-            </Button>
-            <Button variant="outline" className="gap-1.5" onClick={() => onTab("review")}>
-              <CheckCheck className="h-4 w-4" />
-              审核原子 {pendingCount > 0 ? <span className="rounded-full bg-muted px-1.5 text-[10px]">{pendingCount}</span> : null}
-            </Button>
-            <Button variant="outline" className="gap-1.5" onClick={() => onTab("qa")}>
-              <MessageCircleQuestion className="h-4 w-4" />
-              问知识库
-            </Button>
             <Button className="gap-1.5" onClick={() => onTab("upload")}>
               <Upload className="h-4 w-4" />
               上传文档
@@ -168,7 +154,7 @@ export function KbBrowseScreen({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-[11px] text-muted-foreground">
-              一次搜索同时查标题与正文，结果按「标题命中 / 正文命中」分组，不再需要选是哪个框。
+              一次搜索同时查标题与正文。回车到全文检索，按「标题命中 / 正文命中」分组查看。
             </span>
             <div className="grow" />
             <span className="text-[11px] text-muted-foreground">热词：</span>

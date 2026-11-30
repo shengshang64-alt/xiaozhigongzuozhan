@@ -16,14 +16,14 @@
 // 本机资料检索（AnyTXT）收进「查看配置」弹窗、上传与问答从抽屉/弹窗升级为独立屏。
 import { useSearchParams } from "react-router-dom"
 import { CostConfirmDialog } from "@/components/rh/CostConfirmDialog"
-import { KbSubtabs } from "@/components/knowledge/KbSubtabs"
+import { KbFindModeSwitch, KbSubtabs } from "@/components/knowledge/KbSubtabs"
 import { KbBrowseScreen } from "@/components/knowledge/KbBrowseScreen"
 import { KbSearchScreen } from "@/components/knowledge/KbSearchScreen"
 import { KbAtomsScreen } from "@/components/knowledge/KbAtomsScreen"
 import { KbAtomReviewScreen } from "@/components/knowledge/KbAtomReviewScreen"
 import { KbQaScreen } from "@/components/knowledge/KbQaScreen"
 import { KbUploadScreen } from "@/components/knowledge/KbUploadScreen"
-import { parseKbTab, type KbTab } from "@/components/knowledge/kbTabs"
+import { isKbFindTab, parseKbTab, type KbTab } from "@/components/knowledge/kbTabs"
 import type { useKnowledge } from "./useKnowledge"
 
 export function KnowledgePage(p: ReturnType<typeof useKnowledge>) {
@@ -36,6 +36,7 @@ export function KnowledgePage(p: ReturnType<typeof useKnowledge>) {
   return (
     <div className="text-foreground">
       <KbSubtabs active={tab} onSelect={goTab} />
+      {isKbFindTab(tab) ? <KbFindModeSwitch active={tab} onSelect={goTab} /> : null}
       {tab === "browse" ? <KbBrowseScreen p={p} onTab={goTab} /> : null}
       {tab === "search" ? <KbSearchScreen p={p} onTab={goTab} /> : null}
       {tab === "atoms" ? <KbAtomsScreen onTab={goTab} userId={p.userId} /> : null}

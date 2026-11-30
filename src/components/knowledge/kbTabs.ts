@@ -34,3 +34,21 @@ export function parseKbTab(raw: string | null): KbTab {
 export function kbTabHref(tab: KbTab): string {
   return tab === "browse" ? "/knowledge" : `/knowledge?tab=${tab}`
 }
+
+/** 日常主栏把文档库与全文检索收成「找资料」；上传改为文档库上的动作，不占主 Tab。?tab=search / ?tab=upload 书签仍解析。 */
+export const KB_FIND_TAB_KEYS = ["browse", "search"] as const
+
+export function isKbFindTab(tab: KbTab): tab is "browse" | "search" {
+  return tab === "browse" || tab === "search"
+}
+
+export const KB_FIND_ENTRY = {
+  key: "browse" as const,
+  label: "找资料",
+  hint: "目录找文档，或一个框搜标题与正文",
+}
+
+export const KB_PRIMARY_TABS = [
+  KB_FIND_ENTRY,
+  ...KB_TABS.filter((t) => t.key === "atoms" || t.key === "review" || t.key === "qa"),
+]
