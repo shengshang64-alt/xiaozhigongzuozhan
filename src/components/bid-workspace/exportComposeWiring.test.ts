@@ -69,6 +69,21 @@ describe("⑦ 组卷导出 · 三栏与原型一一对应", () => {
   })
 })
 
+describe("⑦ 组卷导出 · 页头「仅导出标书」导出中要有可见反馈（P27）", () => {
+  it("busy=bid 时换转圈 + 「导出中…」，与同排「导出全套文档」同口径", () => {
+    expect(SCREEN).toContain('{exportBusy === "bid" ? "导出中…" : "仅导出标书"}')
+    expect(SCREEN).toContain('{exportBusy === "all" ? "导出中…" : "导出全套文档"}')
+    // 转圈图标：两个按钮各有 busy 分支的 Loader2，且都带 animate-spin
+    const bidSpin = SCREEN.match(/exportBusy === "bid" \? <Loader2 className="mr-1\.5 h-4 w-4 animate-spin" \/>/g) ?? []
+    expect(bidSpin.length).toBe(1)
+  })
+
+  it("导出中按钮仍禁用（不给出可连点的假象），title 说明正在导出", () => {
+    expect(SCREEN).toContain("|| busy || isArchivedLocked")
+    expect(SCREEN).toContain("正在导出投标文件 Word，请稍候")
+  })
+})
+
 describe("⑦ 组卷导出 · 铁律扫描", () => {
   it("不含原型演示数字（286.0 / 12.4 MB / 46 页 / 4.2 MB）", () => {
     for (const b of ["286.0", "12.4 MB", "46 页", "4.2 MB", "2.8 MB"]) {

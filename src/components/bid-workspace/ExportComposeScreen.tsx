@@ -187,11 +187,17 @@ export function ExportComposeScreen({
             variant="outline"
             onClick={() => onExport("bid")}
             disabled={!chapters.some((c) => (c.content ?? "").trim()) || busy || isArchivedLocked}
-            title="只导出投标文件 Word（不含偏离表与各类报告）"
+            title={
+              exportBusy === "bid"
+                ? "正在导出投标文件 Word，请稍候"
+                : "只导出投标文件 Word（不含偏离表与各类报告）"
+            }
             className="border-border text-card-foreground hover:bg-secondary"
           >
-            <Download className="mr-1.5 h-4 w-4" />
-            仅导出标书
+            {/* P27：同排的「导出全套文档」在导出中会转圈并写「导出中…」，这里此前只有禁用，
+                用户看不出是正在导出还是按钮坏了。与右侧导出清单的逐行导出按钮（busyThis 转圈）同口径。 */}
+            {exportBusy === "bid" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+            {exportBusy === "bid" ? "导出中…" : "仅导出标书"}
           </Button>
           <Button
             onClick={onExportAll}
