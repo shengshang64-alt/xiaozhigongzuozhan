@@ -205,6 +205,48 @@ describe("③ 暗标闸门", () => {
     )
     expect(m.gates.find((g) => g.id === "sealed")!.status).toBe("pass")
   })
+
+  // P28：暗标闸门原本没看 formatRan——只要「有身份词」或「开了暗标」，没跑过体检也会报 pass。
+  // 这与模块头写的「未运行绝不显示成通过」相反，也比格式闸门宽松（同一份 format_report）。
+  it("开了暗标但 format_report 缺失 → not_run（不是 pass）", () => {
+    const m = buildCheckModel(
+      base({
+        format: { ...DEFAULT_FORMAT_SETTINGS, sealed: true },
+        project: project({
+          format_settings: { ...DEFAULT_FORMAT_SETTINGS, sealed: true },
+          submission_check: null,
+        }),
+      }),
+    )
+    const gate = m.gates.find((g) => g.id === "sealed")!
+    expect(gate.status).toBe("not_run")
+    expect(gate.headline).not.toContain("通过")
+    // 扫描那一行也不能报「无命中」
+    expect(gate.checks.find((c) => c.label.includes("身份词"))!.verdict).toBe("未运行")
+  })
+
+  it("未开暗标、设了身份词但 format_report 缺失 → not_run（不是 pass）", () => {
+    const m = buildCheckModel(
+      base({
+        project: project({ identity_words: "某某科技,某某集团", submission_check: null }),
+      }),
+    )
+    const gate = m.gates.find((g) => g.id === "sealed")!
+    expect(gate.status).toBe("not_run")
+    expect(gate.headline).not.toContain("通过")
+  })
+
+  it("未开暗标、设了身份词且体检已跑 → 无命中则 pass（原有通过路径不回退）", () => {
+    const m = buildCheckModel(
+      base({
+        project: project({
+          identity_words: "某某科技,某某集团",
+          submission_check: { items: [], checked_at: "x", format_report: { hits: [], checked_at: "x" } } as never,
+        }),
+      }),
+    )
+    expect(m.gates.find((g) => g.id === "sealed")!.status).toBe("pass")
+  })
 })
 
 describe("④ 格式闸门", () => {

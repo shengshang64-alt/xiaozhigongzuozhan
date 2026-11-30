@@ -263,29 +263,27 @@ export function buildCheckModel(input: BuildInput): CheckModel {
     })
   }
 
-  const sealedStatus: GateStatus = !sealedOn
-    ? identityWords.length > 0
-      ? sealedHits.length > 0
-        ? "fail"
-        : "pass"
-      : "not_run"
-    : sealedHits.length > 0
-      ? "fail"
-      : "pass"
+  // P28：「要不要扫」与「扫过没有」是两件事。原先只看前者，于是开了暗标或设了身份词、
+  // 却一次体检都没跑过（format_report 缺失），闸门照样报「通过」——与模块头的假绿禁令相反，
+  // 也比格式闸门宽松（两者读的是同一份 format_report）。命中优先（有命中必然跑过）。
+  const sealedScanApplicable = sealedOn || identityWords.length > 0
+  const sealedStatus: GateStatus =
+    sealedHits.length > 0 ? "fail" : !sealedScanApplicable || !formatRan ? "not_run" : "pass"
 
   const sealedGate: Gate = {
     id: "sealed",
     label: "暗标闸门",
     status: sealedStatus,
-    headline: sealedOn
-      ? sealedHits.length > 0
-        ? `${sealedHits.length} 处身份信息命中`
-        : "暗标脱敏检查通过"
-      : identityWords.length > 0
-        ? sealedHits.length > 0
-          ? `${sealedHits.length} 处身份词命中`
-          : "身份词扫描通过"
-        : "未开启暗标，也未设置身份词",
+    headline:
+      sealedHits.length > 0
+        ? `${sealedHits.length} 处${sealedOn ? "身份信息" : "身份词"}命中`
+        : !sealedScanApplicable
+          ? "未开启暗标，也未设置身份词"
+          : !formatRan
+            ? "还没有跑过交卷体检，暗标扫描未运行"
+            : sealedOn
+              ? "暗标脱敏检查通过"
+              : "身份词扫描通过",
     checks: [
       {
         label: "是否暗标编制",
@@ -294,13 +292,12 @@ export function buildCheckModel(input: BuildInput): CheckModel {
       },
       {
         label: "身份词 / 公司名模式扫描",
-        ok: identityWords.length === 0 && !sealedOn ? null : sealedHits.length === 0,
-        verdict:
-          identityWords.length === 0 && !sealedOn
+        ok: sealedHits.length > 0 ? false : !sealedScanApplicable || !formatRan ? null : true,
+        verdict: sealedHits.length
+          ? `${sealedHits.length} 处命中`
+          : !sealedScanApplicable || !formatRan
             ? "未运行"
-            : sealedHits.length
-              ? `${sealedHits.length} 处命中`
-              : "无命中",
+            : "无命中",
       },
     ],
   }
