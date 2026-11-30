@@ -5893,6 +5893,16 @@ const [outlineLoading, setOutlineLoading] = useState(false)
     if (merged.removedTitles.length) {
       syncParts.push(`另有 ${merged.removedTitles.length} 章大纲已无对应、已按「不删正文」保留（${merged.removedTitles.slice(0, 3).join("、")}${merged.removedTitles.length > 3 ? " 等" : ""}）`)
     }
+    // 目录匹配率 <60% 只提醒不阻断。不要另发琥珀色 toast，以免把「正文原样保留」回执压住（P20）。
+    const outlineReqText = sectionText(activeProjectRef.current?.parse_report ?? null, BID_OUTLINE_REQ_KEY).trim()
+    let matchWarning = ""
+    if (outlineReqText) {
+      const techTitles = outlineDraft.filter((n) => !isBizPart(n)).map((n) => n.title)
+      const matchRate = outlineReqMatchRate(outlineReqText, techTitles)
+      if (matchRate !== null && matchRate < 0.6) {
+        matchWarning = `大纲顶层技术章与招标规定目录匹配率仅 ${Math.round(matchRate * 100)}%（低于 60%），AI 提取目录可能存在幻想，请对照招标原文核对章节结构`
+      }
+    }
     toast.success(
       (bizCount
         ? `大纲已确认（含 ${bizCount} 个商务骨架章，线下填写），可开始逐章生成技术部分正文`
@@ -5903,6 +5913,7 @@ const [outlineLoading, setOutlineLoading] = useState(false)
         (fragmentTitles.length
           ? `；${fragmentTitles.length} 个大纲节点是招标条款原文（如「${fragmentTitles[0]}」），不是章节，未为其建章——请在大纲中手动删除或改名`
           : ""),
+      matchWarning ? { description: matchWarning, duration: 8000 } : undefined,
     )
     // 前后一致守卫（用户裁定 2026-10-15）：被跳过的节点若**带小节**，那多半是真章节被判成碎片
     // （实测事故：「质保期外运维及新增接口服务方案」以黑名单词开头、还挂着 6 个小节，被整章跳过）。
@@ -5914,17 +5925,6 @@ const [outlineLoading, setOutlineLoading] = useState(false)
           .slice(0, 3)
           .join("、")}${skippedWithChildren.length > 3 ? " 等" : ""}；请核对后改名/删除，或点「同步章节清单」重试`,
       )
-    }
-    // 第十七轮 17A：招标规定目录生效时本地核验匹配率（零 AI），<60% 仅提醒不阻断
-    const outlineReqText = sectionText(activeProjectRef.current?.parse_report ?? null, BID_OUTLINE_REQ_KEY).trim()
-    if (outlineReqText) {
-      const techTitles = outlineDraft.filter((n) => !isBizPart(n)).map((n) => n.title)
-      const matchRate = outlineReqMatchRate(outlineReqText, techTitles)
-      if (matchRate !== null && matchRate < 0.6) {
-        toast.warning(
-          `大纲顶层技术章与招标规定目录匹配率仅 ${Math.round(matchRate * 100)}%（低于 60%），AI 提取目录可能存在幻想，请对照招标原文核对章节结构`,
-        )
-      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [outlineDraft, setActiveStep, updateProject, writeStageSnapshot])
