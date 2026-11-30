@@ -51,6 +51,7 @@ import {
 } from "@/pages/BidWorkspace/techParamResponse"
 import { pickTableOfKind, tableToParamItems } from "@/pages/BidWorkspace/tenderTables"
 import { isIncompleteSectionChapter } from "@/pages/BidWorkspace/chapterCompletion"
+import { draftDeliveryConclusion } from "@/pages/BidWorkspace/draftDeliveryConclusion"
 import { summarizeBidGenFailures } from "@/pages/BidWorkspace/bidGenFailure"
 import { typeLabel } from "@/pages/SolutionStudio/solutionTypes"
 // R-302：按字符偏移定位 textarea（抽成纯函数，jsdom 单测覆盖边界）
@@ -743,6 +744,40 @@ export function ComposeStep(p: ComposeStepProps) {
             </div>
           )}
         </div>
+        {!showOutline && (
+          <div
+            className={`mt-3 rounded-lg border px-3 py-2 text-sm leading-relaxed ${
+              draftDeliveryConclusion({
+                writtenChapters: (proj.bid_chapters ?? []).filter((c) => (c.content ?? "").trim().length > 0).length,
+                totalChapters: (proj.bid_chapters ?? []).length,
+                score: p.scoreCheckup,
+                clauses: p.clauseCoverageStat,
+                uncoveredTechParams: p.techParamCoverage?.uncovered,
+              }).clear
+                ? "border-success/40 bg-success/5 text-foreground"
+                : "border-warning/40 bg-warning/5 text-foreground"
+            }`}
+            data-testid="draft-delivery-conclusion"
+          >
+            {(() => {
+              const conclusion = draftDeliveryConclusion({
+                writtenChapters: (proj.bid_chapters ?? []).filter((c) => (c.content ?? "").trim().length > 0).length,
+                totalChapters: (proj.bid_chapters ?? []).length,
+                score: p.scoreCheckup,
+                clauses: p.clauseCoverageStat,
+                uncoveredTechParams: p.techParamCoverage?.uncovered,
+              })
+              return (
+                <>
+                  <p className="font-medium">{conclusion.headline}</p>
+                  {conclusion.notes.length ? (
+                    <p className="mt-1 text-xs text-muted-foreground">{conclusion.notes.join("；")}</p>
+                  ) : null}
+                </>
+              )
+            })()}
+          </div>
+        )}
         {!showOutline && p.scoreCheckup.missingRows.length > 0 && (
           <p className="mt-2 text-xs leading-relaxed text-destructive">
             还有 {p.scoreCheckup.missingRows.length} 个评分点未写上（差 {p.scoreCheckup.techMissing} 分），优先写：

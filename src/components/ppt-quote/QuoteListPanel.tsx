@@ -147,7 +147,7 @@ export function QuoteListPanel({
                   </div>
                 </button>
                 <p className="mt-2 text-xl font-bold tabular-nums text-primary">
-                  ¥ {formatMoney(total)}
+                  {total > 0 ? `¥ ${formatMoney(total)}` : "未填金额"}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                   <span>{itemCount} 条行项</span>

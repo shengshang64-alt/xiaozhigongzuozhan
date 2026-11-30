@@ -224,7 +224,13 @@ export function EditorWorkspace(p: EditorWorkspaceProps) {
             生成架构图/流程图配图
           </label>
         </div>
+        {p.doneChapterCount === 0 && total > 0 && !p.bulkGenerating ? (
+          <p className="mt-4 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm leading-relaxed text-foreground">
+            正文还没写。可从左侧打开第 1 章逐章生成，或一次生成全部（付费前仍要确认）。
+          </p>
+        ) : null}
         {p.bulkGenerating && (
+
           <div className="mt-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">

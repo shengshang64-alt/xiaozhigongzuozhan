@@ -92,7 +92,7 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
     const deckDone = p.deckList.filter((d) => d.doc_status === "done").length
     const quoteCount = p.quoteList.length
     const sum = p.quoteList.reduce((s, q) => s + quoteTotalCents(q.groups ?? []), 0)
-    return { deckCount, deckDone, quoteCount, totalAmount: formatMoney(centsToYuan(sum)) }
+    return { deckCount, deckDone, quoteCount, totalAmount: formatMoney(centsToYuan(sum)), amountFilled: sum > 0 }
   }, [p.deckList, p.quoteList])
 
   return (
@@ -123,41 +123,9 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
             deckDone={pptStats.deckDone}
             quoteCount={pptStats.quoteCount}
             quoteTotalAmount={pptStats.totalAmount}
+            quoteAmountFilled={pptStats.amountFilled}
           />
         )}
-        {tab === "quote-list" && pptStats.quoteCount > 0 ? (
-          (() => {
-            const recent = [...p.quoteList]
-              .sort((a, b) => String(b.updated ?? "").localeCompare(String(a.updated ?? "")))
-              .slice(0, 3)
-            return (
-              <div className="mb-4 rounded-lg border border-border bg-card px-4 py-3 shadow-sm">
-                <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <ReceiptText className="h-3.5 w-3.5 text-primary" />
-                  最近报价单
-                  <span className="text-xs font-normal text-muted-foreground">最近更新的 3 份，点击直接打开</span>
-                </p>
-                <ul className="mt-2 flex flex-col gap-1">
-                  {recent.map((q) => (
-                    <li key={q.id}>
-                      <button
-                        type="button"
-                        onClick={() => openQuoteToEditor(q)}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{q.quote_name}</span>
-                        {q.version ? <span className="shrink-0 text-xs text-muted-foreground">{q.version}</span> : null}
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                          ¥ {formatMoney(centsToYuan(quoteTotalCents(q.groups ?? [])))}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-          })()
-        ) : null}
 
         {tab === "deck-editor" ? (
           /* PPT 编辑器屏：向导（新建会话）或已打开讲稿的编辑工作台；都没有时给创建入口 */

@@ -33,10 +33,18 @@ type PptStatsRowProps = {
   deckDone: number
   quoteCount: number
   quoteTotalAmount: string
+  /** 行项合计是否大于 0；为零或没有清单时展示「未填金额」，不当成总金额锚点 */
+  quoteAmountFilled: boolean
 }
 
 /** PPT 与报价 landing 统计行：真实数据口径（全量列表汇总），随当前 Tab 联动 */
-export function PptStatsRow({ view, deckCount, deckDone, quoteCount, quoteTotalAmount }: PptStatsRowProps) {
+export function PptStatsRow({ view, deckCount, deckDone, quoteCount, quoteTotalAmount, quoteAmountFilled }: PptStatsRowProps) {
+  const amountValue = quoteAmountFilled ? `¥ ${quoteTotalAmount}` : "未填金额"
+  const amountHint = quoteAmountFilled
+    ? `来自报价 Tab 的 ${quoteCount} 套清单行项合计`
+    : quoteCount > 0
+      ? "清单已建，但行项尚未填写金额"
+      : "还没有报价单"
   if (view === "deck") {
     return (
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -49,8 +57,8 @@ export function PptStatsRow({ view, deckCount, deckDone, quoteCount, quoteTotalA
         <StatCard
           icon={<Coins className="h-3.5 w-3.5" />}
           label="报价总金额"
-          value={quoteCount > 0 ? `¥ ${quoteTotalAmount}` : "0.00"}
-          hint={`来自报价 Tab 的 ${quoteCount} 套清单行项合计`}
+          value={amountValue}
+          hint={amountHint}
         />
       </div>
     )
@@ -61,7 +69,7 @@ export function PptStatsRow({ view, deckCount, deckDone, quoteCount, quoteTotalA
         icon={<ReceiptText className="h-3.5 w-3.5" />}
         label="报价清单"
         value={quoteCount}
-        hint={`累计金额 ¥ ${quoteTotalAmount} · 支持 Excel / Word 导出`}
+        hint={quoteAmountFilled ? `累计金额 ¥ ${quoteTotalAmount} · 支持 Excel / Word 导出` : "清单行项尚未填写金额 · 支持 Excel / Word 导出"}
       />
       <StatCard
         icon={<Presentation className="h-3.5 w-3.5" />}
