@@ -174,6 +174,12 @@ export function CheckGateOverview({
               <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[10.5px] font-medium text-destructive">
                 {materialStat.risky} 项有风险
               </span>
+            ) : materialStat.manual > 0 ? (
+              // 台账里没有这类物料、只是系统无法机器判定——不能显示成「无缺失」，
+              // 否则与同屏逐行的「人工确认」自相矛盾（实测合成项目 5 项全人工）。
+              <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">
+                {materialStat.manual} 项待人工备齐
+              </span>
             ) : (
               <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary">
                 无缺失

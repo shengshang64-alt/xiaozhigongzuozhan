@@ -275,7 +275,12 @@ export function materialLedgerSummary(rows: readonly MaterialItem[]): MaterialLe
 /** 系统提示条 / 状态徽标用的一句话 */
 export function materialLedgerText(s: MaterialLedgerSummary): string {
   if (!s.total) return "未解析到评分项"
-  if (!s.risky) return `材料 ${s.total} 项已核对，无缺失或过期`
+  // 全部是「人工确认」时不能说「无缺失或过期」：这类物料台账里根本没有，
+  // 只是系统无法机器判定。实测同屏会出现绿色「无缺失」+ 每行「人工确认」的自相矛盾。
+  if (!s.risky) {
+    if (s.manual > 0) return `材料 ${s.total} 项已核对，其中 ${s.manual} 项需人工备齐（台账无此类物料，不代表已备齐）`
+    return `材料 ${s.total} 项已核对，无缺失或过期`
+  }
   const parts = [`材料 ${s.total} 项`]
   const missing = s.riskyRows.filter((r) => r.state === "missing")
   const expired = s.riskyRows.filter((r) => r.state === "expired")

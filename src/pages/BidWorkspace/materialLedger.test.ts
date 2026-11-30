@@ -177,6 +177,25 @@ describe("materialLedgerSummary / text：风险排序与一句话", () => {
     expect(materialLedgerSummary(allGood).risky).toBe(0)
     expect(materialLedgerText(materialLedgerSummary(allGood))).toContain("无缺失或过期")
   })
+
+  it("全部是「人工确认」时不得说「无缺失或过期」（实测合成项目 5 项全人工，同屏绿徽标与逐行人工确认矛盾）", () => {
+    // 纯文案型评分项：inferRequiredMaterial 认不出材料名 → unknown → manual
+    const manualOnly = buildMaterialLedger(
+      [
+        item({ id: "R1", item: "总体架构合理性", score: 15, criteria: "根据总体架构合理性综合评价。" }),
+        item({ id: "B1", item: "商务部分-同类案例", score: 10, criteria: "综合评定。" }),
+      ],
+      certs,
+      TODAY,
+    )
+    expect(manualOnly.every((r) => r.state === "manual")).toBe(true)
+    const s = materialLedgerSummary(manualOnly)
+    expect(s.risky).toBe(0)
+    expect(s.manual).toBe(2)
+    const text = materialLedgerText(s)
+    expect(text).not.toContain("无缺失或过期")
+    expect(text).toContain("2 项需人工备齐")
+  })
 })
 
 describe("renderMaterialLedgerTable：导出 Word 的六列表", () => {
