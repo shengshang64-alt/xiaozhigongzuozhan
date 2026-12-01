@@ -7,9 +7,12 @@ import {
   SlideKindSchema,
   SlideRoleSchema,
   SourceRefSchema,
+  parseRefPages,
+  activeRefPage,
   type SlideKindZ,
   type SlideRoleZ,
   type SourceRefZ,
+  type OutlineRefPageZ,
 } from "./deckSchema"
 // 2026-11-04 B 项：大纲/单发提示词共用同一份页型配额文案（与确定性校正同源）
 import { kindQuotaRuleText } from "./deckOutlineQuota"
@@ -805,6 +808,10 @@ export type SlidePlan = {
   role?: SlideRoleZ
   /** 引用的素材块 */
   sourceRefs?: SourceRefZ[]
+  /** 本页挂接的参考页（确认大纲时可指定；共享库索引尚未接入） */
+  refPages?: OutlineRefPageZ[]
+  /** 生成时采用的参考页 id */
+  activeRefPageId?: string
   /** 预估内容量（字） */
   estimatedContent?: number
   /**
@@ -853,6 +860,10 @@ export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
           .filter((r): r is { success: true; data: SourceRefZ } => Boolean(r?.success))
           .map((r) => r.data)
       : []
+    const refPages = parseRefPages(rec.refPages)
+    const activeRefPageIdRaw = String(rec.activeRefPageId ?? "").trim().slice(0, 80)
+    const activeRefPageId =
+      activeRefPageIdRaw && refPages.some((p) => p.id === activeRefPageIdRaw) ? activeRefPageIdRaw : refPages[0]?.id
     // 2026-11-04 B 项：兼容旧字段 visualHint（chart|kpi|table|architecture|flow|image|text）
     // ——旧版提示词要的是 visualHint，模型可能仍按老口径返回，不能因为字段改名就丢掉页型。
     const legacyVisual = String(rec.visualHint ?? "").trim().toLowerCase()
@@ -867,6 +878,7 @@ export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
       kind,
       ...(roleRaw.success ? { role: roleRaw.data } : {}),
       ...(refsRaw.length ? { sourceRefs: refsRaw.slice(0, 8) } : {}),
+      ...(refPages.length ? { refPages, ...(activeRefPageId ? { activeRefPageId } : {}) } : {}),
       ...(imageHint ? { imageHint } : {}),
       estimatedContent: Number(rec.estimatedContent) > 0 ? Math.min(2000, Number(rec.estimatedContent)) : 0,
       ...(rec.gap === true || /缺项/.test(title) ? { gap: true as const } : {}),
@@ -1360,6 +1372,13 @@ export function buildSlideContentMessages(ctx: DeckContext, plan: SlidePlan, all
   }
   if (plan.sourceRefs?.length) {
     contentRules.push(`7. 本页引用素材：${plan.sourceRefs.map((r) => r.materialName || r.chunkId).join("、")}；内容须来自这些素材。`)
+  }
+  const refPage = activeRefPage(plan)
+  if (refPage) {
+    const loc = [refPage.sourceFile, refPage.pageNo ? `第 ${refPage.pageNo} 页` : ""].filter(Boolean).join(" ")
+    contentRules.push(
+      `8. 本页已挂参考页「${refPage.title}」${loc ? `（${loc}）` : ""}。只借鉴版式与叙述结构，不要搬用或编造参考页中的机构名、人物、金额或联系方式；配图仍只从本地素材库「01_架构图」取，不要根据参考页去搜图或生图。`,
+    )
   }
   const system = [
     deckSystem(ctx),

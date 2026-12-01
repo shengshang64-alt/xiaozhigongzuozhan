@@ -22,7 +22,7 @@
 // ---------------------------------------------------------------------------
 
 import { unzipSync, strFromU8 } from "fflate"
-import { checkAgenda, checkContentIntegrity, checkImageIntegrity, checkMasterLayout, checkTitleHierarchy } from "./pptQaChecks.js"
+import { checkAgenda, checkContentIntegrity, checkDeliveryDiscipline, checkImageIntegrity, checkMasterLayout, checkTitleHierarchy } from "./pptQaChecks.js"
 
 const SLIDE_RE = /^ppt\/slides\/slide(\d+)\.xml$/
 const SLIDE_LAYOUT_TARGET_RE = /Target="[^"]*?(slideLayout\d+\.xml)"/
@@ -104,6 +104,7 @@ export function qaPptx(pptxBytes, ctx = {}) {
   if (!parsed.ok) return { ok: false, reason: parsed.reason }
 
   const templateLayouts = parseTemplateLayouts(ctx.templateBytes)
+  const delivery = checkDeliveryDiscipline(parsed)
   const all = [
     ...checkContentIntegrity(parsed, ctx.deck ?? {}),
     // 2026-11-17：图片完整性（对齐 skill qa_image_integrity，补上此前遗漏的一项）
@@ -111,6 +112,8 @@ export function qaPptx(pptxBytes, ctx = {}) {
     ...checkMasterLayout(parsed, templateLayouts),
     ...checkTitleHierarchy(parsed),
     ...checkAgenda(parsed, ctx.deck ?? {}),
+    // 2026-12-01：反 AI 腔 / 占位清单，附加在既有 QA 之后，不替换
+    ...delivery.issues,
   ]
   const errorCount = all.filter((i) => i.severity === "error").length
   const warnCount = all.filter((i) => i.severity === "warn").length
@@ -121,6 +124,7 @@ export function qaPptx(pptxBytes, ctx = {}) {
       issues: all,
       errorCount,
       warnCount,
+      placeholderInventory: delivery.placeholderInventory,
       // 硬闸门口径：无 error 才算通过（warn 仍放行，由界面提示）
       pass: errorCount === 0,
     },
@@ -133,7 +137,7 @@ export function register({ route, readJson, send }) {
     send(res, 200, {
       ok: true,
       engine: "native-ooxml",
-      checks: ["content_integrity", "image_integrity", "master_layout", "title_hierarchy", "agenda"],
+      checks: ["content_integrity", "image_integrity", "master_layout", "title_hierarchy", "agenda", "delivery_discipline"],
     })
   })
 

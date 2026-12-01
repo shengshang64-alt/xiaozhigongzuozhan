@@ -272,3 +272,75 @@ export function checkAgenda(parsed, deck) {
   }
   return issues
 }
+
+/**
+ * 交付纪律附加检查（2026-12-01）：移植 ppt-studio `ppt_audit.py` 的
+ * 「反 AI 腔 / 禁用词 / 占位残留」口径。只追加，不替换既有内容/图片/母版/目录 QA。
+ *
+ * 占位「不出清单不交付」：每条残留占位都记入 issues，并汇总 placeholderInventory，
+ * 前端必须把清单展示出来；severity=error，硬闸门阻断导出。
+ */
+export const BANNED_AI_PHRASES = Object.freeze([
+  "话术",
+  "赋能",
+  "抓手",
+  "颗粒度",
+  "底层逻辑",
+  "全方位",
+  "一站式",
+  "匠心",
+  "经得起",
+  "可查可看可量",
+  "不是模板里的",
+  "一句顶一万",
+  "闭环思维",
+  "组合拳",
+  "护城河",
+])
+
+/** 与 ppt_audit.py 的 PLACEHOLDER_RE 同口径 */
+export const PLACEHOLDER_RE = /【待补[^】]*】|\bTODO\b|\bXX+\b|待补充|待确认数据/g
+
+/**
+ * @param {{slides?: {texts?: string[]}[]}} parsed
+ * @returns {{issues: QaIssue[], placeholderInventory: {page:number, text:string}[]}}
+ */
+export function checkDeliveryDiscipline(parsed) {
+  /** @type {QaIssue[]} */
+  const issues = []
+  /** @type {{page:number, text:string}[]} */
+  const placeholderInventory = []
+  const slides = Array.isArray(parsed?.slides) ? parsed.slides : []
+  slides.forEach((s, i) => {
+    const page = i + 1
+    const body = (s?.texts ?? []).map((t) => String(t)).join("")
+    if (!body) return
+    for (const phrase of BANNED_AI_PHRASES) {
+      if (body.includes(phrase)) {
+        issues.push({
+          page,
+          code: "qa_banned_phrase",
+          severity: "error",
+          message: `第 ${page} 页命中禁用词「${phrase}」（反 AI 腔，须改写后才能交付）`,
+        })
+      }
+    }
+    const re = new RegExp(PLACEHOLDER_RE.source, PLACEHOLDER_RE.flags)
+    const seen = new Set()
+    let m
+    while ((m = re.exec(body))) {
+      const text = m[0]
+      const key = `${page}:${text}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      placeholderInventory.push({ page, text })
+      issues.push({
+        page,
+        code: "qa_placeholder_leftover",
+        severity: "error",
+        message: `第 ${page} 页残留占位「${text}」，须补齐后才能交付（占位清单见报告）`,
+      })
+    }
+  })
+  return { issues, placeholderInventory }
+}

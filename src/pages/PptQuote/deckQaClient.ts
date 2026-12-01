@@ -23,12 +23,19 @@ export type QaIssue = {
   message: string
 }
 
+export type QaPlaceholderItem = {
+  page: number
+  text: string
+}
+
 export type QaReport = {
   pageCount: number
   issues: QaIssue[]
   errorCount: number
   warnCount: number
   pass: boolean
+  /** 残留占位清单：有条目即不可交付，须在面板上展示 */
+  placeholderInventory?: QaPlaceholderItem[]
 }
 
 export type QaCheckApiResult =
@@ -99,7 +106,11 @@ export async function qaCheckDeck(
 
 /** QA 报告 → 一行摘要（toast 用） */
 export function qaReportSummary(report: QaReport): string {
-  if (report.pass && report.warnCount === 0) return `QA 通过：${report.pageCount} 页，内容/母版/标题/目录校验均无问题`
+  const placeholders = report.placeholderInventory?.length ?? 0
+  if (report.pass && report.warnCount === 0) return `QA 通过：${report.pageCount} 页，内容/母版/标题/目录/交付纪律校验均无问题`
+  if (!report.pass && placeholders) {
+    return `QA 未通过：占位清单 ${placeholders} 项未清零，不可交付`
+  }
   if (report.pass) return `QA 通过（${report.pageCount} 页），${report.warnCount} 项提示`
   const pages = Array.from(new Set(report.issues.filter((i) => i.severity === "error").map((i) => i.page))).sort((a, b) => a - b)
   return `QA 未通过：${report.errorCount} 项错误${pages.length ? `（第 ${pages.join("、")} 页）` : ""}`

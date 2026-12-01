@@ -8,6 +8,7 @@
 //   · 页面类型 kind（决定用哪个渲染器与模板版式）
 //   · 页面顺序（上下移动 / 删除）
 //   · 每页引用了哪些素材（可查看原文片段）
+//   · 每页挂接的参考页（手动指定；共享库页级索引尚未接入，不伪造库数据）
 //
 // 关键取舍：**不在这里做内容编辑**——那属于生成后的「逐页精修」阶段。
 // 大纲阶段只解决"结构对不对"，这正是最高杠杆的干预点（结构错则整册返工）。
@@ -16,7 +17,7 @@
 import { useMemo, useState } from "react"
 import { AlertTriangle, ArrowDown, ArrowUp, BookOpen, FileText, Loader2, Sparkles, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { KIND_LABEL, SLIDE_KINDS, type SlideKindZ } from "@/pages/PptQuote/deckSchema"
+import { KIND_LABEL, SLIDE_KINDS, type SlideKindZ, activeRefPage, type OutlineRefPageZ } from "@/pages/PptQuote/deckSchema"
 import { ROLE_LABEL_CN } from "@/pages/PptQuote/deckSchema"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
 // P0-2：大纲确认时预览页型配额达标情况（与 enforceOutlineKindQuota 同源口径，改一处生效）
@@ -40,14 +41,17 @@ export function DeckOutlineStep({
   progress: string
 }) {
   const [expanded, setExpanded] = useState<number | null>(null)
+  const [editingRef, setEditingRef] = useState<number | null>(null)
+  const [refDraft, setRefDraft] = useState({ title: "", pageNo: "", sourceFile: "", note: "" })
 
   const stats = useMemo(() => {
     const kinds = new Map<string, number>()
     for (const p of outline) kinds.set(p.kind, (kinds.get(p.kind) ?? 0) + 1)
     const withRefs = outline.filter((p) => p.sourceRefs?.length).length
+    const withRefPages = outline.filter((p) => (p.refPages?.length ?? 0) > 0).length
     // 名词短语标题（缺结论感）——给个轻提示，不阻断
     const nounish = outline.filter((p) => /(背景|概述|简介|介绍|方案|架构|总结|说明|现状|需求)$/.test(p.title)).length
-    return { kinds: Array.from(kinds.entries()), withRefs, nounish }
+    return { kinds: Array.from(kinds.entries()), withRefs, withRefPages, nounish }
   }, [outline])
 
   // P0-2：页型配额预览——与 enforceOutlineKindQuota / kindQuotaRuleText 同源（kindQuotaFor）。
@@ -118,6 +122,44 @@ export function DeckOutlineStep({
     onChange(next)
   }
 
+  function openRefEditor(i: number, prefill?: OutlineRefPageZ) {
+    setEditingRef(i)
+    setRefDraft({
+      title: prefill?.title ?? "",
+      pageNo: prefill?.pageNo ? String(prefill.pageNo) : "",
+      sourceFile: prefill?.sourceFile ?? "",
+      note: prefill?.note ?? "",
+    })
+  }
+
+  function commitRefPage(i: number) {
+    const title = refDraft.title.trim()
+    if (!title) return
+    const pageNo = Number(refDraft.pageNo)
+    const ref: OutlineRefPageZ = {
+      id: `ref-${Date.now().toString(36)}`,
+      source: "manual",
+      title: title.slice(0, 200),
+      ...(refDraft.sourceFile.trim() ? { sourceFile: refDraft.sourceFile.trim().slice(0, 400) } : {}),
+      ...(Number.isFinite(pageNo) && pageNo >= 1 ? { pageNo: Math.min(500, Math.round(pageNo)) } : {}),
+      ...(refDraft.note.trim() ? { note: refDraft.note.trim().slice(0, 200) } : {}),
+    }
+    const next = outline.slice()
+    next[i] = { ...next[i], refPages: [ref], activeRefPageId: ref.id }
+    onChange(next)
+    setEditingRef(null)
+  }
+
+  function clearRefPage(i: number) {
+    const next = outline.slice()
+    const copy = { ...next[i] }
+    delete copy.refPages
+    delete copy.activeRefPageId
+    next[i] = copy
+    onChange(next)
+    if (editingRef === i) setEditingRef(null)
+  }
+
   return (
     <div className="space-y-3">
       {/* 概览 */}
@@ -132,6 +174,12 @@ export function DeckOutlineStep({
           <span className="flex items-center gap-1 text-primary">
             <BookOpen className="h-3 w-3" />
             {stats.withRefs} 页有素材引用
+          </span>
+        )}
+        {stats.withRefPages > 0 && (
+          <span className="flex items-center gap-1 text-primary">
+            <FileText className="h-3 w-3" />
+            {stats.withRefPages} 页已挂参考页
           </span>
         )}
       </div>
@@ -184,7 +232,9 @@ export function DeckOutlineStep({
 
       {/* 页面列表 */}
       <ul className="divide-y divide-border/60 rounded-md border border-border/60">
-        {outline.map((p, i) => (
+        {outline.map((p, i) => {
+          const ref = activeRefPage(p)
+          return (
           <li
             key={p.id || i}
             className="px-3 py-2"
@@ -245,6 +295,113 @@ export function DeckOutlineStep({
                     ))}
                   </ul>
                 ) : null}
+                {/* 参考页：确认大纲时可挂/替换，生成时只借鉴版式，不接入生图 */}
+                <div className="mt-1 space-y-1" data-testid="outline-ref-page">
+                  {ref ? (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        参考页：{ref.title}
+                        {ref.pageNo ? ` · 第 ${ref.pageNo} 页` : ""}
+                      </span>
+                      <span className="rounded bg-muted px-1 py-0.5">{ref.source === "library-index" ? "共享库" : "手动"}</span>
+                      <button
+                        type="button"
+                        onClick={() => openRefEditor(i, ref)}
+                        className="rounded px-1 text-primary hover:bg-primary/10"
+                      >
+                        替换参考页
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => clearRefPage(i)}
+                        className="rounded px-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        清除参考页
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => openRefEditor(i)}
+                      className="rounded px-1 text-[10px] text-primary hover:bg-primary/10"
+                    >
+                      挂参考页
+                    </button>
+                  )}
+                  {editingRef === i ? (
+                    <div className="space-y-1.5 rounded-md border border-border bg-muted/40 p-2">
+                      <p className="text-[10px] leading-relaxed text-muted-foreground">
+                        共享库页级索引尚未接入，请先手填参考页标题与页码。生成时只借鉴版式与叙述结构，不会搬用原页中的机构名或数据，也不会按参考页搜图或生图。
+                      </p>
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] text-muted-foreground">来源</span>
+                        <select
+                          defaultValue="manual"
+                          className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
+                          aria-label="参考页来源"
+                        >
+                          <option value="manual">手动指定</option>
+                          <option value="library-index" disabled>
+                            从共享库索引选择（尚未接入）
+                          </option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] text-muted-foreground">参考页标题 *</span>
+                        <input
+                          value={refDraft.title}
+                          onChange={(e) => setRefDraft((d) => ({ ...d, title: e.target.value }))}
+                          aria-label="参考页标题"
+                          className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
+                          placeholder="如：总体架构示意页"
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="block">
+                          <span className="mb-0.5 block text-[10px] text-muted-foreground">源文件页码</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={refDraft.pageNo}
+                            onChange={(e) => setRefDraft((d) => ({ ...d, pageNo: e.target.value }))}
+                            aria-label="源文件页码"
+                            className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
+                            placeholder="选填"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-0.5 block text-[10px] text-muted-foreground">源文件名</span>
+                          <input
+                            value={refDraft.sourceFile}
+                            onChange={(e) => setRefDraft((d) => ({ ...d, sourceFile: e.target.value }))}
+                            aria-label="源文件名"
+                            className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
+                            placeholder="选填"
+                          />
+                        </label>
+                      </div>
+                      <label className="block">
+                        <span className="mb-0.5 block text-[10px] text-muted-foreground">备注</span>
+                        <input
+                          value={refDraft.note}
+                          onChange={(e) => setRefDraft((d) => ({ ...d, note: e.target.value }))}
+                          aria-label="参考页备注"
+                          className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
+                          placeholder="选填，如：只借鉴分层版式"
+                        />
+                      </label>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <Button type="button" size="sm" onClick={() => commitRefPage(i)} disabled={!refDraft.title.trim()}>
+                          确认挂接
+                        </Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setEditingRef(null)}>
+                          取消
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
               </div>
               {/* 操作 */}
               <div className="flex shrink-0 items-center gap-0.5">
@@ -278,7 +435,8 @@ export function DeckOutlineStep({
               </div>
             </div>
           </li>
-        ))}
+          )
+        })}
       </ul>
 
       {/* 操作区 */}
@@ -294,7 +452,7 @@ export function DeckOutlineStep({
       </div>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
         确认后才会调用 AI 逐页填充内容（按实际 token 扣费）。页面类型决定用哪个渲染器与模板版式，
-        内容不适合图表时建议改回「要点页」，避免为了配图而编造数据。
+        内容不适合图表时建议改回「要点页」，避免为了配图而编造数据。已挂参考页只用于借鉴版式，不会自动出图。
       </p>
     </div>
   )

@@ -101,6 +101,55 @@ export const SourceRefSchema = z.object({
 })
 export type SourceRefZ = z.infer<typeof SourceRefSchema>
 
+/**
+ * 大纲页挂接的参考页。当前只支持手动指定；字段形状预留共享库页级索引，
+ * 不要在没有索引时伪造库数据。
+ */
+export const REF_PAGE_SOURCES = ["manual", "library-index"] as const
+
+export const OutlineRefPageSchema = z.object({
+  id: z.string().min(1).max(80),
+  source: z.enum(REF_PAGE_SOURCES).default("manual"),
+  /** 展示标题（手填，或将来自索引的页标题） */
+  title: z.string().min(1).max(200),
+  /** 源文件标识：接索引后用文件哈希/相对路径；现在可手填文件名 */
+  sourceFile: z.string().max(400).optional(),
+  /** 源文件内的页码（1 基） */
+  pageNo: z.number().int().min(1).max(500).optional(),
+  /** 缩略图路径（接索引后使用，现在不要填写假路径） */
+  thumbPath: z.string().max(500).optional(),
+  /** 版式标签：流程/卡片/指标/图文/架构/表格 */
+  layoutTag: z.string().max(80).optional(),
+  /** 内容年份，政策/案例页用 */
+  year: z.number().int().min(1990).max(2100).optional(),
+  note: z.string().max(200).optional(),
+})
+export type OutlineRefPageZ = z.infer<typeof OutlineRefPageSchema>
+
+export function parseRefPages(raw: unknown): OutlineRefPageZ[] {
+  if (!Array.isArray(raw)) return []
+  const out: OutlineRefPageZ[] = []
+  for (const item of raw) {
+    const r = OutlineRefPageSchema.safeParse(item)
+    if (r.success) out.push(r.data)
+    if (out.length >= 3) break
+  }
+  return out
+}
+
+export function activeRefPage(plan: {
+  refPages?: OutlineRefPageZ[]
+  activeRefPageId?: string
+}): OutlineRefPageZ | undefined {
+  const pages = plan.refPages ?? []
+  if (!pages.length) return undefined
+  if (plan.activeRefPageId) {
+    const hit = pages.find((p) => p.id === plan.activeRefPageId)
+    if (hit) return hit
+  }
+  return pages[0]
+}
+
 // ===========================================================================
 // 二、各 kind 的负载结构
 // ===========================================================================
@@ -225,6 +274,10 @@ export const SlideOutlineSchema = z.object({
   sourceRefs: z.array(SourceRefSchema).max(8).default([]),
   /** 预估内容量（字数），用于判断是否需要拆页 */
   estimatedContent: z.number().int().min(0).max(2000).default(0),
+  /** 本页挂接的参考页（手动指定；共享库索引尚未接入） */
+  refPages: z.array(OutlineRefPageSchema).max(3).default([]),
+  /** 生成时采用的参考页 id，缺省取 refPages[0] */
+  activeRefPageId: z.string().max(80).optional(),
 })
 export type SlideOutlineZ = z.infer<typeof SlideOutlineSchema>
 
