@@ -506,6 +506,39 @@ export function useMaterialLibrary() {
     }
   }, [trashedView])
 
+  const ingestGammaArchitecture = useCallback(
+    async (input: {
+      dataUrl: string
+      name: string
+      prompt: string
+      width?: number
+      height?: number
+    }): Promise<{ duplicated: boolean }> => {
+      const tags = ["架构图", "Gamma"]
+      const extra = (input.name || input.prompt || "")
+        .split(/[,，\s]+/)
+        .map((t) => t.trim())
+        .filter((t) => t && t.length <= 12)
+        .slice(0, 4)
+      const r = await ingestDataUrl({
+        dataUrl: input.dataUrl,
+        name: (input.name || "").trim() || "Gamma 架构图",
+        category: "01_架构图",
+        tags: [...new Set([...tags, ...extra])].slice(0, 8),
+        source: "manual",
+        sourceUrl: "https://public-api.gamma.app/v1.0/images",
+        license: "Gamma 官方生图",
+        licenseChecked: true,
+        photographer: "Gamma",
+        width: input.width,
+        height: input.height,
+      })
+      await Promise.all([loadItems(1), loadStats()])
+      return r
+    },
+    [ingestDataUrl, loadItems, loadStats],
+  )
+
   return {
     // 列表
     items, itemsLoading, itemsLoaded, totalItems, hasMore, loadMore,
@@ -524,6 +557,8 @@ export function useMaterialLibrary() {
     internalSources, upsertInternalSource, removeInternalSource, importFromInternalSource, internalBusy, internalProgress,
     // 设置/导出
     setProviderKey, exportIndex,
+    // Gamma 官方架构图生图（密钥在 sidecar，这里只负责入库到 01_架构图）
+    ingestGammaArchitecture,
   }
 }
 

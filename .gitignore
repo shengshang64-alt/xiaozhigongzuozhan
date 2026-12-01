@@ -79,3 +79,6 @@ pocketbase/export-store/
 .scratch/
 # 根目录散落的 .scratch-* 临时文件（.scratch/ 目录之外的历史写法），同口径不入库
 .scratch-*
+# sidecar 服务端密钥（Gamma 官方架构图等，禁止入库）
+vibex-local/sidecar/secrets/*
+!vibex-local/sidecar/secrets/README.md

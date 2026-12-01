@@ -17,6 +17,7 @@ import { statBytes, statText } from "./materialCore"
 import { MATERIAL_CATEGORIES, MATERIAL_SOURCE_LABELS, type InternalSourceConfig } from "./materialTypes"
 import type { UseMaterialLibrary } from "./useMaterialLibrary"
 import { getImageSearchKey } from "@/pages/PptQuote/imageSearch"
+import { GammaArchitecturePanel } from "./GammaArchitecturePanel"
 
 function Panel({
   icon,
@@ -134,7 +135,7 @@ export function MaterialSettingsScreen({ p }: { p: UseMaterialLibrary }) {
         desc={
           <>
             这一屏管的是<b className="font-semibold text-foreground">库的地基</b>：图库 Key、内部源、分类体系与回收站。
-            日常入库与整理在「素材总览」和「导入」里做，这里不用天天来。
+            Gamma 官方架构图生图是否已在服务端配置密钥也在这里查看。日常入库与整理在「素材总览」和「导入」里做，这里不用天天来。
           </>
         }
         meta={
@@ -233,6 +234,8 @@ export function MaterialSettingsScreen({ p }: { p: UseMaterialLibrary }) {
             </Button>
           </div>
         </Panel>
+
+        <GammaArchitecturePanel variant="status" />
 
         {/* 图库 Key */}
         <Panel icon={<KeyRound className="h-4 w-4" />} title="图库 API Key" sub="存本机 localStorage">

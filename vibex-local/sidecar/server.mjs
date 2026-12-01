@@ -102,6 +102,8 @@ async function loadModules() {
     "./modules/wpsExport.js",
     // AI 绘图 Provider（2026-10-30：密钥只在服务端环境变量，前端不碰）
     "./modules/aiImage.js",
+    // Gamma 官方架构图生图（密钥只在服务端秘密存储，不接产品界面/资质/Logo）
+    "./modules/gammaArchitecture.js",
   ]
   const loaded = []
   for (const m of modules) {

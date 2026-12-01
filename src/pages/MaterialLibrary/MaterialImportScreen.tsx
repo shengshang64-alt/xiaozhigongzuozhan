@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { statText } from "./materialCore"
 import { MATERIAL_CATEGORIES } from "./materialTypes"
 import type { UseMaterialLibrary } from "./useMaterialLibrary"
+import { GammaArchitecturePanel } from "./GammaArchitecturePanel"
 
 export function MaterialImportScreen({ p }: { p: UseMaterialLibrary }) {
   const navigate = useNavigate()
@@ -123,6 +124,8 @@ export function MaterialImportScreen({ p }: { p: UseMaterialLibrary }) {
               </p>
             </div>
           </section>
+
+          <GammaArchitecturePanel variant="generate" onIngest={p.ingestGammaArchitecture} />
 
           {/* ② 进度 / 已选文件 */}
           <section className="rounded-lg border border-border bg-card shadow-sm">
