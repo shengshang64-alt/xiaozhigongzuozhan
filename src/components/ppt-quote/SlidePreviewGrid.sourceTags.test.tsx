@@ -4,9 +4,9 @@
 // 为什么补这一层：预览缩略图是用户唯一能「扫一遍就知道哪几页有问题」的地方。
 // 之前只有页型徽标与「缺图示」，来源（知识库 / 本地架构图 / 用户素材）与
 // 「缺本地架构图」都不可见，用户必须逐页点进去才知道这页有没有本地依据。
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { SlidePreviewGrid } from "./SlidePreviewGrid"
 import type { Slide } from "@/pages/PptQuote/pptQuoteTypes"
 
@@ -139,5 +139,53 @@ describe("slide 来源标记", () => {
       />,
     )
     expect(screen.queryByText("缺本地架构图")).not.toBeInTheDocument()
+  })
+})
+
+it("抽到模版页时显示模版来源，匹配不到显示缺现成页", () => {
+    const { rerender } = render(
+      <SlidePreviewGrid
+        deckName="合成册"
+        onEdit={noop}
+        slides={[slide({ id: "s8", title: "平台总体架构", libraryScene: { status: "matched", fileName: "04-总体架构.pptx", sceneLabel: "总体架构" } })]}
+      />,
+    )
+    expect(screen.getByText(/04-总体架构/)).toBeInTheDocument()
+    rerender(
+      <SlidePreviewGrid
+        deckName="合成册"
+        onEdit={noop}
+        slides={[slide({ id: "s9", title: "谢谢聆听", libraryScene: { status: "missing" } })]}
+      />,
+    )
+    expect(screen.getByText("缺现成页")).toBeInTheDocument()
+  })
+
+describe("预览多选按意见重新生成", () => {
+  it("勾选页并填写修改意见后才能重新生成所选页", () => {
+    const onRegen = vi.fn()
+    // vi imported below if missing — inject import if needed
+    render(
+      <SlidePreviewGrid
+        deckName="合成册"
+        onEdit={noop}
+        onRegenerateSelected={onRegen}
+        slides={[
+          slide({ id: "s-a", title: "总体架构" }),
+          slide({ id: "s-b", title: "分期路径" }),
+        ]}
+      />,
+    )
+    expect(screen.getByTestId("preview-regen-bar")).toBeInTheDocument()
+    const go = screen.getByRole("button", { name: "按意见重新生成所选页" })
+    expect(go).toBeDisabled()
+    fireEvent.click(screen.getByLabelText("选择第 1 页重新生成"))
+    fireEvent.change(screen.getByLabelText("所选页的修改意见"), {
+      target: { value: "标题再短一点，换一张分层架构图" },
+    })
+    const ready = screen.getByRole("button", { name: "按意见重新生成所选页（1）" })
+    expect(ready).toBeEnabled()
+    fireEvent.click(ready)
+    expect(onRegen).toHaveBeenCalledWith(["s-a"], "标题再短一点，换一张分层架构图")
   })
 })

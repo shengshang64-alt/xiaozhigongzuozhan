@@ -11,6 +11,8 @@ import { applyRestyle, downloadPptxBytes, fileToBase64, inspectRestyleSource, ty
 import { loadBuiltinTemplateBytes } from "@/pages/PptQuote/builtinTemplates"
 import { qaCheckDeck, type QaReport } from "@/pages/PptQuote/deckQaClient"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
+import type { DeckFillMode } from "@/pages/PptQuote/deckFillMode"
+import { FillModePicker } from "./FillModePicker"
 import type { TemplateOutline } from "@/pages/PptQuote/templateLayouts"
 import type { TemplateMappingZ } from "@/pages/PptQuote/deckSchema"
 
@@ -45,6 +47,8 @@ type NewDeckWizardProps = {
   /** 整册配图开关（2026-11-19：只取本地 01_架构图；"search+ai" 保留为兼容值，行为同 "search"） */
   autoFigureMode: "off" | "search" | "search+ai"
   setAutoFigureMode: (v: "off" | "search" | "search+ai") => void
+  fillMode: DeckFillMode | null
+  setFillMode: (v: DeckFillMode) => void
   // 2026-10-30 四步向导：素材 / 模板 / 大纲
   templateName?: string | null
   templateOutline?: TemplateOutline | null
@@ -97,6 +101,8 @@ export function NewDeckWizard({
   deckPickerSlot,
   autoFigureMode,
   setAutoFigureMode,
+  fillMode,
+  setFillMode,
   templateName = null,
   templateOutline = null,
   layoutMapping = {},
@@ -380,6 +386,8 @@ export function NewDeckWizard({
               onBack={() => setStep(3)}
               generating={deckGenerating}
               progress={deckProgress}
+              fillMode={fillMode}
+              onFillModeChange={setFillMode}
             />
           ) : (
             <div className="space-y-3">
@@ -631,6 +639,9 @@ export function NewDeckWizard({
             </p>
 
             {/* 整册配图来源（2026-11-19：只取本地架构图，不联网、不生图） */}
+            <div className="mt-3.5">
+              <FillModePicker value={fillMode} onChange={setFillMode} disabled={deckGenerating} id="wizard-fill-mode" />
+            </div>
             <div className="mt-3.5 rounded-md border border-border bg-muted/40 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
@@ -644,13 +655,13 @@ export function NewDeckWizard({
                   className="ml-auto h-7 rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                 >
                   <option value="off">不自动（逐页手动）</option>
-                  <option value="search">生成后自动匹配本地架构图</option>
+                  <option value="search">生成后自动配图（模版图 → 本地架构图 → AI 生图）</option>
                 </select>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 {autoFigureMode === "off"
                   ? "不自动配图，生成后在编辑器逐页手动匹配或上传。"
-                  : "只匹配素材库里分类为「01_架构图」的图；配不上的页标「缺本地架构图」，改用自绘架构/流程/表格页。不联网搜图、不生成 AI 插画，产品界面/资质/Logo 也不会生图。"}
+                  : "先用模版自带图，再匹配素材库「01_架构图」；都找不到再走 AI 生图补流程图/架构图。不用网图或氛围图，产品界面/资质/Logo 也不会生图。"}
               </p>
             </div>
             {deckGenerating && (
@@ -664,7 +675,7 @@ export function NewDeckWizard({
             <button
               type="button"
               onClick={onGenerate}
-              disabled={deckGenerating || !wTopic.trim()}
+              disabled={deckGenerating || !wTopic.trim() || !fillMode}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-md transition-all hover:bg-primary/90 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               {deckGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

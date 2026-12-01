@@ -18,6 +18,7 @@ import {
   type QuoteItem,
   type QuoteRecord,
 } from "./pptQuoteTypes"
+import { sanitizeDeck } from "./pptQuoteTypes"
 import type { CheckProduct, ChecklistLine } from "@/pages/SolutionStudio/checklistTypes"
 
 // ---------------------------------------------------------------------------
@@ -576,3 +577,51 @@ describe("normalizeDiscount（R285 折扣单一口径）", () => {
     expect(itemSubtotal(out.groups[0].items[0])).toBe(1200)
   })
 })
+
+describe("sanitizeDeck 保留 kind / sourceRefs / 模版来源", () => {
+  it("往返后不丢掉 libraryScene、refPages、kind 和 sourceRefs", () => {
+    const rec = sanitizeDeck({
+      id: "d1",
+      rh_user_id: "u1",
+      deck_name: "示意册",
+      deck_type: "planning",
+      audience: "信息科",
+      duration_min: 15,
+      material_ref: "",
+      doc_status: "done",
+      created: "",
+      updated: "",
+      slides: [
+        {
+          id: "s1",
+          title: "平台总体架构分三层",
+          bullets: ["渠道层"],
+          notes: "讲分层",
+          kind: "architecture",
+          sourceRefs: [{ chunkId: "c1", materialName: "示意素材", excerpt: "片段", kind: "content" }],
+          libraryScene: { status: "matched", fileName: "04-总体架构.pptx", sceneLabel: "总体架构" },
+          refPages: [{ id: "p1", source: "library-index", title: "分层", sourceFile: "04-总体架构.pptx", pageNo: 1 }],
+          activeRefPageId: "p1",
+          fillMode: "template",
+          imageSource: "template",
+        },
+        {
+          id: "s2",
+          title: "谢谢聆听",
+          bullets: ["请提问"],
+          notes: "",
+          kind: "summary",
+          libraryScene: { status: "missing" },
+          fillMode: "template",
+        },
+      ],
+    } as never)
+    expect(rec.slides[0].kind).toBe("architecture")
+    expect(rec.slides[0].sourceRefs?.[0].chunkId).toBe("c1")
+    expect(rec.slides[0].libraryScene?.fileName).toBe("04-总体架构.pptx")
+    expect(rec.slides[0].refPages?.[0].pageNo).toBe(1)
+    expect(rec.slides[0].fillMode).toBe("template")
+    expect(rec.slides[1].libraryScene?.status).toBe("missing")
+  })
+})
+

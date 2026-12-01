@@ -98,6 +98,12 @@ export type Slide = {
   pendingFields?: string[]
   /** 该页既定 kind（来自大纲，渲染与校验用） */
   kind?: SlideKindZ
+  /** 抽到的场景模版；编辑页据此显示来源或「缺现成页」 */
+  libraryScene?: LibrarySceneInfo
+  refPages?: OutlineRefPageZ[]
+  activeRefPageId?: string
+  fillMode?: "template" | "free"
+  imageSource?: "template" | "local" | "ai" | "none"
 }
 
 /** 页面切换动画（deck 级，导出时注入 OOXML <p:transition>；应用内放映同步） */
@@ -691,6 +697,35 @@ function slideVisual(s: Partial<Slide>): Partial<Slide> {
   return extras
 }
 
+export function pickSlideProvenance(s: Partial<Slide> | Record<string, unknown>): Partial<Slide> {
+  const rec = (s && typeof s === "object" ? s : {}) as Record<string, unknown>
+  const extras: Partial<Slide> = {}
+  const kindParsed = SlideKindSchema.safeParse(rec.kind)
+  if (kindParsed.success) extras.kind = kindParsed.data
+  const role = normalizeSlideRole(rec.role)
+  if (role) extras.role = role
+  if (Array.isArray(rec.sourceRefs)) {
+    const refs = rec.sourceRefs
+      .map((r) => SourceRefSchema.safeParse(r))
+      .filter((r): r is { success: true; data: SourceRefZ } => r.success)
+      .map((r) => r.data)
+    if (refs.length) extras.sourceRefs = refs.slice(0, 8)
+  }
+  const refPages = parseRefPages(rec.refPages)
+  if (refPages.length) {
+    const active = String(rec.activeRefPageId ?? "").trim().slice(0, 80)
+    extras.refPages = refPages
+    extras.activeRefPageId = active && refPages.some((p) => p.id === active) ? active : refPages[0].id
+  }
+  const scene = parseLibraryScene(rec.libraryScene)
+  if (scene) extras.libraryScene = scene
+  if (rec.fillMode === "template" || rec.fillMode === "free") extras.fillMode = rec.fillMode
+  if (rec.imageSource === "template" || rec.imageSource === "local" || rec.imageSource === "ai" || rec.imageSource === "none") {
+    extras.imageSource = rec.imageSource
+  }
+  return extras
+}
+
 export function sanitizeDeck(rec: DeckRecord): DeckRecord {
   let slides = rec.slides as unknown
   if (typeof slides === "string") {
@@ -709,6 +744,7 @@ export function sanitizeDeck(rec: DeckRecord): DeckRecord {
       bullets: Array.isArray(s.bullets) ? s.bullets.map((b) => String(b)) : [],
       notes: String(s.notes ?? ""),
       ...slideVisual(s),
+      ...pickSlideProvenance(s),
     })),
     duration_min: Number(rec.duration_min) || 10,
   }
@@ -850,7 +886,7 @@ export const KIND_LABEL_CN: Record<SlideKindZ, string> = KIND_LABEL
  * 但推断结果会在返回值里标注 `inferred: true`，供界面提示用户复核。
  */
 
-function parseLibraryScene(raw: unknown): LibrarySceneInfo | undefined {
+export function parseLibraryScene(raw: unknown): LibrarySceneInfo | undefined {
   if (!raw || typeof raw !== "object") return undefined
   const rec = raw as Record<string, unknown>
   const status = rec.status

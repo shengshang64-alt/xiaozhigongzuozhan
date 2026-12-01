@@ -17,8 +17,7 @@ import { useCostConfirm } from "@/hooks/useCostConfirm"
 import { useScopeSkills } from "@/hooks/useScopeSkills"
 import { injectSkillBlock, skillBlockFor, skillCostSuffix, type SkillScope } from "@/lib/skillCore"
 import { makeUid, type Chapter, type OutlineNode } from "@/pages/SolutionStudio/solutionTypes"
-// 2026-11-19：整册生成与单页配图都不再联网搜图/生图，只保留 provider 类型给向导控件用
-// 整册配图（2026-11-19）：只从本地素材库「01_架构图」取；配不上标缺，不联网、不生图
+// 2026-12-01：配图顺序改为模版自带图 → 本地 01_架构图 → 找不到再 AI 生图；仍不联网搜氛围图
 import {
   decideLocalArchitectureAction,
   localArchitectureAlt,
@@ -43,7 +42,13 @@ import {
 } from "./deckTheme"
 import { finalizeFidelityProbe, probeTemplateFacts } from "./deckFidelityProbe"
 import { findBuiltinTemplate, loadBuiltinTemplateBytes, BUILTIN_DECK_TEMPLATES } from "./builtinTemplates"
-import { attachLibrarySceneRefs } from "./attachLibrarySceneRefs"
+import { attachLibrarySceneRefs, applyPlanProvenanceToSlides } from "./attachLibrarySceneRefs"
+import { generateAiImage } from "./aiImageProvider"
+import { inferEditorFillMode, mustAttachLibraryScenes, requireFillMode, type DeckFillMode } from "./deckFillMode"
+import { applyDeckTextPolicy } from "./deckTightenText"
+import { decideSlideImageAction, downgradeImagelessLayout, markSlideAiImageFailed, markSlideImageSource } from "./deckImagePipeline"
+import { applyTemplateImagesToSlides } from "./deckLibraryFill"
+import { buildRegenMessagesPrefix, decideRegenPolicy, selectedSlidesForRegen } from "./deckRegeneratePolicy"
 import {
   buildSlideContentMessages,
   buildDeckOutlineMessages,
@@ -593,6 +598,7 @@ export function usePptQuote() {
   //   "search"     生成后自动匹配本地素材库「01_架构图」，配不上标缺
   //   "search+ai"  兼容旧值：2026-11-19 起与 "search" 行为一致（网图/AI 插画已停用）
   const [autoFigureMode, setAutoFigureMode] = useState<"off" | "search" | "search+ai">("search")
+  const [fillMode, setFillMode] = useState<DeckFillMode | null>(null)
   // 逐页匹配的当页 busy 状态（0 = 闲置；kind 沿用 "search" 以免改动展示层契约）
   const [slideFigureBusy, setSlideFigureBusy] = useState<{ index: number; kind: "search" | "" }>({ index: -1, kind: "" })
   // TDZ 规避：`runAutoFigure` 定义在 `doGenerateDeck` 之后，deps 数组不能直接引用；
@@ -732,38 +738,28 @@ export function usePptQuote() {
        * 抽成内部函数是为了让单发路径在「模型严重偷懒」时能**回退到它**重做，
        * 而不是补一堆空占位糊弄（2026-11-05 修，详见下方 decideSingleCallOutcome 注释）。
        */
-      const generateByPages = async (): Promise<Slide[]> => {
+      const buildAttachedPlan = async (): Promise<SlidePlan[]> => {
+        // 一键直出即使 ≤10 页单发全册成功，也必须先抽场景模版，不能再跳过 attachLibrarySceneRefs
+        if (!mustAttachLibraryScenes({ pageCount, fillMode })) {
+          throw new Error("生成前需要先抽取场景模版")
+        }
         setDeckProgress("正在生成整体大纲…")
         const outlineText = await llmGenerate(buildDeckOutlineMessages(ctx, pageCount), MAX_TOKENS_OUTLINE, "ppt-deck", activeModelRef.current)
         const rawPlan: SlidePlan[] = enforceOutlineQuotaWithToast(
           normalizeSlidePlan(parseJsonLoose(outlineText), pageCount),
           pageCount,
         )
-        // 2026-11-05 修（真实生成暴露）：大纲路径**完全没有页数校验**。
-        // 实测要 10 页、大纲只给 3 页 → 逐页生成 3 页 → 落库 3 页册子，
-        // 界面上"目标 10 页"却只出 3 页，且没有任何提示。
-        // 单发路径此前已修（decideSingleCallOutcome），大纲路径漏了，这里补同口径处置。
-        //
-        // 2026-11-05 再修（真实生成暴露）：上一版**只弹了警告、没有真的补页**——
-        // 文案写着「将补齐 N 页占位」，代码里却没有补齐动作，实测要 10 页时
-        // 大纲只给 1 页 → 最终落库 1 页册子，用户拿到一份只有封面的 PPT。
-        // 这是"提示与实际行为不符"，比不提示更糟。现在真的补：
-        //   · 缺一点（≤20%）→ 补占位页
-        //   · 缺太多（>20%）→ 也补到位，但明确告知这是占位、需逐页补全
-        //（不整册重做大纲：重做要再烧一次钱，且模型不保证第二次给够页数。）
         const outlineVerdict = decideSingleCallOutcome(rawPlan.length, pageCount)
         let planWithFloor: SlidePlan[] = rawPlan
         if (outlineVerdict.action !== "accept") {
           const missing = pageCount - rawPlan.length
           const ph = buildPlaceholderSlides(missing)
-          // 占位页转成 SlidePlan（只带标题与 kind），插在结尾页之前
           const phPlans: SlidePlan[] = ph.map((s) => ({
             id: s.id,
             title: s.title,
             intent: "",
             kind: "bullets" as const,
           }))
-          // 找结尾页（summary / 标题像致谢）之前的插入点
           const closeIdx = rawPlan.findIndex(
             (p, i) => i === rawPlan.length - 1 && (p.kind === "summary" || /谢谢|致谢|Q\s*&\s*A|提问/i.test(p.title)),
           )
@@ -773,32 +769,24 @@ export function usePptQuote() {
             `AI 本次大纲只给了 ${outlineVerdict.got} 页（目标 ${pageCount} 页），已补齐 ${missing} 页占位，可在编辑器逐页「AI 补全」`,
           )
         }
-        // 2026-10-30 素材检索接入：把大纲每页与该页相关的素材片段挂到 sourceRefs。
-        // 这样逐页生成时只塞这几段（不塞全文），且落库后可追溯到具体素材段落。
         const withSourceRefs = hasMaterials() ? attachSourceRefs(planWithFloor, 3) : planWithFloor
-        // 一键直出仍走既有确认旁路，不为它新开一条；生成前同样按场景抽取，保证口径一致
+        setDeckProgress("正在按场景文件抽取现成参考页…")
         const plan: SlidePlan[] = await attachLibrarySceneRefs(withSourceRefs)
-        const allTitles = plan.map((p) => p.title)
         if (hasMaterials()) {
           const refCount = plan.reduce((n, p) => n + (p.sourceRefs?.length ?? 0), 0)
           if (refCount > 0) setDeckProgress(`已从素材库为 ${plan.filter((p) => p.sourceRefs?.length).length} 页召回参考片段`)
         }
-        // ---------------------------------------------------------------------
-        // 2026-10-30 重构（问题 4）：逐页生成 + Schema 校验 + 单页重试
-        //
-        // 原实现：8 页/批，整批重试。问题有二：
-        //   ① 某一页内容不合法，整批 8 页都要重试（费钱、且可能反复失败）；
-        //   ② 只做手写容错解析，非法字段被静默吞掉，无法定位是哪页哪字段坏了。
-        // 现改为：**默认 1 页/批**（并发 2 页提升吞吐），每页独立校验与重试，
-        // 单页失败只影响该页（留占位），其余页照常，且报错能指明页码与字段。
-        // ---------------------------------------------------------------------
+        return plan
+      }
+
+      const generateByPages = async (plan: SlidePlan[]): Promise<Slide[]> => {
+        const allTitles = plan.map((p) => p.title)
         const results = await generateSlidesByPage({
           plan,
           allTitles,
           concurrency: 2,
           maxAttempts: 2,
           buildMessages: (one) => buildSlideContentMessages(withPageAtoms(ctx, baseMaterial, pageAtoms, one.title), one, allTitles),
-          // P0-3：把该页注入过的知识原子写进 sourceRefs（PPT 预览/检查页可追溯来源）
           atomRefsFor: (one) => atomSourceRefsForPage(pageAtoms, one.title),
           callLlm: (msgs) => llmGenerate(msgs, MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current),
           onProgress: (done, total, title, retrying) =>
@@ -814,7 +802,8 @@ export function usePptQuote() {
             out.push(r.slide)
           } else {
             out.push(emptySlide(r.plan.title))
-            placeholderCount += 1          }
+            placeholderCount += 1
+          }
         })
         const failedCount = results.filter((r) => !r.slide).length
         if (failedCount) {
@@ -824,18 +813,11 @@ export function usePptQuote() {
           )
         }
         if (!out.length || placeholderCount === out.length) throw new Error("PPT 逐页生成均未成功，请稍后重试")
-        return out
+        return applyPlanProvenanceToSlides(out, plan)
       }
 
+      const attachedPlan = await buildAttachedPlan()
       if (pageCount <= SINGLE_CALL_MAX_PAGES) {
-        // 2026-11-21 修：单发路径（≤10 页，最常见）此前**完全丢掉按页知识原子**——
-        // fetchMaterialParts 已经把 atoms 取回来了，但只有逐页路径用 withPageAtoms 消费，
-        // 单发路径只把 base 塞进 ctx.materialText，于是这一档 PPT 从来不带知识库依据，
-        // 页面上也没有来源标记（用户看到的就是"像通用作文"）。
-        //
-        // 修法分两步，都不改模型契约：
-        //   ① 组装时把全册原子的去重合集拼进素材（单发是一次调用生成全册，无法按页拆）；
-        //   ② 生成后按页标题回填 sourceRefs（与逐页路径同源），让来源在预览/检查页可追溯。
         const singleCallAtoms = [...pageAtoms.values()].flat()
         const singleCtx = singleCallAtoms.length
           ? (() => {
@@ -852,44 +834,28 @@ ${block}` }
           async (attempt) => {
             setDeckProgress(attempt === 0 ? `正在生成 ${pageCount} 页内容…` : "生成未完成，正在自动重试…")
             const text = await llmGenerate(buildDeckSingleMessages(singleCtx, pageCount), MAX_TOKENS_LONGFORM, "ppt-deck", activeModelRef.current)
-            // R149：单发路径按目标页数收敛，防模型自行加页（保留开场/致谢、裁中间正文）
-            return normalizeSlides(parseJsonLoose(text), null, pageCount)
+            return normalizeSlides(parseJsonLoose(text), attachedPlan, pageCount)
           },
           {
-            // 只有一页都没生成才算彻底失败（重试由下面的 verdict 决策统一处理，
-            // 因为「差几页」要看差距大小分别对待，不能一律重试也不能一律接受）
             isEmptyResult: (got) => got.length === 0,
             emptyMessage: "AI 返回的页数明显不足，请重试",
           },
         )
-        // ---------------------------------------------------------------------
-        // 2026-11-05 修（实测缺陷）：
-        //   上一轮加了「少于目标一半就重试」，但 `5 < ceil(10/2)=5` 为 false，
-        //   要 10 页只回 5 页时**既不重试也不回退**，直接补了 5 页「待补充章节」，
-        //   用户拿到半成品册子。
-        // 现在按差距分三档（decideSingleCallOutcome）：
-        //   · 够      → 直接采用
-        //   · 缺一点  → 补少量占位（不值得整册重做烧钱）
-        //   · 缺太多  → **回退到逐页生成重做**（每页独立、可靠），而不是拿空占位凑数
-        // ---------------------------------------------------------------------
         const verdict = decideSingleCallOutcome(singleGot.length, pageCount)
         if (verdict.action === "fallback") {
           toast.info(
             `单次生成只返回 ${verdict.got}/${pageCount} 页，改为逐页生成确保内容完整（每页独立校验）`,
           )
           placeholderCount = 0
-          slides = await generateByPages()
+          slides = await generateByPages(attachedPlan)
         } else {
-          slides = singleGot
+          slides = applyPlanProvenanceToSlides(singleGot, attachedPlan)
           if (verdict.action === "pad") {
             slides = insertBeforeClosing(slides, buildPlaceholderSlides(verdict.missing))
             toast.warning(
               `AI 本次只生成了 ${verdict.got} 页（目标 ${pageCount} 页），已补齐 ${verdict.missing} 页占位页，可在编辑器逐页「AI 补全」`,
             )
           }
-          // ② 按页标题回填来源：单发一次生成全册，模型不会逐页报 refs，
-          // 这里用同一份按页原子映射按标题补上（与逐页路径 atomSourceRefsForPage 同源），
-          // 让「这页凭什么这么写」在预览与检查页仍可追溯。没有对应原子的页不加，不编来源。
           if (pageAtoms.size) {
             slides = slides.map((sl) => {
               const refs = atomSourceRefsForPage(pageAtoms, sl.title)
@@ -904,12 +870,20 @@ ${block}` }
           }
         }
       } else {
-        slides = await generateByPages()
+        slides = await generateByPages(attachedPlan)
       }
+
       // 2026-11-04：恢复「生成后自动整形」——纯文字页在落库前确定性转成图表/架构/流程/要点矩阵。
       // （2026-10-30 曾关掉它、只把建议写进 localStorage，但全仓无人读取该键，
       //  建议永远落不了地，用户实测「生成的内容还是走的纯文字」，故恢复。）
       slides = autoReshapeSlides(slides)
+      slides = applyDeckTextPolicy(slides).map((s) =>
+        downgradeImagelessLayout({ ...s, fillMode: s.fillMode ?? fillMode ?? undefined }),
+      )
+      if (fillMode === "template") {
+        setDeckProgress("正在按模版页填入内容并保留原图…")
+        slides = await applyTemplateImagesToSlides(slides, fillMode)
+      }
       // 整形后仍无视觉形态的残余页，继续给出可选建议（不自动应用，留待用户手动微调）
       const reshapeSuggestions = suggestReshape(slides)
       const created = await apiFetch<DeckRecord>("/api/ppt_decks", {
@@ -968,6 +942,7 @@ ${block}` }
   }, [
     applyDeckState,
     autoFigureMode,
+    fillMode,
     // 2026-11-03：素材读取改为 fetchMaterialParts（按页拆分：base 共用 + atoms 按页）。
     // fetchMaterialText 在本回调里已不再使用（那是给报价草稿等旧调用点的兼容版）。
     fetchMaterialParts,
@@ -988,10 +963,15 @@ ${block}` }
       toast.error("请填写汇报主题")
       return
     }
+    const modeLock = requireFillMode(fillMode)
+    if (!modeLock.ok) {
+      toast.error(modeLock.reason)
+      return
+    }
     costConfirm.runWithCostConfirm(() => {
       void doGenerateDeck()
     }, `将调用 AI 生成整份 PPT 大纲与逐页内容，${costTextForModel(activeModelRef.current)}${skillCostSuffix("ppt-deck")}，具体以 RunningHub 为准`)
-  }, [costConfirm, doGenerateDeck, wTopic])
+  }, [costConfirm, doGenerateDeck, fillMode, wTopic])
 
   // -------------------------------------------------------------------------
   // 2026-10-30 补齐（四步向导第 4 步）：大纲先生成 → 用户确认 → 再逐页生成
@@ -1068,6 +1048,13 @@ ${block}` }
 
       // 2026-11-04：恢复生成后自动整形（与 doGenerateDeck 同一口径，两条落库路径行为必须一致）
       slides = autoReshapeSlides(slides)
+      slides = applyDeckTextPolicy(slides).map((s) =>
+        downgradeImagelessLayout({ ...s, fillMode: s.fillMode ?? fillMode ?? undefined }),
+      )
+      if (fillMode === "template") {
+        setDeckProgress("正在按模版页填入内容并保留原图…")
+        slides = await applyTemplateImagesToSlides(slides, fillMode)
+      }
       // 整形后仍无视觉形态的残余页留可选建议
       const reshapeSuggestions = suggestReshape(slides)
       const created = await apiFetch<DeckRecord>("/api/ppt_decks", {
@@ -1115,7 +1102,7 @@ ${block}` }
       }
       return rec
     },
-    [applyDeckState, autoFigureMode, fetchMaterialParts, userId, wAudience, wDeckName, wDeckType, wDuration, wMaterial, wTopic],
+    [applyDeckState, autoFigureMode, fetchMaterialParts, fillMode, userId, wAudience, wDeckName, wDeckType, wDuration, wMaterial, wTopic],
   )
 
   /** 第一步：只生成大纲（不建 deck，不逐页生成） */
@@ -1177,6 +1164,11 @@ ${block}` }
         toast.error("大纲为空，无法生成")
         return
       }
+      const modeLock = requireFillMode(fillMode)
+      if (!modeLock.ok) {
+        toast.error(modeLock.reason)
+        return
+      }
       setDeckGenerating(true)
       try {
         const ctx: DeckContext = {
@@ -1196,7 +1188,7 @@ ${block}` }
         setDeckProgress("")
       }
     },
-    [runDeckGeneration, wTopic, wDeckType, wAudience, wKeyPoints, handleGenError],
+    [runDeckGeneration, wTopic, wDeckType, wAudience, wKeyPoints, handleGenError, fillMode],
   )
 
   // ------------------------------ 逐页编辑 ------------------------------
@@ -2235,7 +2227,33 @@ ${block}` }
             return true
           }
         }
-        // 未命中：标缺 + 说清不联网。不静默降级到图库/生图
+        const pipeline = decideSlideImageAction(probe, materials, { allowAi: true, keepTemplateImage: true })
+        if (pipeline.action === "generate-ai") {
+          const ai = await generateAiImage({ prompt: pipeline.prompt, aspect: "16:9", stylePreset: "diagrammatic", page: index + 1 })
+          if (ai.ok) {
+            setSlideImage(index, ai.dataUrl, "AI 生成示意图")
+            mutateDeck((d) => ({
+              ...d,
+              slides: d.slides.map((s, i) => (i === index ? markSlideImageSource(s, "ai") : s)),
+            }))
+            toast.success("本地素材未命中，已用 AI 生成配图")
+            return true
+          }
+          mutateDeck((d) => ({
+            ...d,
+            slides: d.slides.map((s, i) => (i === index ? markSlideAiImageFailed(s, ai.reason) : s)),
+          }))
+          toast.info(`本地素材未命中，AI 生图未完成：${ai.reason}`)
+          return false
+        }
+        if (pipeline.action === "downgrade-layout") {
+          mutateDeck((d) => ({
+            ...d,
+            slides: d.slides.map((s, i) => (i === index ? downgradeImagelessLayout(s) : s)),
+          }))
+          toast.info("没有可用配图，本页已改为纯文字版式，避免留下空白图位")
+          return false
+        }
         mutateDeck((d) => ({
           ...d,
           slides: d.slides.map((s, i) => (i === index ? markSlideMissingArchitecture(s) : s)),
@@ -2312,12 +2330,37 @@ ${block}` }
             if (inserted) {
               ok += 1
             } else {
-              // 配不上就标缺——不联网、不生图、不换氛围图顶上
-              mutateDeck((d) => ({
-                ...d,
-                slides: d.slides.map((s, i) => (i === t.i ? markSlideMissingArchitecture(s) : s)),
-              }))
-              missing += 1
+              const materials = await ensureLocalMaterials()
+              const pipeline = decideSlideImageAction(t.s, materials, { allowAi: true })
+              if (pipeline.action === "generate-ai") {
+                const ai = await generateAiImage({ prompt: pipeline.prompt, aspect: "16:9", stylePreset: "diagrammatic", page: t.i + 1 })
+                if (ai.ok) {
+                  setSlideImage(t.i, ai.dataUrl, "AI 生成示意图")
+                  mutateDeck((d) => ({
+                    ...d,
+                    slides: d.slides.map((s, i) => (i === t.i ? markSlideImageSource(s, "ai") : s)),
+                  }))
+                  ok += 1
+                } else {
+                  mutateDeck((d) => ({
+                    ...d,
+                    slides: d.slides.map((s, i) => (i === t.i ? markSlideAiImageFailed(s, ai.reason) : s)),
+                  }))
+                  missing += 1
+                }
+              } else if (pipeline.action === "downgrade-layout") {
+                mutateDeck((d) => ({
+                  ...d,
+                  slides: d.slides.map((s, i) => (i === t.i ? downgradeImagelessLayout(s) : s)),
+                }))
+                missing += 1
+              } else {
+                mutateDeck((d) => ({
+                  ...d,
+                  slides: d.slides.map((s, i) => (i === t.i ? markSlideMissingArchitecture(s) : s)),
+                }))
+                missing += 1
+              }
             }
           } finally {
             done += 1
@@ -2331,7 +2374,7 @@ ${block}` }
       const notNeeded = plan.slides.filter((p) => p.visualType === "none").length
       if (ok === 0) {
         toast.warning(
-          `本地架构图 0 命中：${missing} 页已标「缺本地架构图」（未使用网图或插画顶上）。可到素材库补分类为 01_架构图 的图后重试。`,
+          `本地架构图 0 命中：已按「本地未命中再 AI 生图」处理 ${missing} 页（仍未使用网图或氛围图顶上）。`,
         )
       } else if (missing > 0) {
         toast.warning(
@@ -2349,6 +2392,106 @@ ${block}` }
     runAutoFigureRef.current = runAutoFigure
   }, [runAutoFigure])
 
+
+
+  const generateOneSlide = useCallback(
+    (index?: number) => {
+      const deck = activeDeckRef.current
+      const i = index ?? currentSlideIndex
+      const slide = deck?.slides?.[i]
+      if (!deck || !slide) return
+      const mode = inferEditorFillMode(slide, fillMode)
+      const modeLock = requireFillMode(mode)
+      if (!modeLock.ok) {
+        toast.error(modeLock.reason)
+        return
+      }
+      costConfirm.runWithCostConfirm(() => {
+        void doRefineSlide(deck, slide, "fill")
+      }, `将调用 AI 生成本页内容，${costTextForModel(activeModelRef.current)}${skillCostSuffix("ppt-deck")}`)
+    },
+    [costConfirm, currentSlideIndex, doRefineSlide, fillMode],
+  )
+
+  const regenerateSlideWithComment = useCallback(
+    (comment: string, indexes?: number[]) => {
+      const deck = activeDeckRef.current
+      if (!deck) return
+      const targets = (indexes && indexes.length ? indexes : [currentSlideIndex])
+        .map((i) => ({ i, slide: deck.slides[i] }))
+        .filter((t) => t.slide)
+      if (!targets.length) {
+        toast.error("请选择要重新生成的页")
+        return
+      }
+      const run = async () => {
+        for (const t of targets) {
+          const policy = decideRegenPolicy({
+            fillMode: inferEditorFillMode(t.slide, fillMode),
+            libraryScene: t.slide.libraryScene,
+            imageSource: t.slide.imageSource,
+            comment,
+          })
+          const prefix = buildRegenMessagesPrefix(t.slide, policy)
+          setSlideAiKind("rewrite")
+          try {
+            const cur = activeDeckRef.current
+            if (!cur) break
+            const text = await llmGenerate(
+              [
+                { role: "system", content: prefix },
+                ...buildSlideRefineMessages("rewrite", cur, t.slide),
+              ],
+              MAX_TOKENS_OUTLINE,
+              "ppt-deck",
+              activeModelRef.current,
+            )
+            const refined = normalizeSlides(parseJsonLoose(text), null)[0]
+            if (!refined) continue
+            mutateDeck((d) => ({
+              ...d,
+              slides: d.slides.map((s) =>
+                s.id === t.slide.id
+                  ? applyDeckTextPolicy({
+                      ...s,
+                      title: refined.title && !/^第\s*\d+\s*页$/.test(refined.title) ? refined.title : s.title,
+                      bullets: refined.bullets?.length ? refined.bullets : s.bullets,
+                      notes: refined.notes || s.notes,
+                      layout: policy.keepTemplateLayout ? s.layout : refined.layout ?? s.layout,
+                      image: policy.keepTemplateImage ? s.image : s.image,
+                      imageSource: policy.keepTemplateImage ? s.imageSource : s.imageSource,
+                    })
+                  : s,
+              ),
+            }))
+            if (!policy.keepTemplateImage) {
+              await searchAndAttachImage(t.i)
+            }
+          } catch (err) {
+            handleGenError(err)
+          } finally {
+            setSlideAiKind(null)
+          }
+        }
+        toast.success(targets.length > 1 ? `已按修改意见重新生成 ${targets.length} 页` : "已按修改意见重新生成本页")
+      }
+      costConfirm.runWithCostConfirm(() => {
+        void run()
+      }, `将按修改意见重新生成 ${targets.length} 页，${costTextForModel(activeModelRef.current)}${skillCostSuffix("ppt-deck")}`)
+    },
+    [costConfirm, currentSlideIndex, fillMode, handleGenError, mutateDeck, searchAndAttachImage],
+  )
+
+  const regenerateSelectedSlides = useCallback(
+    (selectedIds: string[], comment: string) => {
+      const deck = activeDeckRef.current
+      if (!deck) return
+      const picked = selectedSlidesForRegen(deck.slides, selectedIds)
+      const indexes = picked.map((s) => deck.slides.findIndex((x) => x.id === s.id)).filter((i) => i >= 0)
+      regenerateSlideWithComment(comment, indexes)
+    },
+    [regenerateSlideWithComment],
+  )
 
   const exportSpeech = useCallback(async () => {
     flushDeckPersist()
@@ -3526,6 +3669,11 @@ ${block}` }
     deckGenerating,
     deckProgress,
     startDeckGeneration,
+    fillMode,
+    setFillMode,
+    generateOneSlide,
+    regenerateSlideWithComment,
+    regenerateSelectedSlides,
     // PPT 编辑器
     activeDeck,
     currentSlide,

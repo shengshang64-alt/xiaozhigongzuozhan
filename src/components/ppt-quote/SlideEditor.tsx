@@ -24,6 +24,7 @@ import {
   type Slide,
   type SlideLayout,
 } from "@/pages/PptQuote/pptQuoteTypes"
+import { librarySceneTag } from "@/pages/PptQuote/attachLibrarySceneRefs"
 import { BidFigure } from "@/components/bid-workspace/BidFigure"
 
 type ImagePool = { source: string; loading: boolean; urls: string[]; error: string }
@@ -61,6 +62,8 @@ type SlideEditorProps = {
   figureBusyKind?: "search" | ""
   /** R-008：打开「从素材库选图」弹窗（弹窗由上层承载） */
   onPickFromLibrary?: () => void
+  onGenerateThisPage?: () => void
+  onRegenerateThisPage?: (comment: string) => void
 }
 
 const REFINE_ICONS: Record<RefineKind, typeof PenLine> = {
@@ -115,6 +118,8 @@ export function SlideEditor({
   onSearchImage,
   figureBusyKind = "",
   onPickFromLibrary,
+  onGenerateThisPage,
+  onRegenerateThisPage,
 }: SlideEditorProps) {
   // A2-8：要点列表编辑期保留原文（空行 / 首尾空格不即时吞掉），失焦或触发 AI 改写时统一 trim 提交
   const [bulletsDraft, setBulletsDraft] = useState<{ slideId: string; text: string } | null>(null)
@@ -123,6 +128,8 @@ export function SlideEditor({
   const [pastedUrl, setPastedUrl] = useState("")
   // 逐页搜图：临时关键词（默认取本页 imageHint，不传则后端自动取）
   const [figureQuery, setFigureQuery] = useState("")
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [regenComment, setRegenComment] = useState("")
   const fileRef = useRef<HTMLInputElement>(null)
   // B5：精修落定（slideAiKind 非空 → null）后清掉本地草稿，界面始终显示精修结果，
   // 杜绝旧草稿优先显示导致的双向不一致与失焦回写覆盖。
@@ -199,6 +206,13 @@ export function SlideEditor({
       </div>
 
       <div className="space-y-5 p-4 lg:p-5">
+        {slide.libraryScene ? (
+          <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground" data-testid="slide-library-source">
+            {librarySceneTag(slide.libraryScene).text}
+            <span className="ml-2 text-muted-foreground">{librarySceneTag(slide.libraryScene).detail}</span>
+          </p>
+        ) : null}
+
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-muted-foreground">页标题</span>
           <input
@@ -253,11 +267,27 @@ export function SlideEditor({
           />
         </label>
 
-        <label className="block">
-          <span className="mb-1.5 flex items-center justify-between text-xs font-medium text-muted-foreground">
-            讲稿备注（导出 PPT 时写入演讲者备注）
-            <span>{slide.notes.length} 字</span>
-          </span>
+        {(slide.pendingFields ?? []).length ? (
+          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2" data-testid="slide-pending-fields">
+            <p className="text-xs font-semibold text-amber-800">待补充（不混入要点）</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-foreground">
+              {(slide.pendingFields ?? []).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="block">
+          <button
+            type="button"
+            className="mb-1.5 flex w-full items-center justify-between text-xs font-medium text-muted-foreground"
+            onClick={() => setNotesOpen((v) => !v)}
+          >
+            <span>讲稿备注（默认折叠，导出写入演讲者备注）</span>
+            <span>{slide.notes.length} 字 · {notesOpen ? "收起" : "展开"}</span>
+          </button>
+          {notesOpen ? (
           <textarea
             value={slide.notes}
             onChange={(e) => onNotesChange(e.target.value)}
@@ -266,7 +296,39 @@ export function SlideEditor({
             placeholder="本页汇报时口头讲解的内容，导出后在 PowerPoint 演讲者备注中可见"
             className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
           />
-        </label>
+          ) : slide.notes ? (
+            <p className="line-clamp-1 text-xs text-muted-foreground">讲稿已收起</p>
+          ) : null}
+        </div>
+
+        {(onGenerateThisPage || onRegenerateThisPage) ? (
+          <div className="rounded-md border border-border bg-muted/30 p-3.5" data-testid="slide-regen-box">
+            <p className="text-xs font-semibold text-foreground">生成本页 / 按意见重新生成</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+              可以只处理这一页。重新生成时请写下修改意见，系统按意见改标题、要点、讲稿和配图；按模版填的页默认保留原版式和模版图，除非意见里明确要换。
+            </p>
+            <textarea
+              value={regenComment}
+              onChange={(e) => setRegenComment(e.target.value)}
+              rows={3}
+              disabled={refineLocked}
+              placeholder="修改意见，例如：分层改成渠道、平台、数据，数字再写具体些"
+              className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+            />
+            <div className="mt-2 flex flex-wrap gap-2">
+              {onGenerateThisPage ? (
+                <button type="button" className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs" disabled={refineLocked} onClick={onGenerateThisPage}>
+                  生成本页
+                </button>
+              ) : null}
+              {onRegenerateThisPage ? (
+                <button type="button" className="rounded-md border border-primary bg-primary/10 px-2.5 py-1.5 text-xs text-primary" disabled={refineLocked} onClick={() => onRegenerateThisPage(regenComment)}>
+                  重新生成本页
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         {/* ---------------- 版式与真实配图 ---------------- */}
         <div className="rounded-lg border border-border bg-muted/30 p-3.5">

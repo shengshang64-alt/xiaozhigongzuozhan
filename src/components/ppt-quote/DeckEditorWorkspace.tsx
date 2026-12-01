@@ -109,6 +109,10 @@ type DeckEditorWorkspaceProps = {
   fillingBlank: boolean
   fillProgress: string
   onFillBlankSlides: () => void
+  /** 生成本页 / 按修改意见重新生成本页或所选页 */
+  onGenerateThisPage?: () => void
+  onRegenerateThisPage?: (comment: string) => void
+  onRegenerateSelected?: (ids: string[], comment: string) => void
 }
 
 export function DeckEditorWorkspace({
@@ -172,6 +176,9 @@ export function DeckEditorWorkspace({
   fillingBlank,
   fillProgress,
   onFillBlankSlides,
+  onGenerateThisPage,
+  onRegenerateThisPage,
+  onRegenerateSelected,
 }: DeckEditorWorkspaceProps) {
   // R166：导出前自检接入编辑期（同一套 deckLint 规则，memo 随 slides 重算，非阻断）
   const lintIssues = useMemo(() => lintDeck(deck.slides), [deck.slides])
@@ -616,7 +623,9 @@ export function DeckEditorWorkspace({
             onApplyPoolImagesToHinted={applyPoolImagesToHinted}
             onSearchImage={(query) => searchAndAttachImage(currentSlideIndex, query)}
             figureBusyKind={slideFigureBusy.index === currentSlideIndex ? slideFigureBusy.kind : ""}
-            onPickFromLibrary={() => {
+            onGenerateThisPage={onGenerateThisPage}
+            onRegenerateThisPage={onRegenerateThisPage}
+        onPickFromLibrary={() => {
               void reloadLocalMaterials?.()
               setPickerOpen(true)
             }}
@@ -631,6 +640,7 @@ export function DeckEditorWorkspace({
               setCurrentSlideIndex(index)
               setEditorTab("edit")
             }}
+            onRegenerateSelected={onRegenerateSelected}
           />
         </div>
       )}

@@ -13,7 +13,7 @@ export type LocalArchDecision =
 
 /**
  * 已有真实配图则不动；否则按标题/imageHint 匹配在用架构图；
- * 没有匹配就标缺——调用方不得再走 Pexels/Unsplash/Pixabay 或 AI 插画兜底。
+ * 没有匹配就标缺。调用方不得再走 Pexels/Unsplash/Pixabay 或氛围图；AI 生图由配图管线在本地未命中后另行决定。
  */
 export function decideLocalArchitectureAction(
   slide: Pick<Slide, "title" | "bullets" | "image" | "imageHint" | "imageAlt">,

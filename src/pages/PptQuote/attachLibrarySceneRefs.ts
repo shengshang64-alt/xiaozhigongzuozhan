@@ -4,7 +4,7 @@
 
 import { matchLibraryScenes, type LibraryIndexPage, type LibrarySceneMatch } from "@/pages/PptQuote/deckLibraryIndex"
 import type { OutlineRefPageZ } from "@/pages/PptQuote/deckSchema"
-import type { LibrarySceneInfo, SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
+import type { LibrarySceneInfo, Slide, SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
 
 export const LIBRARY_REF_LIMIT = 3
 
@@ -71,4 +71,52 @@ export async function attachLibrarySceneRefs(
   )
   if (!res.ok) return markScenesUnavailable(plan)
   return applySceneMatches(plan, res.results, opts)
+}
+
+export function applyPlanProvenanceToSlides(slides: Slide[], plan: SlidePlan[]): Slide[] {
+  return slides.map((slide, i) => {
+    const hit =
+      plan.find((p) => p.id && slide.id && p.id === slide.id) ||
+      plan.find((p) => p.title && p.title === slide.title) ||
+      plan[i]
+    if (!hit) {
+      return { ...slide, libraryScene: slide.libraryScene ?? ({ status: "missing" } satisfies LibrarySceneInfo) }
+    }
+    return {
+      ...slide,
+      kind: slide.kind ?? hit.kind,
+      libraryScene: hit.libraryScene ?? slide.libraryScene ?? ({ status: "missing" } satisfies LibrarySceneInfo),
+      ...(hit.refPages?.length
+        ? { refPages: hit.refPages, activeRefPageId: hit.activeRefPageId ?? slide.activeRefPageId }
+        : slide.refPages?.length
+          ? { refPages: slide.refPages, activeRefPageId: slide.activeRefPageId }
+          : {}),
+    }
+  })
+}
+
+export function planFromSlides(slides: Slide[]): SlidePlan[] {
+  return slides.map((s, i) => ({
+    id: s.id || `s${i + 1}`,
+    title: s.title,
+    intent: "",
+    kind: s.kind ?? "bullets",
+    ...(s.sourceRefs?.length ? { sourceRefs: s.sourceRefs } : {}),
+    ...(s.refPages?.length ? { refPages: s.refPages, activeRefPageId: s.activeRefPageId } : {}),
+    ...(s.libraryScene ? { libraryScene: s.libraryScene } : {}),
+    ...(s.imageHint ? { imageHint: s.imageHint } : {}),
+  }))
+}
+
+export function librarySceneTag(scene: LibrarySceneInfo | undefined): { text: string; detail: string } {
+  if (!scene) return { text: "缺现成页", detail: "尚未抽取场景模版" }
+  if (scene.status === "matched") {
+    const name = scene.fileName ? `（${scene.fileName}）` : ""
+    return { text: `模版：${scene.sceneLabel || "已匹配"}${name}`, detail: scene.fileName || scene.sceneLabel || "已匹配场景模版" }
+  }
+  if (scene.status === "unavailable") return { text: "缺现成页", detail: "共享库暂不可用，未抽到现成页" }
+  return {
+    text: "缺现成页",
+    detail: scene.sceneLabel ? `未在「${scene.sceneLabel}」中抽到合适页` : "未抽到现成模版页",
+  }
 }

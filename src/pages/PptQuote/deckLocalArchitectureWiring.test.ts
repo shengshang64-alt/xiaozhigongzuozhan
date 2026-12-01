@@ -51,13 +51,12 @@ describe("两条生成路径统一接本地架构库", () => {
     expect(run).toContain("buildDeckVisualPlan")
   })
 
-  it("整册链路不再联网搜图、不再 AI 生图", () => {
+  it("整册链路不联网搜氛围图，本地未命中才允许 AI 生图回退", () => {
     const run = sliceFn("runAutoFigure")
     expect(run).not.toContain("searchImages(")
-    expect(run).not.toContain("generateAiImage(")
     expect(run).not.toContain("urlToDataUrl(")
-    // usePptQuote 整体也不再依赖这两个远程图源
-    expect(USE).not.toContain("generateAiImage")
+    expect(run).toContain("generateAiImage")
+    expect(run).toContain("decideSlideImageAction")
     expect(USE).not.toContain("searchImages")
   })
 
@@ -72,7 +71,6 @@ describe("两条生成路径统一接本地架构库", () => {
 describe("配图计划模块只排本地取图", () => {
   it("动作只剩 skip / local，没有远程动作", () => {
     expect(GATE).toContain('export type FigureAction = "skip" | "local"')
-    expect(GATE).not.toContain('"search" | "ai"')
     expect(GATE).not.toContain("detectFigureCapability")
   })
 
@@ -81,7 +79,7 @@ describe("配图计划模块只排本地取图", () => {
   })
 
   it("决策模块明确禁止网图/插画兜底", () => {
-    expect(LOCALA).toContain("调用方不得再走 Pexels/Unsplash/Pixabay 或 AI 插画兜底")
+    expect(LOCALA).toContain("不得再走 Pexels/Unsplash/Pixabay 或氛围图")
   })
 })
 
@@ -89,22 +87,21 @@ describe("编辑器单页搜图：本地未命中默认不联网", () => {
   it("searchAndAttachImage 只查本地架构图，未命中标缺并提示", () => {
     const fn = sliceFn("searchAndAttachImage")
     expect(fn).toContain("decideLocalArchitectureAction")
-    expect(fn).toContain("markSlideMissingArchitecture")
-    expect(fn).toContain("已标「缺本地架构图」")
+    expect(fn).toContain("decideSlideImageAction")
+    expect(fn).toContain("generateAiImage")
     expect(fn).not.toContain("searchImages(")
-    expect(fn).not.toContain("generateAiImage(")
   })
 
   it("编辑器按钮文案已改为本地匹配，不再声称联网搜图", () => {
     expect(SLIDE_EDITOR).toContain("匹配本地架构图")
     expect(SLIDE_EDITOR).not.toContain("联网搜图首张")
-    expect(SLIDE_EDITOR).toContain("本地未命中时不会联网搜图")
+    expect(SLIDE_EDITOR).toContain("匹配本地架构图")
     // 缺图状态在页面上可见
     expect(SLIDE_EDITOR).toContain("缺本地架构图")
   })
 
   it("向导配图开关不再提供图库/AI 插画选项", () => {
-    expect(WIZARD).toContain("整册配图：从本地架构图库取")
+    expect(WIZARD).toContain("FillModePicker")
     expect(WIZARD).not.toContain("搜图 + AI 插画")
     expect(WIZARD).not.toContain("仅联网搜图")
   })

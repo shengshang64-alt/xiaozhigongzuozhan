@@ -1,12 +1,14 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Eye, Image as ImageIcon, Network, Pencil } from "lucide-react"
 import { SLIDE_ROLE_LABEL, type Slide, type SlideRole } from "@/pages/PptQuote/pptQuoteTypes"
+import { librarySceneTag } from "@/pages/PptQuote/attachLibrarySceneRefs"
 import { buildFigureSvg, tokenPalette } from "@/components/bid-workspace/bidFigureSvg"
 
 type SlidePreviewGridProps = {
   slides: Slide[]
   deckName: string
   onEdit: (index: number) => void
+  onRegenerateSelected?: (ids: string[], comment: string) => void
 }
 
 /** 图示缩略：把首个结构化图示渲染为内联 SVG 预览 */
@@ -103,13 +105,26 @@ function sourceTagOf(slide: Slide): { text: string; tone: string; title: string 
   if (refs.length) {
     return { text: "素材", tone: "border-border bg-muted text-muted-foreground", title: refs[0]?.materialName || "已上传素材" }
   }
+  if (slide.libraryScene) {
+    const tag = librarySceneTag(slide.libraryScene)
+    return {
+      text: tag.text,
+      tone: slide.libraryScene.status === "matched" ? "border-primary/40 bg-primary/10 text-primary" : "border-amber-500/40 bg-amber-500/10 text-amber-700",
+      title: tag.detail,
+    }
+  }
   return null
 }
 
-export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridProps) {
+export function SlidePreviewGrid({ slides, deckName, onEdit, onRegenerateSelected }: SlidePreviewGridProps) {
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [regenComment, setRegenComment] = useState("")
+  const toggleSelected = (id: string) => {
+    setSelectedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
+  }
   return (
     <section className="space-y-4">
-      <header className="flex items-center justify-between gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Eye className="h-4 w-4 text-primary" />
           页面预览
@@ -119,17 +134,73 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
         </h3>
         <p className="text-xs text-muted-foreground">预览仅供参考，点击任意页卡片进入编辑，改标题、要点、讲稿</p>
       </header>
+      {onRegenerateSelected ? (
+        <div className="space-y-2 rounded-lg border border-border bg-card px-3 py-2" data-testid="preview-regen-bar">
+          <p className="text-xs text-muted-foreground">
+            勾选不满意的页，写下修改意见后再重新生成。按模版填的页默认保留原版式和模版图，除非意见里明确要换。
+          </p>
+          <textarea
+            value={regenComment}
+            onChange={(e) => setRegenComment(e.target.value)}
+            rows={2}
+            placeholder="修改意见，例如：标题再短一点，补一条落地路径，换一张分层架构图"
+            className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"
+            aria-label="所选页的修改意见"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="rounded-md border border-primary bg-primary/10 px-2.5 py-1.5 text-xs text-primary disabled:opacity-50"
+              disabled={!selectedIds.length || !regenComment.trim()}
+              onClick={() => onRegenerateSelected(selectedIds, regenComment)}
+            >
+              按意见重新生成所选页{selectedIds.length ? `（${selectedIds.length}）` : ""}
+            </button>
+            <button
+              type="button"
+              className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs disabled:opacity-50"
+              disabled={!slides.length}
+              onClick={() => setSelectedIds(slides.map((s) => s.id))}
+            >
+              全选
+            </button>
+            <button
+              type="button"
+              className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs disabled:opacity-50"
+              disabled={!selectedIds.length}
+              onClick={() => setSelectedIds([])}
+            >
+              清除选择
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {slides.map((slide, index) => {
           const badge = visualBadge(slide)
           const sourceTag = sourceTagOf(slide)
           const missingLocal = (slide.pendingFields ?? []).some((f) => f.includes("缺本地架构图")) && !slide.image
+          const selected = selectedIds.includes(slide.id)
           return (
-          <button
+          <article
             key={slide.id}
+            className={`group relative flex flex-col overflow-hidden rounded-lg border bg-card text-left shadow-md transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg ${selected ? "border-primary" : "border-border"}`}
+          >
+            {onRegenerateSelected ? (
+              <label className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded bg-background/90 px-1.5 py-0.5 text-[11px] text-muted-foreground shadow-sm">
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  onChange={() => toggleSelected(slide.id)}
+                  aria-label={`选择第 ${index + 1} 页重新生成`}
+                />
+                重选
+              </label>
+            ) : null}
+          <button
             type="button"
             onClick={() => onEdit(index)}
-            className="group flex flex-col overflow-hidden rounded-lg border border-border bg-card text-left shadow-md transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="group flex flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span className="block border-b border-border bg-muted/50 px-4 py-2.5">
               {/* P18：标题单独占一行、可折到两行；徽标下移一行。
@@ -232,6 +303,7 @@ export function SlidePreviewGrid({ slides, deckName, onEdit }: SlidePreviewGridP
               {deckName} · {index + 1} / {slides.length}
             </span>
           </button>
+          </article>
           )
         })}
       </div>

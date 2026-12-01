@@ -129,6 +129,10 @@ export function contentToSlide(content: SlideContentZ, plan: SlidePlan, atomRefs
     ...(content.pendingFields?.length || extraPending.length
       ? { pendingFields: [...(content.pendingFields ?? []), ...extraPending].slice(0, 10) }
       : {}),
+    ...(plan.libraryScene ? { libraryScene: plan.libraryScene } : {}),
+    ...(plan.refPages?.length
+      ? { refPages: plan.refPages, ...(plan.activeRefPageId ? { activeRefPageId: plan.activeRefPageId } : {}) }
+      : {}),
   }
 }
 

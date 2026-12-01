@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button"
 import { KIND_LABEL, SLIDE_KINDS, type SlideKindZ, activeRefPage, type OutlineRefPageZ } from "@/pages/PptQuote/deckSchema"
 import { ROLE_LABEL_CN } from "@/pages/PptQuote/deckSchema"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
+import type { DeckFillMode } from "@/pages/PptQuote/deckFillMode"
+import { FillModePicker } from "./FillModePicker"
 import { LibraryRefPagePicker } from "./LibraryRefPagePicker"
 // P0-2：大纲确认时预览页型配额达标情况（与 enforceOutlineKindQuota 同源口径，改一处生效）
 import { kindQuotaFor } from "@/pages/PptQuote/deckOutlineQuota"
@@ -30,6 +32,8 @@ export function DeckOutlineStep({
   outline,
   onChange,
   onGenerate,
+  fillMode = null,
+  onFillModeChange,
   onBack,
   generating,
   progress,
@@ -37,6 +41,8 @@ export function DeckOutlineStep({
   outline: SlidePlan[]
   onChange: (next: SlidePlan[]) => void
   onGenerate: () => void
+  fillMode?: DeckFillMode | null
+  onFillModeChange?: (mode: DeckFillMode) => void
   onBack: () => void
   generating: boolean
   progress: string
@@ -552,7 +558,12 @@ export function DeckOutlineStep({
         <Button type="button" variant="outline" size="sm" onClick={onBack} disabled={generating}>
           返回修改
         </Button>
-        <Button type="button" size="sm" onClick={onGenerate} disabled={generating || !outline.length} className="gap-1.5">
+        {onFillModeChange ? (
+          <div className="mb-3">
+            <FillModePicker value={fillMode ?? null} onChange={onFillModeChange} disabled={generating} id="outline-fill-mode" />
+          </div>
+        ) : null}
+        <Button type="button" size="sm" onClick={onGenerate} disabled={generating || !outline.length || (onFillModeChange && !fillMode)} className="gap-1.5">
           {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           {generating ? "生成中…" : `确认大纲，生成 ${outline.length} 页内容`}
         </Button>

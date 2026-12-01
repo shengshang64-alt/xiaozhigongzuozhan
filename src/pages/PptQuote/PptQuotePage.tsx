@@ -160,6 +160,8 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               deckPickerSlot={<SkillPickerFor scope="ppt-deck" source={p.deckSkills} />}
               autoFigureMode={p.autoFigureMode}
               setAutoFigureMode={p.setAutoFigureMode}
+              fillMode={p.fillMode}
+              setFillMode={p.setFillMode}
               // 2026-10-30 四步向导：素材 / 模板 / 大纲
               templateName={p.deckTemplateName ?? null}
               templateOutline={p.templateOutline}
@@ -240,6 +242,9 @@ export function PptQuotePage(p: ReturnType<typeof usePptQuote>) {
               fillingBlank={p.fillingBlank}
               fillProgress={p.fillProgress}
               onFillBlankSlides={p.fillBlankSlides}
+              onGenerateThisPage={p.generateOneSlide}
+              onRegenerateThisPage={p.regenerateSlideWithComment}
+              onRegenerateSelected={p.regenerateSelectedSlides}
             />
           ) : (
             /* 编辑器屏但未打开讲稿：给创建入口，不自动弹向导 */

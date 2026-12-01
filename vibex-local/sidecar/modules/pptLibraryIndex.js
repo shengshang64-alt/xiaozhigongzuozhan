@@ -52,6 +52,7 @@ export function readIndex(indexDir = defaultIndexDir()) {
     pages,
     files,
     indexDir,
+    libraryDir: data.libraryDir ?? null,
   }
 }
 

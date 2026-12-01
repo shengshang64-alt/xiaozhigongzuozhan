@@ -1,6 +1,6 @@
 // 场景抽取结果落到大纲页（全部假数据，不含真实机构/人物/金额）
 import { describe, expect, it } from "vitest"
-import { applySceneMatches, markScenesUnavailable, toOutlineRefPage } from "./attachLibrarySceneRefs"
+import { applySceneMatches, applyPlanProvenanceToSlides, librarySceneTag, markScenesUnavailable, toOutlineRefPage } from "./attachLibrarySceneRefs"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
 import type { LibrarySceneMatch } from "@/pages/PptQuote/deckLibraryIndex"
 
@@ -99,3 +99,22 @@ describe("applySceneMatches", () => {
     expect("excerpt" in ref).toBe(false)
   })
 })
+
+describe("applyPlanProvenanceToSlides", () => {
+  it("把抽到的模版来源写回生成后的页，sanitize 前就能看见来源或缺现成页", () => {
+    const slides: import("@/pages/PptQuote/pptQuoteTypes").Slide[] = [
+      { id: "s1", title: "平台总体架构分三层", bullets: ["渠道层"], notes: "讲分层" },
+      { id: "s2", title: "谢谢聆听", bullets: ["请提问"], notes: "" },
+    ]
+    const next = applyPlanProvenanceToSlides(slides, [
+      plan({ id: "s1", title: "平台总体架构分三层", kind: "architecture", libraryScene: { status: "matched", fileName: "04-总体架构.pptx" }, refPages: [{ id: "demo-arch-1", source: "library-index", title: "平台分三层承载全部业务", sourceFile: "04-总体架构.pptx", pageNo: 1 }], activeRefPageId: "demo-arch-1" }),
+      plan({ id: "s2", title: "谢谢聆听", kind: "summary", libraryScene: { status: "missing" } }),
+    ])
+    expect(next[0].libraryScene?.status).toBe("matched")
+    expect(next[0].refPages?.[0].sourceFile).toBe("04-总体架构.pptx")
+    expect(next[0].kind).toBe("architecture")
+    expect(librarySceneTag(next[0].libraryScene).text).toContain("04-总体架构.pptx")
+    expect(librarySceneTag(next[1].libraryScene).text).toBe("缺现成页")
+  })
+})
+

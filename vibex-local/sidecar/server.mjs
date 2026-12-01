@@ -108,6 +108,7 @@ async function loadModules() {
     "./modules/pptLibraryIndex.js",
     // 旧稿换装：已有 PPT 套智业浅色母版（OOXML，不调用 qa_zoe_remake）
     "./modules/pptRestyle.js",
+    "./modules/pptTemplateFill.js",
   ]
   const loaded = []
   for (const m of modules) {

@@ -150,7 +150,7 @@ export function summarizeFigurePlan(actions: FigurePageAction[], mode: FigureMod
   if (local) bits.push(`${local} 页去本地架构图库匹配`)
   if (noNeed) bits.push(`${noNeed} 页自带图示无需配图`)
   if (!bits.length) return "没有需要配图的页"
-  return `配图计划：${bits.join("，")}（不联网、不生图；配不上的页标「缺本地架构图」）`
+  return `配图计划：${bits.join("，")}（先本地，找不到再 AI 生图；不用网图或氛围图）`
 }
 
 /**
@@ -161,5 +161,5 @@ export function summarizeFigurePlan(actions: FigurePageAction[], mode: FigureMod
  */
 export function figureCapabilityNotice(mode: FigureMode): string {
   if (mode === "off") return ""
-  return "整册配图只从本地素材库「01_架构图」取；配不上的页标「缺本地架构图」，不联网、不生图。"
+  return "整册配图先用模版自带图和本地「01_架构图」，找不到再走 AI 生图；不用网图或氛围图顶上。"
 }
