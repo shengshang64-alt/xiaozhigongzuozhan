@@ -106,6 +106,8 @@ async function loadModules() {
     "./modules/gammaArchitecture.js",
     // 售前共享 PPT 库页级索引（只读本机索引，不入库、不接生图）
     "./modules/pptLibraryIndex.js",
+    // 旧稿换装：已有 PPT 套智业浅色母版（OOXML，不调用 qa_zoe_remake）
+    "./modules/pptRestyle.js",
   ]
   const loaded = []
   for (const m of modules) {

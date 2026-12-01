@@ -1,11 +1,15 @@
 import { useState, type ReactNode } from "react"
-import { Camera, Loader2, Sparkles, X } from "lucide-react"
+import { Camera, Loader2, Sparkles, Upload, X } from "lucide-react"
 import { AUDIENCES, DECK_TYPES, type DeckTypeKey, type MaterialRef, type MaterialOption } from "@/pages/PptQuote/pptQuoteTypes"
 import { MaterialPicker } from "./MaterialPicker"
 import { DeckMaterialPanel } from "./DeckMaterialPanel"
 import { DeckTemplateStep } from "./DeckTemplateStep"
 import { DeckOutlineStep } from "./DeckOutlineStep"
+import { RestylePreviewStep } from "./RestylePreviewStep"
 import { Button } from "@/components/ui/button"
+import { applyRestyle, downloadPptxBytes, fileToBase64, inspectRestyleSource, type RestylePage, type RestyleRole } from "@/pages/PptQuote/deckRestyle"
+import { loadBuiltinTemplateBytes } from "@/pages/PptQuote/builtinTemplates"
+import { qaCheckDeck, type QaReport } from "@/pages/PptQuote/deckQaClient"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
 import type { TemplateOutline } from "@/pages/PptQuote/templateLayouts"
 import type { TemplateMappingZ } from "@/pages/PptQuote/deckSchema"
@@ -114,22 +118,133 @@ export function NewDeckWizard({
   // 2026-10-30 四步向导：1 基本信息 → 2 参考素材 → 3 公司模板 → 4 大纲确认
   // 设计取舍：保留原有"单页也能一键直出"的快捷路径（点「直接生成」跳过步骤），
   // 因为老用户已习惯一键出稿；四步是给"要严格控制结构"的场景用的。
+  // 2026-12-01 旧稿换装走同一条四步，第 4 步改为预览角色并确认后再出稿，不再单开无确认旁路。
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep ?? (outlineDraft?.length ? 4 : 1))
+  const [wizardMode, setWizardMode] = useState<"create" | "restyle">("create")
+  const [restyleFile, setRestyleFile] = useState<File | null>(null)
+  const [restylePages, setRestylePages] = useState<RestylePage[] | null>(null)
+  const [restyleBusy, setRestyleBusy] = useState(false)
+  const [restyleError, setRestyleError] = useState("")
+  const [restyleResult, setRestyleResult] = useState<{
+    outputPages: number
+    sourcePages: number
+    skippedCount: number
+    skipped: { page: number; code: string; reason: string }[]
+    fileName: string
+    bytes: Uint8Array
+  } | null>(null)
+  const [restyleQa, setRestyleQa] = useState<QaReport | null>(null)
 
-  const steps: { n: 1 | 2 | 3 | 4; label: string; hint: string }[] = [
-    { n: 1, label: "基本信息", hint: "主题、受众、目的、页数" },
-    { n: 2, label: "参考素材", hint: "上传方案/标书/政策，内容更贴合" },
-    { n: 3, label: "公司模板", hint: "按真实版式导出" },
-    { n: 4, label: "大纲确认", hint: "确认结构后再生成" },
-  ]
+  const restyleMode = wizardMode === "restyle"
+  const steps: { n: 1 | 2 | 3 | 4; label: string; hint: string }[] = restyleMode
+    ? [
+        { n: 1, label: "基本信息", hint: "上传旧稿并填写主题" },
+        { n: 2, label: "参考素材", hint: "换装可不另传素材" },
+        { n: 3, label: "公司模板", hint: "套用智业浅色母版" },
+        { n: 4, label: "换装确认", hint: "预览角色后再生成" },
+      ]
+    : [
+        { n: 1, label: "基本信息", hint: "主题、受众、目的、页数" },
+        { n: 2, label: "参考素材", hint: "上传方案/标书/政策，内容更贴合" },
+        { n: 3, label: "公司模板", hint: "按真实版式导出" },
+        { n: 4, label: "大纲确认", hint: "确认结构后再生成" },
+      ]
 
-  const canNext = step === 1 ? Boolean(wTopic.trim()) : true
+  const canNext = step === 1
+    ? restyleMode
+      ? Boolean(wTopic.trim() && restyleFile)
+      : Boolean(wTopic.trim())
+    : true
+
+  function switchMode(mode: "create" | "restyle") {
+    setWizardMode(mode)
+    setRestyleError("")
+    setRestyleResult(null)
+    setRestyleQa(null)
+    if (mode === "restyle") {
+      setRestylePages(null)
+      if (!builtinTemplateKey) void onSelectBuiltinTemplate("zoe-light-internal")
+    }
+  }
+
+  function onPickRestyleFile(file: File | null) {
+    setRestyleFile(file)
+    setRestylePages(null)
+    setRestyleResult(null)
+    setRestyleQa(null)
+    setRestyleError("")
+    if (file && !wTopic.trim()) {
+      setWTopic(file.name.replace(/\.pptx?$/i, ""))
+    }
+  }
+
+  async function goRestylePreview() {
+    if (!restyleFile) {
+      setRestyleError("请先在基本信息里选择一份旧稿 PPT")
+      return
+    }
+    if (!builtinTemplateKey && !templateName) {
+      setRestyleError("请先选择智业官方浅色母版")
+      return
+    }
+    setRestyleBusy(true)
+    setRestyleError("")
+    try {
+      if (!builtinTemplateKey) await onSelectBuiltinTemplate("zoe-light-internal")
+      const b64 = await fileToBase64(restyleFile)
+      const inspected = await inspectRestyleSource(b64)
+      if (!inspected.ok) {
+        setRestyleError(inspected.reason)
+        return
+      }
+      setRestylePages(inspected.pages)
+      setStep(4)
+    } finally {
+      setRestyleBusy(false)
+    }
+  }
+
+  async function confirmRestyle() {
+    if (!restyleFile || !restylePages?.length) return
+    setRestyleBusy(true)
+    setRestyleError("")
+    try {
+      const sourceBase64 = await fileToBase64(restyleFile)
+      const applied = await applyRestyle({
+        sourceBase64,
+        pages: restylePages.map((p) => ({ index: p.index, role: p.role })),
+      })
+      if (!applied.ok) {
+        setRestyleError(applied.reason)
+        return
+      }
+      const stem = (wTopic.trim() || restyleFile.name.replace(/\.pptx?$/i, "")).replace(/[\\/:*?"<>|]+/g, "_")
+      const fileName = `${stem}-换装.pptx`
+      let qa: QaReport | null = null
+      const tpl = await loadBuiltinTemplateBytes("zoe-light-internal")
+      if ("bytes" in tpl) {
+        const checked = await qaCheckDeck(applied.bytes, { templateBytes: tpl.bytes })
+        if (checked.ok) qa = checked.report
+      }
+      setRestyleQa(qa)
+      setRestyleResult({
+        outputPages: applied.outputPages,
+        sourcePages: applied.sourcePages,
+        skippedCount: applied.skippedCount,
+        skipped: applied.skipped,
+        fileName,
+        bytes: applied.bytes,
+      })
+    } finally {
+      setRestyleBusy(false)
+    }
+  }
   return (
     <section className="pb-16">
       <header className="flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-widest text-primary">新建</p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground lg:text-2xl">新建汇报 PPT</h1>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground lg:text-2xl">{restyleMode ? "旧稿换装" : "新建汇报 PPT"}</h1>
         </div>
         <button
           type="button"
@@ -190,6 +305,11 @@ export function NewDeckWizard({
       {step === 2 && (
         <div className="mt-4 rounded-lg border border-border bg-card p-4 shadow-md lg:p-5">
           <h2 className="mb-3 text-sm font-semibold text-foreground">参考素材</h2>
+          {restyleMode ? (
+            <p className="mb-3 text-[12px] leading-relaxed text-muted-foreground">
+              旧稿换装以你上传的 PPT 为内容来源，这里的参考素材可选。下一步请确认套用智业浅色母版。
+            </p>
+          ) : null}
           <DeckMaterialPanel />
           <StepNav
             onBack={() => setStep(1)}
@@ -214,20 +334,46 @@ export function NewDeckWizard({
             builtinTemplateKey={builtinTemplateKey}
             onSelectBuiltin={onSelectBuiltinTemplate}
           />
+          {restyleError && restyleMode ? <p className="mt-2 text-[12px] text-destructive">{restyleError}</p> : null}
           <StepNav
             onBack={() => setStep(2)}
-            onNext={() => setStep(4)}
-            nextLabel="下一步 · 生成大纲"
-            disabled={deckGenerating}
+            onNext={() => {
+              if (restyleMode) void goRestylePreview()
+              else setStep(4)
+            }}
+            nextLabel={restyleMode ? (restyleBusy ? "正在解析旧稿…" : "下一步 · 预览换装") : "下一步 · 生成大纲"}
+            disabled={deckGenerating || restyleBusy}
           />
         </div>
       )}
 
       {step === 4 && (
         <div className="mt-4 rounded-lg border border-border bg-card p-4 shadow-md lg:p-5" data-testid="deck-outline-step">
-          <h2 className="mb-3 text-sm font-semibold text-foreground">大纲确认</h2>
-          {outlineDraft ? (
-            <DeckOutlineStep
+          <h2 className="mb-3 text-sm font-semibold text-foreground">{restyleMode ? "换装确认" : "大纲确认"}</h2>
+          {restyleMode ? (
+            restylePages ? (
+              <RestylePreviewStep
+                pages={restylePages}
+                onRoleChange={(index, role) =>
+                  setRestylePages((prev) => (prev ? prev.map((p) => (p.index === index ? { ...p, role } : p)) : prev))
+                }
+                onConfirm={() => void confirmRestyle()}
+                onBack={() => setStep(3)}
+                onDownload={restyleResult ? () => downloadPptxBytes(restyleResult.bytes, restyleResult.fileName) : undefined}
+                applying={restyleBusy}
+                error={restyleError}
+                result={restyleResult}
+                qaReport={restyleQa}
+              />
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[12px] text-muted-foreground">还没有解析旧稿。请返回公司模板步，点「预览换装」。</p>
+                {restyleError ? <p className="text-[12px] text-destructive">{restyleError}</p> : null}
+                <Button type="button" variant="outline" size="sm" onClick={() => setStep(3)}>返回</Button>
+              </div>
+            )
+          ) : outlineDraft && outlineDraft.length > 0 ? (
+          <DeckOutlineStep
               outline={outlineDraft}
               onChange={onOutlineChange}
               onGenerate={onGenerateFromOutline}
@@ -265,6 +411,52 @@ export function NewDeckWizard({
       {/* 第 1 步：基本信息（原表单，保留全部字段与校验） */}
       <div className={step === 1 ? "mt-5 grid gap-4 lg:grid-cols-[3fr_2fr]" : "hidden"}>
         <div className="space-y-5">
+          <div className="rounded-lg border border-border bg-card p-4 shadow-md animate-in fade-in slide-in-from-bottom-4 duration-500 lg:p-5" data-testid="wizard-mode-switch">
+            <h2 className="text-sm font-semibold text-foreground">开始方式</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => switchMode("create")}
+                className={wizardMode === "create" ? "rounded-lg border-2 border-primary bg-primary/5 p-4 text-left" : "rounded-lg border border-border bg-background p-4 text-left hover:border-primary/40"}
+              >
+                <p className="text-sm font-semibold text-foreground">新建汇报</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">从主题生成大纲，确认后再出稿。一键直出仍可用。</p>
+              </button>
+              <button
+                type="button"
+                data-testid="wizard-mode-restyle"
+                onClick={() => switchMode("restyle")}
+                className={wizardMode === "restyle" ? "rounded-lg border-2 border-primary bg-primary/5 p-4 text-left" : "rounded-lg border border-border bg-background p-4 text-left hover:border-primary/40"}
+              >
+                <p className="text-sm font-semibold text-foreground">旧稿换装</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">上传已有 PPT，套到智业浅色母版；预览确认后再出稿。</p>
+              </button>
+            </div>
+            {restyleMode ? (
+              <div className="mt-4 space-y-2">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-muted-foreground">旧稿 PPT *</span>
+                  <input
+                    type="file"
+                    accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    aria-label="选择旧稿 PPT"
+                    className="block w-full text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary"
+                    onChange={(e) => onPickRestyleFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {restyleFile ? (
+                  <p className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                    <Upload className="h-3.5 w-3.5" />
+                    已选 {restyleFile.name}（{(restyleFile.size / 1024 / 1024).toFixed(1)} MB）
+                  </p>
+                ) : (
+                  <p className="text-[12px] text-muted-foreground">请选择本机一份 .pptx。不会对真实项目写库；换装只统一视觉，不改正文。</p>
+                )}
+                {restyleError ? <p className="text-[12px] text-destructive">{restyleError}</p> : null}
+              </div>
+            ) : null}
+          </div>
+
           <div className="rounded-lg border border-border bg-card p-4 shadow-md animate-in fade-in slide-in-from-bottom-4 duration-500 lg:p-5">
             <h2 className="text-sm font-semibold text-foreground">
               选择 PPT 类型
@@ -405,7 +597,7 @@ export function NewDeckWizard({
               {step === 1 && (
                 <div className="flex items-center gap-2 border-t border-border/60 pt-3">
                   <p className="text-[11px] text-muted-foreground">
-                    下一步可上传参考素材与公司模板；也可以直接一键生成（跳过四步）。
+                    {restyleMode ? "下一步将选择智业浅色母版，并预览要换的页面角色，确认后才生成换装稿。" : "下一步可上传参考素材与公司模板；也可以直接一键生成（跳过四步）。"}
                   </p>
                   <Button
                     type="button"
@@ -467,6 +659,8 @@ export function NewDeckWizard({
                 {deckProgress || "正在生成…"}
               </p>
             )}
+            {!restyleMode ? (
+            <>
             <button
               type="button"
               onClick={onGenerate}
@@ -477,6 +671,12 @@ export function NewDeckWizard({
               {deckGenerating ? "生成中…" : "AI 生成 PPT"}
             </button>
             {deckPickerSlot && <div className="mt-3">{deckPickerSlot}</div>}
+            </>
+            ) : (
+              <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">
+                旧稿换装不提供一键直出，请走四步并在「换装确认」后生成。
+              </p>
+            )}
           </div>
         </div>
       </div>
