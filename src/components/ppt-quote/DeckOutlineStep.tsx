@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { KIND_LABEL, SLIDE_KINDS, type SlideKindZ, activeRefPage, type OutlineRefPageZ } from "@/pages/PptQuote/deckSchema"
 import { ROLE_LABEL_CN } from "@/pages/PptQuote/deckSchema"
 import type { SlidePlan } from "@/pages/PptQuote/pptQuoteTypes"
+import { LibraryRefPagePicker } from "./LibraryRefPagePicker"
 // P0-2：大纲确认时预览页型配额达标情况（与 enforceOutlineKindQuota 同源口径，改一处生效）
 import { kindQuotaFor } from "@/pages/PptQuote/deckOutlineQuota"
 // P0-2：同主题相邻纯文字页的「建议合并」只读提示（不自动合并）
@@ -42,6 +43,8 @@ export function DeckOutlineStep({
 }) {
   const [expanded, setExpanded] = useState<number | null>(null)
   const [editingRef, setEditingRef] = useState<number | null>(null)
+  const [pickerFor, setPickerFor] = useState<number | null>(null)
+  const [replaceActive, setReplaceActive] = useState(false)
   const [refDraft, setRefDraft] = useState({ title: "", pageNo: "", sourceFile: "", note: "" })
 
   const stats = useMemo(() => {
@@ -122,7 +125,9 @@ export function DeckOutlineStep({
     onChange(next)
   }
 
-  function openRefEditor(i: number, prefill?: OutlineRefPageZ) {
+  function openRefEditor(i: number, prefill?: OutlineRefPageZ, replace = false) {
+    setPickerFor(null)
+    setReplaceActive(replace || Boolean(prefill))
     setEditingRef(i)
     setRefDraft({
       title: prefill?.title ?? "",
@@ -130,6 +135,29 @@ export function DeckOutlineStep({
       sourceFile: prefill?.sourceFile ?? "",
       note: prefill?.note ?? "",
     })
+  }
+
+  function openLibraryPicker(i: number, replace = false) {
+    setEditingRef(null)
+    setReplaceActive(replace)
+    setPickerFor(i)
+  }
+
+  function upsertRefPage(i: number, ref: OutlineRefPageZ, mode: "add" | "replace") {
+    const next = outline.slice()
+    const current = next[i].refPages ?? []
+    const withoutDup = current.filter((p) => p.id !== ref.id)
+    let refPages: OutlineRefPageZ[]
+    if (mode === "replace") {
+      const activeId = next[i].activeRefPageId
+      refPages = [ref, ...withoutDup.filter((p) => p.id !== activeId)].slice(0, 3)
+    } else {
+      refPages = [...withoutDup, ref].slice(0, 3)
+    }
+    next[i] = { ...next[i], refPages, activeRefPageId: ref.id }
+    onChange(next)
+    setEditingRef(null)
+    setPickerFor(null)
   }
 
   function commitRefPage(i: number) {
@@ -144,20 +172,31 @@ export function DeckOutlineStep({
       ...(Number.isFinite(pageNo) && pageNo >= 1 ? { pageNo: Math.min(500, Math.round(pageNo)) } : {}),
       ...(refDraft.note.trim() ? { note: refDraft.note.trim().slice(0, 200) } : {}),
     }
-    const next = outline.slice()
-    next[i] = { ...next[i], refPages: [ref], activeRefPageId: ref.id }
-    onChange(next)
-    setEditingRef(null)
+    upsertRefPage(i, ref, replaceActive ? "replace" : "add")
   }
 
-  function clearRefPage(i: number) {
+  function clearRefPage(i: number, id?: string) {
     const next = outline.slice()
+    const current = next[i].refPages ?? []
+    const refPages = id ? current.filter((p) => p.id !== id) : []
     const copy = { ...next[i] }
-    delete copy.refPages
-    delete copy.activeRefPageId
-    next[i] = copy
+    if (refPages.length) {
+      const active = refPages.some((p) => p.id === copy.activeRefPageId) ? copy.activeRefPageId : refPages[0].id
+      next[i] = { ...copy, refPages, activeRefPageId: active }
+    } else {
+      delete copy.refPages
+      delete copy.activeRefPageId
+      next[i] = copy
+    }
     onChange(next)
     if (editingRef === i) setEditingRef(null)
+    if (pickerFor === i) setPickerFor(null)
+  }
+
+  function setActiveRef(i: number, id: string) {
+    const next = outline.slice()
+    next[i] = { ...next[i], activeRefPageId: id }
+    onChange(next)
   }
 
   return (
@@ -297,53 +336,89 @@ export function DeckOutlineStep({
                 ) : null}
                 {/* 参考页：确认大纲时可挂/替换，生成时只借鉴版式，不接入生图 */}
                 <div className="mt-1 space-y-1" data-testid="outline-ref-page">
-                  {ref ? (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                      <span className="font-medium text-foreground">
-                        参考页：{ref.title}
-                        {ref.pageNo ? ` · 第 ${ref.pageNo} 页` : ""}
-                      </span>
-                      <span className="rounded bg-muted px-1 py-0.5">{ref.source === "library-index" ? "共享库" : "手动"}</span>
-                      <button
-                        type="button"
-                        onClick={() => openRefEditor(i, ref)}
-                        className="rounded px-1 text-primary hover:bg-primary/10"
-                      >
-                        替换参考页
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => clearRefPage(i)}
-                        className="rounded px-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        清除参考页
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => openRefEditor(i)}
-                      className="rounded px-1 text-[10px] text-primary hover:bg-primary/10"
-                    >
-                      挂参考页
-                    </button>
-                  )}
+                  {(p.refPages?.length ?? 0) > 0 ? (
+                    <ul className="space-y-1">
+                      {(p.refPages ?? []).map((item) => {
+                        const isActive = (p.activeRefPageId ?? ref?.id) === item.id
+                        return (
+                          <li key={item.id} className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                            <span className={isActive ? "font-medium text-foreground" : ""}>
+                              参考页：{item.title}
+                              {item.pageNo ? ` · 第 ${item.pageNo} 页` : ""}
+                            </span>
+                            <span className="rounded bg-muted px-1 py-0.5">{item.source === "library-index" ? "共享库" : "手动"}</span>
+                            {isActive ? <span className="rounded bg-primary/10 px-1 py-0.5 text-primary">当前采用</span> : (
+                              <button type="button" onClick={() => setActiveRef(i, item.id)} className="rounded px-1 text-primary hover:bg-primary/10">
+                                设为当前
+                              </button>
+                            )}
+                            <button type="button" onClick={() => clearRefPage(i, item.id)} className="rounded px-1 hover:bg-destructive/10 hover:text-destructive">
+                              移除
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(p.refPages?.length ?? 0) < 3 ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openRefEditor(i)}
+                          className="rounded px-1 text-[10px] text-primary hover:bg-primary/10"
+                        >
+                          {(p.refPages?.length ?? 0) ? "再挂参考页" : "挂参考页"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openLibraryPicker(i)}
+                          className="rounded px-1 text-[10px] text-primary hover:bg-primary/10"
+                        >
+                          从共享库索引选择
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground">本页已挂满 3 条候选参考页</span>
+                    )}
+                    {ref ? (
+                      <>
+                        <button type="button" onClick={() => openRefEditor(i, ref, true)} className="rounded px-1 text-[10px] text-primary hover:bg-primary/10">
+                          手动替换当前
+                        </button>
+                        <button type="button" onClick={() => openLibraryPicker(i, true)} className="rounded px-1 text-[10px] text-primary hover:bg-primary/10">
+                          用共享库页替换当前
+                        </button>
+                        <button type="button" onClick={() => clearRefPage(i)} className="rounded px-1 text-[10px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
+                          清除参考页
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                  {pickerFor === i ? (
+                    <LibraryRefPagePicker
+                      disabledIds={(p.refPages ?? []).map((x) => x.id)}
+                      onPick={(page) => upsertRefPage(i, page, replaceActive ? "replace" : "add")}
+                      onCancel={() => setPickerFor(null)}
+                    />
+                  ) : null}
                   {editingRef === i ? (
                     <div className="space-y-1.5 rounded-md border border-border bg-muted/40 p-2">
                       <p className="text-[10px] leading-relaxed text-muted-foreground">
-                        共享库页级索引尚未接入，请先手填参考页标题与页码。生成时只借鉴版式与叙述结构，不会搬用原页中的机构名或数据，也不会按参考页搜图或生图。
+                        也可改从共享库索引选择。手填时请只写参考页标题与页码。生成时只借鉴版式与叙述结构，不会搬用原页中的机构名或数据，也不会按参考页搜图或生图。
                       </p>
                       <label className="block">
                         <span className="mb-0.5 block text-[10px] text-muted-foreground">来源</span>
                         <select
-                          defaultValue="manual"
+                          value="manual"
+                          onChange={(e) => {
+                            if (e.target.value === "library-index") openLibraryPicker(i, replaceActive)
+                          }}
                           className="h-7 w-full rounded border border-border bg-background px-1.5 text-[11px]"
                           aria-label="参考页来源"
                         >
                           <option value="manual">手动指定</option>
-                          <option value="library-index" disabled>
-                            从共享库索引选择（尚未接入）
-                          </option>
+                          <option value="library-index">从共享库索引选择</option>
                         </select>
                       </label>
                       <label className="block">

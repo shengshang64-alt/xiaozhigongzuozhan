@@ -82,3 +82,9 @@ pocketbase/export-store/
 # sidecar 服务端密钥（Gamma 官方架构图等，禁止入库）
 vibex-local/sidecar/secrets/*
 !vibex-local/sidecar/secrets/README.md
+
+# 售前共享 PPT 页级索引与缩略图（可能含原文，禁止入库）
+.local/ppt-library-index/
+**/ppt-library-index/
+# 本次新增的本机索引脚本若产生字节码，不入库
+__pycache__/

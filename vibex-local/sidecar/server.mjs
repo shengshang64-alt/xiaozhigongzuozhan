@@ -104,6 +104,8 @@ async function loadModules() {
     "./modules/aiImage.js",
     // Gamma 官方架构图生图（密钥只在服务端秘密存储，不接产品界面/资质/Logo）
     "./modules/gammaArchitecture.js",
+    // 售前共享 PPT 库页级索引（只读本机索引，不入库、不接生图）
+    "./modules/pptLibraryIndex.js",
   ]
   const loaded = []
   for (const m of modules) {
