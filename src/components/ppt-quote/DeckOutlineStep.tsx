@@ -8,7 +8,7 @@
 //   · 页面类型 kind（决定用哪个渲染器与模板版式）
 //   · 页面顺序（上下移动 / 删除）
 //   · 每页引用了哪些素材（可查看原文片段）
-//   · 每页挂接的参考页（手动指定；共享库页级索引尚未接入，不伪造库数据）
+//   · 每页按场景文件自动抽取的现成参考页（用户可增删/改选；匹配不到则标「缺现成页」，不编造）
 //
 // 关键取舍：**不在这里做内容编辑**——那属于生成后的「逐页精修」阶段。
 // 大纲阶段只解决"结构对不对"，这正是最高杠杆的干预点（结构错则整册返工）。
@@ -52,9 +52,11 @@ export function DeckOutlineStep({
     for (const p of outline) kinds.set(p.kind, (kinds.get(p.kind) ?? 0) + 1)
     const withRefs = outline.filter((p) => p.sourceRefs?.length).length
     const withRefPages = outline.filter((p) => (p.refPages?.length ?? 0) > 0).length
+    const matchedScenes = outline.filter((p) => p.libraryScene?.status === "matched").length
+    const missingScenes = outline.filter((p) => p.libraryScene?.status === "missing" || p.libraryScene?.status === "unavailable").length
     // 名词短语标题（缺结论感）——给个轻提示，不阻断
     const nounish = outline.filter((p) => /(背景|概述|简介|介绍|方案|架构|总结|说明|现状|需求)$/.test(p.title)).length
-    return { kinds: Array.from(kinds.entries()), withRefs, withRefPages, nounish }
+    return { kinds: Array.from(kinds.entries()), withRefs, withRefPages, matchedScenes, missingScenes, nounish }
   }, [outline])
 
   // P0-2：页型配额预览——与 enforceOutlineKindQuota / kindQuotaRuleText 同源（kindQuotaFor）。
@@ -221,7 +223,20 @@ export function DeckOutlineStep({
             {stats.withRefPages} 页已挂参考页
           </span>
         )}
+        {stats.matchedScenes > 0 && (
+          <span data-testid="outline-scene-matched-count">{stats.matchedScenes} 页已匹配场景文件</span>
+        )}
+        {stats.missingScenes > 0 && (
+          <span className="text-warning" data-testid="outline-scene-missing-count">
+            {stats.missingScenes} 页缺现成页
+          </span>
+        )}
       </div>
+      {outline.some((p) => p.libraryScene) ? (
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          已按场景文件抽取现成页作为生成起点，可增删或改选后再点「确认大纲」。未命中的页会标明「缺现成页」，不会编造抽到了哪一页。
+        </p>
+      ) : null}
 
       {/* P0-2：页型配额预览——确认大纲时就知道还差什么页型，可就地用页型下拉调整。
           与生成后的确定性校正（enforceOutlineKindQuota）同一套配额口径。 */}
@@ -336,6 +351,23 @@ export function DeckOutlineStep({
                 ) : null}
                 {/* 参考页：确认大纲时可挂/替换，生成时只借鉴版式，不接入生图 */}
                 <div className="mt-1 space-y-1" data-testid="outline-ref-page">
+                  {p.libraryScene?.status === "matched" ? (
+                    <p className="text-[10px] text-muted-foreground" data-testid="outline-scene-status">
+                      场景：{p.libraryScene.sceneLabel || "已匹配"}
+                      {p.libraryScene.fileName ? `（${p.libraryScene.fileName}）` : ""}
+                    </p>
+                  ) : p.libraryScene?.status === "unavailable" ? (
+                    <p className="text-[10px] text-warning" data-testid="outline-scene-status">
+                      缺现成页（共享库暂不可用，未抽到现成页）
+                    </p>
+                  ) : p.libraryScene?.status === "missing" ? (
+                    <p className="text-[10px] text-warning" data-testid="outline-scene-status">
+                      缺现成页
+                      {p.libraryScene.sceneLabel
+                        ? `（未在「${p.libraryScene.sceneLabel}」中抽到合适页）`
+                        : "（未匹配到场景文件）"}
+                    </p>
+                  ) : null}
                   {(p.refPages?.length ?? 0) > 0 ? (
                     <ul className="space-y-1">
                       {(p.refPages ?? []).map((item) => {
@@ -398,6 +430,7 @@ export function DeckOutlineStep({
                   {pickerFor === i ? (
                     <LibraryRefPagePicker
                       disabledIds={(p.refPages ?? []).map((x) => x.id)}
+                      preferredSceneId={p.libraryScene?.sceneId ?? undefined}
                       onPick={(page) => upsertRefPage(i, page, replaceActive ? "replace" : "add")}
                       onCancel={() => setPickerFor(null)}
                     />

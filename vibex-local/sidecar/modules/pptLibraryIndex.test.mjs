@@ -64,6 +64,34 @@ const fakePages = [
     layoutTag: "table",
     flags: ["credential"],
   },
+  {
+    id: "demo-p005",
+    fileName: "01-政策背景.pptx",
+    pageNo: 1,
+    title: "政策背景要点",
+    excerpt: "上级文件要求示意",
+    chapter: "policy",
+    chapterLabel: "政策背景",
+    fileKind: "content",
+    role: "content",
+    layoutTag: "cards",
+    year: 2024,
+    flags: [],
+  },
+  {
+    id: "demo-p006",
+    fileName: "06-优惠政策.pptx",
+    pageNo: 1,
+    title: "可争取的优惠政策",
+    excerpt: "扶持政策示意",
+    chapter: "policy",
+    chapterLabel: "优惠政策",
+    fileKind: "content",
+    role: "content",
+    layoutTag: "cards",
+    year: 2024,
+    flags: [],
+  },
 ]
 
 test("searchPages：按章节/版式/关键词过滤", () => {
@@ -107,7 +135,7 @@ test("readIndex / resolveThumbPath：读临时索引且拒绝路径穿越", () =
     writeFileSync(join(dir, "thumbs", "demo", "001.jpg"), "x")
     const idx = readIndex(dir)
     assert.equal(idx.ok, true)
-    assert.equal(idx.pageCount, 4)
+    assert.equal(idx.pageCount, 6)
     const ok = resolveThumbPath(dir, fakePages[0])
     assert.ok(ok && ok.endsWith("001.jpg"))
     assert.equal(resolveThumbPath(dir, { thumbRel: "../slides_index.json" }), null)
@@ -118,4 +146,25 @@ test("readIndex / resolveThumbPath：读临时索引且拒绝路径穿越", () =
     else process.env.XIAOZHI_PPT_LIBRARY_INDEX_DIR = prev
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("searchPages / facets：按场景文件过滤，政策背景与优惠政策不并桶", () => {
+  assert.equal(searchPages(fakePages, { scene: "01-policy-background" }).length, 1)
+  assert.equal(searchPages(fakePages, { scene: "01-policy-background" })[0].id, "demo-p005")
+  assert.equal(searchPages(fakePages, { scene: "06-preferential-policy" })[0].id, "demo-p006")
+  const f = facetsOf(fakePages)
+  const sceneIds = f.scene.map((s) => s.value)
+  assert.ok(sceneIds.includes("01-policy-background"))
+  assert.ok(sceneIds.includes("06-preferential-policy"))
+  assert.notEqual(
+    f.scene.find((s) => s.value === "01-policy-background").label,
+    f.scene.find((s) => s.value === "06-preferential-policy").label,
+  )
+})
+
+test("toListItem：带上文件级 sceneId，不把 excerpt 送到列表", () => {
+  const item = toListItem(fakePages.find((p) => p.id === "demo-p006"))
+  assert.equal(item.sceneId, "06-preferential-policy")
+  assert.equal(item.sceneLabel, "优惠政策")
+  assert.equal("excerpt" in item, false)
 })

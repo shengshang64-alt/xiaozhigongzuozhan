@@ -113,3 +113,69 @@ describe("大纲确认步 · 共享库索引入口", () => {
     expect(screen.getByTestId("library-ref-picker")).toBeInTheDocument()
   })
 })
+
+describe("大纲确认步 · 场景抽取展示", () => {
+  it("匹配到场景时展示场景文件，缺页时明确标缺现成页", () => {
+    const outline = [
+      {
+        ...basePlan(),
+        id: "s1",
+        title: "平台总体架构分三层",
+        kind: "architecture" as const,
+        libraryScene: {
+          status: "matched" as const,
+          sceneId: "04-overall-architecture",
+          sceneLabel: "总体架构",
+          fileName: "04-总体架构.pptx",
+        },
+        refPages: [
+          {
+            id: "demo-arch-1",
+            source: "library-index" as const,
+            title: "平台分三层承载全部业务",
+            sourceFile: "04-总体架构.pptx",
+            pageNo: 1,
+          },
+        ],
+        activeRefPageId: "demo-arch-1",
+      },
+      {
+        ...basePlan(),
+        id: "s2",
+        title: "谢谢聆听",
+        kind: "summary" as const,
+        libraryScene: { status: "missing" as const },
+      },
+    ]
+    render(
+      <DeckOutlineStep
+        outline={outline}
+        onChange={noop}
+        onGenerate={noop}
+        onBack={noop}
+        generating={false}
+        progress=""
+      />,
+    )
+    const statuses = screen.getAllByTestId("outline-scene-status").map((el) => el.textContent || "")
+    expect(statuses.some((s) => s.includes("总体架构") && s.includes("04-总体架构.pptx"))).toBe(true)
+    expect(statuses.some((s) => s.includes("缺现成页"))).toBe(true)
+    expect(screen.getByTestId("outline-scene-missing-count").textContent).toContain("1 页缺现成页")
+  })
+
+  it("共享库不可用时也标缺现成页，不编造抽到了哪页", () => {
+    render(
+      <DeckOutlineStep
+        outline={[{ ...basePlan(), libraryScene: { status: "unavailable" } }]}
+        onChange={noop}
+        onGenerate={noop}
+        onBack={noop}
+        generating={false}
+        progress=""
+      />,
+    )
+    expect(screen.getByTestId("outline-scene-status").textContent).toContain("缺现成页")
+    expect(screen.queryByText(/参考页：/)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /确认大纲，生成 1 页内容/ })).toBeInTheDocument()
+  })
+})

@@ -10,6 +10,7 @@ import { spawn } from "node:child_process"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { classifyFile, matchOutlinePages, LIBRARY_REF_LIMIT } from "./pptLibraryScenes.js"
 
 const DEFAULT_REL = join("xiaozhigongzuozhan", "ppt-library-index")
 
@@ -73,6 +74,7 @@ export function searchPages(pages, query = {}) {
   const layoutTag = String(query.layoutTag ?? "").trim()
   const role = String(query.role ?? "").trim()
   const fileKind = String(query.fileKind ?? "").trim()
+  const scene = String(query.scene ?? query.sceneId ?? "").trim()
   const yearRaw = query.year
   const year = yearRaw === "" || yearRaw == null ? null : Number(yearRaw)
   const limit = Math.min(200, Math.max(1, Number(query.limit) || 80))
@@ -83,6 +85,10 @@ export function searchPages(pages, query = {}) {
     if (layoutTag && p.layoutTag !== layoutTag) continue
     if (role && p.role !== role) continue
     if (fileKind && p.fileKind !== fileKind) continue
+    if (scene) {
+      const info = classifyFile(p.fileName)
+      if (info.sceneId !== scene && p.fileName !== scene) continue
+    }
     if (Number.isFinite(year) && p.year !== year) continue
     if (q) {
       const blob = `${p.title ?? ""} ${p.fileName ?? ""} ${p.chapterLabel ?? ""} ${p.layoutTag ?? ""} ${p.excerpt ?? ""}`.toLowerCase()
@@ -113,12 +119,25 @@ export function facetsOf(pages) {
     role: count("role"),
     year: count("year"),
     fileKind: count("fileKind"),
+    scene: (() => {
+      const map = new Map()
+      for (const p of pages) {
+        const info = classifyFile(p.fileName)
+        if (info.kind !== "content") continue
+        const cur = map.get(info.sceneId) ?? { value: info.sceneId, label: info.sceneLabel, fileName: p.fileName, n: 0 }
+        cur.n += 1
+        if (!cur.fileName && p.fileName) cur.fileName = p.fileName
+        map.set(info.sceneId, cur)
+      }
+      return [...map.values()].sort((a, b) => b.n - a.n)
+    })(),
   }
 }
 
 /** 列表对外字段：不含 excerpt，避免把大段原文送进前端日志。 */
 export function toListItem(p) {
   const flags = Array.isArray(p.flags) ? p.flags : []
+  const scene = classifyFile(p.fileName)
   return {
     id: p.id,
     fileName: p.fileName,
@@ -126,7 +145,10 @@ export function toListItem(p) {
     title: p.title || `第 ${p.pageNo} 页`,
     chapter: p.chapter,
     chapterLabel: p.chapterLabel,
-    fileKind: p.fileKind,
+    sceneId: scene.sceneId,
+    sceneLabel: scene.sceneLabel,
+    sceneKind: scene.kind,
+    fileKind: p.fileKind || scene.kind,
     role: p.role,
     layoutTag: p.layoutTag,
     year: p.year ?? null,
@@ -163,7 +185,7 @@ export function findIndexerScript() {
   return scriptCandidates().find((p) => existsSync(p)) ?? null
 }
 
-export function register({ route, send }) {
+export function register({ route, readJson, send }) {
   route("GET", "/health/ppt-library", async (_req, res) => {
     const idx = readIndex()
     send(res, 200, {
@@ -191,6 +213,7 @@ export function register({ route, send }) {
       year: url?.searchParams.get("year") ?? "",
       role: url?.searchParams.get("role") ?? "",
       fileKind: url?.searchParams.get("fileKind") ?? "",
+      scene: url?.searchParams.get("scene") ?? url?.searchParams.get("sceneId") ?? "",
       limit: url?.searchParams.get("limit") ?? "",
     }
     const hits = searchPages(idx.pages, query)
@@ -255,5 +278,31 @@ export function register({ route, send }) {
     })
     child.unref()
     send(res, 200, { ok: true, started: true, state: "building" })
+  })
+
+  route("POST", "/ppt/library-match", async (req, res) => {
+    const idx = readIndex()
+    if (!idx.ok) {
+      send(res, 200, { ok: false, reason: idx.reason, results: [] })
+      return
+    }
+    let body = {}
+    try {
+      body = typeof readJson === "function" ? await readJson(req) : {}
+    } catch {
+      body = {}
+    }
+    const outline = Array.isArray(body.pages) ? body.pages : []
+    const limit = Number(body.limit) || LIBRARY_REF_LIMIT
+    const results = matchOutlinePages(outline, idx.pages, limit).map((r) => ({
+      id: r.id,
+      status: r.status,
+      sceneId: r.sceneId ?? null,
+      sceneLabel: r.sceneLabel ?? null,
+      fileName: r.fileName ?? null,
+      activeRefPageId: r.activeRefPageId ?? null,
+      pages: (r.pages || []).map(toListItem),
+    }))
+    send(res, 200, { ok: true, state: idx.status?.state ?? "ready", pageCount: idx.pageCount, results })
   })
 }

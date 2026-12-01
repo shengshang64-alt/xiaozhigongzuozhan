@@ -797,6 +797,15 @@ function pickArray(raw: unknown, keys: string[]): unknown[] {
  * 逐页生成时没有任何类型约束 → 全部退化成 bullets（这就是"纯文字页过多"的根因）。
  * 现补全为完整契约，逐页生成必须遵守 kind。
  */
+export type LibrarySceneStatus = "matched" | "missing" | "unavailable"
+
+export type LibrarySceneInfo = {
+  status: LibrarySceneStatus
+  sceneId?: string | null
+  sceneLabel?: string | null
+  fileName?: string | null
+}
+
 export type SlidePlan = {
   /** 稳定 id，逐页生成时复用（便于单页重试与 sourceRefs 追溯） */
   id: string
@@ -808,10 +817,12 @@ export type SlidePlan = {
   role?: SlideRoleZ
   /** 引用的素材块 */
   sourceRefs?: SourceRefZ[]
-  /** 本页挂接的参考页（确认大纲时可指定；共享库索引尚未接入） */
+  /** 本页挂接的参考页（确认大纲时可指定；共享库按场景文件抽取后自动带出） */
   refPages?: OutlineRefPageZ[]
   /** 生成时采用的参考页 id */
   activeRefPageId?: string
+  /** 共享库场景匹配结果：匹配不到时标 missing，不编造抽到了哪页 */
+  libraryScene?: LibrarySceneInfo
   /** 预估内容量（字） */
   estimatedContent?: number
   /**
@@ -838,6 +849,18 @@ export const KIND_LABEL_CN: Record<SlideKindZ, string> = KIND_LABEL
  * 兼容旧数据/旧模型输出：缺 kind 时按标题与位置推断（而非直接丢弃），
  * 但推断结果会在返回值里标注 `inferred: true`，供界面提示用户复核。
  */
+
+function parseLibraryScene(raw: unknown): LibrarySceneInfo | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const rec = raw as Record<string, unknown>
+  const status = rec.status
+  if (status !== "matched" && status !== "missing" && status !== "unavailable") return undefined
+  const sceneId = String(rec.sceneId ?? "").trim().slice(0, 80) || null
+  const sceneLabel = String(rec.sceneLabel ?? "").trim().slice(0, 80) || null
+  const fileName = String(rec.fileName ?? "").trim().slice(0, 200) || null
+  return { status, sceneId, sceneLabel, fileName }
+}
+
 export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
   const arr = pickArray(raw, ["slides", "outline", "pages"])
   const out: SlidePlan[] = []
@@ -861,6 +884,7 @@ export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
           .map((r) => r.data)
       : []
     const refPages = parseRefPages(rec.refPages)
+    const libraryScene = parseLibraryScene(rec.libraryScene)
     const activeRefPageIdRaw = String(rec.activeRefPageId ?? "").trim().slice(0, 80)
     const activeRefPageId =
       activeRefPageIdRaw && refPages.some((p) => p.id === activeRefPageIdRaw) ? activeRefPageIdRaw : refPages[0]?.id
@@ -879,6 +903,7 @@ export function normalizeSlidePlan(raw: unknown, expect: number): SlidePlan[] {
       ...(roleRaw.success ? { role: roleRaw.data } : {}),
       ...(refsRaw.length ? { sourceRefs: refsRaw.slice(0, 8) } : {}),
       ...(refPages.length ? { refPages, ...(activeRefPageId ? { activeRefPageId } : {}) } : {}),
+      ...(libraryScene ? { libraryScene } : {}),
       ...(imageHint ? { imageHint } : {}),
       estimatedContent: Number(rec.estimatedContent) > 0 ? Math.min(2000, Number(rec.estimatedContent)) : 0,
       ...(rec.gap === true || /缺项/.test(title) ? { gap: true as const } : {}),
@@ -1377,7 +1402,11 @@ export function buildSlideContentMessages(ctx: DeckContext, plan: SlidePlan, all
   if (refPage) {
     const loc = [refPage.sourceFile, refPage.pageNo ? `第 ${refPage.pageNo} 页` : ""].filter(Boolean).join(" ")
     contentRules.push(
-      `8. 本页已挂参考页「${refPage.title}」${loc ? `（${loc}）` : ""}。只借鉴版式与叙述结构，不要搬用或编造参考页中的机构名、人物、金额或联系方式；配图仍只从本地素材库「01_架构图」取，不要根据参考页去搜图或生图。`,
+      `8. 本页已挂参考页「${refPage.title}」${loc ? `（${loc}）` : ""}，请以该页为起点改写到当前项目。只借鉴版式与叙述结构，不要搬用或编造参考页中的机构名、人物、金额或联系方式；配图仍只从本地素材库「01_架构图」取，不要根据参考页去搜图或生图。`,
+    )
+  } else if (plan.libraryScene?.status === "missing" || plan.libraryScene?.status === "unavailable") {
+    contentRules.push(
+      "8. 本页未从共享库抽到现成参考页，不要假装参考了某份旧稿，按大纲与可用素材生成；不要编造机构名、人物或金额。配图仍只从本地素材库「01_架构图」取。",
     )
   }
   const system = [

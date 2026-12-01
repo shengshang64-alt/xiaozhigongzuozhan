@@ -31,7 +31,10 @@ beforeEach(() => {
     fileCount: 2,
     returned: 2,
     facets: {
-      chapter: [{ value: "architecture", label: "总体架构", n: 1 }],
+      scene: [
+        { value: "04-overall-architecture", label: "总体架构", fileName: "04-总体架构.pptx", n: 1 },
+        { value: "11-rating-implementation", label: "评级实施", fileName: "11-评级实施.pptx", n: 1 },
+      ],
       layoutTag: [{ value: "architecture", n: 1 }],
       year: [{ value: 2024, n: 1 }],
     },
@@ -43,6 +46,9 @@ beforeEach(() => {
         title: "平台分三层承载全部业务",
         chapter: "architecture",
         chapterLabel: "总体架构",
+        sceneId: "04-overall-architecture",
+        sceneLabel: "总体架构",
+        sceneKind: "content",
         fileKind: "content",
         role: "content",
         layoutTag: "architecture",
@@ -58,6 +64,9 @@ beforeEach(() => {
         title: "证书材料页型示意",
         chapter: "rating",
         chapterLabel: "评级实施",
+        sceneId: "11-rating-implementation",
+        sceneLabel: "评级实施",
+        sceneKind: "content",
         fileKind: "content",
         role: "content",
         layoutTag: "table",
@@ -94,3 +103,26 @@ describe("LibraryRefPagePicker", () => {
     expect(screen.queryByTestId("library-ref-card")).not.toBeInTheDocument()
   })
 })
+
+  it("按场景文件分组展示，不用扁平章节标签代替", async () => {
+    render(<LibraryRefPagePicker onPick={() => {}} onCancel={() => {}} />)
+    await waitFor(() => expect(screen.getByText("平台分三层承载全部业务")).toBeInTheDocument())
+    const groups = screen.getAllByTestId("library-scene-group").map((el) => el.textContent || "")
+    expect(groups.some((g) => g.includes("总体架构") && g.includes("04-总体架构.pptx"))).toBe(true)
+    expect(groups.some((g) => g.includes("评级实施") && g.includes("11-评级实施.pptx"))).toBe(true)
+    expect(screen.getByLabelText("按场景文件筛选")).toBeInTheDocument()
+  })
+
+  it("带 preferredSceneId 时按该场景文件检索", async () => {
+    render(
+      <LibraryRefPagePicker
+        onPick={() => {}}
+        onCancel={() => {}}
+        preferredSceneId="06-preferential-policy"
+      />,
+    )
+    await waitFor(() => expect(searchLibraryIndex).toHaveBeenCalled())
+    const query = searchLibraryIndex.mock.calls[0][0] as { scene?: string; fileKind?: string }
+    expect(query.scene).toBe("06-preferential-policy")
+    expect(query.fileKind).toBe("content")
+  })

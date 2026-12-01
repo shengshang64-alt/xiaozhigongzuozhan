@@ -35,21 +35,21 @@ FLOW_RE = re.compile(r"流程|分期|路径|步骤|里程碑")
 KPI_RE = re.compile(r"指标|KPI|达标|对比|对照")
 
 CHAPTER_RULES = (
-    ("00-PPT模板", "template", "官方角色页"),
-    ("ppt模板-浅色", "template", "浅色模板"),
-    ("01-政策背景", "policy", "政策背景"),
-    ("01医院简介", "hospital-overview", "医院概况"),
-    ("02-医院介绍", "hospital-overview", "医院概况"),
-    ("02建设依据", "architecture", "建设依据与架构"),
-    ("03-总体设计", "solution", "总体设计"),
-    ("04-总体架构", "architecture", "总体架构"),
-    ("05-现状分析", "status", "现状分析"),
-    ("06-优惠政策", "policy", "优惠政策"),
-    ("07-地方案例", "cases", "地方案例"),
-    ("08-人物介绍", "team", "团队介绍"),
+    ("00-PPT模板", "template-official", "官方角色页（母版）"),
+    ("ppt模板-浅色", "template-light", "浅色模板（母版）"),
+    ("01-政策背景", "policy-background", "政策背景"),
+    ("01医院简介", "hospital-profile", "医院简介、现状及分析"),
+    ("02-医院介绍", "hospital-intro", "医院介绍"),
+    ("02建设依据", "build-basis", "建设依据、目标和架构"),
+    ("03-总体设计", "overall-design", "总体设计"),
+    ("04-总体架构", "overall-architecture", "总体架构"),
+    ("05-现状分析", "status-analysis", "现状分析"),
+    ("06-优惠政策", "preferential-policy", "优惠政策"),
+    ("07-地方案例", "local-cases", "地方案例"),
+    ("08-人物介绍", "team-intro", "人物介绍"),
     ("09-实施规划", "implementation", "实施规划"),
-    ("11-评级实施", "rating", "评级实施"),
-    ("12-标准解读", "standards", "标准解读"),
+    ("11-评级实施", "rating-implementation", "评级实施"),
+    ("12-标准解读", "standard-reading", "标准解读"),
 )
 
 

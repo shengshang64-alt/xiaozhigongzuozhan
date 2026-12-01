@@ -43,6 +43,7 @@ import {
 } from "./deckTheme"
 import { finalizeFidelityProbe, probeTemplateFacts } from "./deckFidelityProbe"
 import { findBuiltinTemplate, loadBuiltinTemplateBytes, BUILTIN_DECK_TEMPLATES } from "./builtinTemplates"
+import { attachLibrarySceneRefs } from "./attachLibrarySceneRefs"
 import {
   buildSlideContentMessages,
   buildDeckOutlineMessages,
@@ -774,7 +775,9 @@ export function usePptQuote() {
         }
         // 2026-10-30 素材检索接入：把大纲每页与该页相关的素材片段挂到 sourceRefs。
         // 这样逐页生成时只塞这几段（不塞全文），且落库后可追溯到具体素材段落。
-        const plan: SlidePlan[] = hasMaterials() ? attachSourceRefs(planWithFloor, 3) : planWithFloor
+        const withSourceRefs = hasMaterials() ? attachSourceRefs(planWithFloor, 3) : planWithFloor
+        // 一键直出仍走既有确认旁路，不为它新开一条；生成前同样按场景抽取，保证口径一致
+        const plan: SlidePlan[] = await attachLibrarySceneRefs(withSourceRefs)
         const allTitles = plan.map((p) => p.title)
         if (hasMaterials()) {
           const refCount = plan.reduce((n, p) => n + (p.sourceRefs?.length ?? 0), 0)
@@ -1147,10 +1150,16 @@ ${block}` }
         pageCount,
       )
       // 素材检索：大纲阶段就挂上引用，用户在确认时能看到"这页参考了哪份素材"
-      const plan = hasMaterials() ? attachSourceRefs(rawPlan, 3) : rawPlan
+      const withSourceRefs = hasMaterials() ? attachSourceRefs(rawPlan, 3) : rawPlan
+      // 再按场景文件抽取现成页；匹配不到就标「缺现成页」，不编造
+      setDeckProgress("正在按场景文件抽取现成参考页…")
+      const plan = await attachLibrarySceneRefs(withSourceRefs)
       setDraftOutline(plan)
       const refPages = plan.filter((p) => p.sourceRefs?.length).length
-      toast.success(`已生成 ${plan.length} 页大纲${refPages ? `，其中 ${refPages} 页引用了素材` : ""}，请确认后开始逐页生成`)
+      const sceneHit = plan.filter((p) => p.libraryScene?.status === "matched").length
+      const sceneMiss = plan.filter((p) => p.libraryScene?.status === "missing" || p.libraryScene?.status === "unavailable").length
+      const sceneBit = sceneHit || sceneMiss ? `，已按场景抽取 ${sceneHit} 页参考、${sceneMiss} 页缺现成页` : ""
+      toast.success(`已生成 ${plan.length} 页大纲${refPages ? `，其中 ${refPages} 页引用了素材` : ""}${sceneBit}，请确认后开始逐页生成`)
       return plan
     } catch (e) {
       toast.error(`大纲生成失败：${e instanceof Error ? e.message : String(e)}`)
@@ -2600,10 +2609,12 @@ ${block}` }
           setWTopic(incoming.topic)
           setWKeyPoints(incoming.keyPoints ?? "")
           setWMaterial(null)
-          setDraftOutline(incoming.plan)
           applyDeckState(null)
           setActiveView("deck")
           setDeckMode("wizard")
+          void attachLibrarySceneRefs(incoming.plan).then((plan) => {
+            setDraftOutline(plan)
+          })
         }
       }
       if (checklistQuote) {

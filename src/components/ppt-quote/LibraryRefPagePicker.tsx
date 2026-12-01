@@ -1,4 +1,5 @@
 // 大纲确认 · 从本机共享库页级索引挑选参考页（2026-12-01）
+// 按场景文件分组展示；母版只作为版式，不混进内容场景。
 // 只做参考页来源，不写入素材库，不接生图。资质/人物/案例页给出软提示。
 
 import { useEffect, useMemo, useState } from "react"
@@ -14,17 +15,33 @@ import {
   type LibraryIndexPage,
 } from "@/pages/PptQuote/deckLibraryIndex"
 
+function sceneGroupKey(item: LibraryIndexPage): string {
+  const kind = item.sceneKind || item.fileKind
+  if (kind === "template" || kind === "training") return `__${kind}__:${item.fileName}`
+  return item.sceneId || item.fileName
+}
+
+function sceneGroupLabel(item: LibraryIndexPage): string {
+  const kind = item.sceneKind || item.fileKind
+  if (kind === "template" || kind === "training") {
+    return `母版/版式（请勿当内容场景） · ${item.fileName}`
+  }
+  return `${item.sceneLabel || item.chapterLabel || "未分组"} · ${item.fileName}`
+}
+
 export function LibraryRefPagePicker({
   onPick,
   onCancel,
   disabledIds = [],
+  preferredSceneId,
 }: {
   onPick: (page: OutlineRefPageZ, meta: LibraryIndexPage) => void
   onCancel: () => void
   disabledIds?: string[]
+  preferredSceneId?: string
 }) {
   const [q, setQ] = useState("")
-  const [chapter, setChapter] = useState("")
+  const [scene, setScene] = useState(preferredSceneId ?? "")
   const [layoutTag, setLayoutTag] = useState("")
   const [year, setYear] = useState("")
   const [hint, setHint] = useState("正在探测索引…")
@@ -34,7 +51,7 @@ export function LibraryRefPagePicker({
   const [facets, setFacets] = useState<Record<string, LibraryIndexFacet[]>>({})
   const [notice, setNotice] = useState<string | null>(null)
 
-  async function load(next?: { q?: string; chapter?: string; layoutTag?: string; year?: string }) {
+  async function load(next?: { q?: string; scene?: string; layoutTag?: string; year?: string }) {
     setLoading(true)
     const probe = await probeLibraryIndex()
     setReady(probe.ready)
@@ -46,9 +63,10 @@ export function LibraryRefPagePicker({
     }
     const res = await searchLibraryIndex({
       q: next?.q ?? q,
-      chapter: next?.chapter ?? chapter,
+      scene: next?.scene ?? scene,
       layoutTag: next?.layoutTag ?? layoutTag,
       year: next?.year ?? year,
+      fileKind: "content",
       limit: 80,
     })
     if (!res.ok) {
@@ -64,14 +82,25 @@ export function LibraryRefPagePicker({
   }
 
   useEffect(() => {
-    void load()
+    void load({ scene: preferredSceneId ?? scene })
     // 初次只跑一次；后续由按钮/筛选触发
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const chapterOptions = useMemo(() => facets.chapter ?? [], [facets])
+  const sceneOptions = useMemo(() => facets.scene ?? [], [facets])
   const layoutOptions = useMemo(() => facets.layoutTag ?? [], [facets])
   const yearOptions = useMemo(() => facets.year ?? [], [facets])
+
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; pages: LibraryIndexPage[] }>()
+    for (const item of pages) {
+      const key = sceneGroupKey(item)
+      const cur = map.get(key) ?? { key, label: sceneGroupLabel(item), pages: [] }
+      cur.pages.push(item)
+      map.set(key, cur)
+    }
+    return [...map.values()]
+  }, [pages])
 
   function pick(item: LibraryIndexPage) {
     if (disabledIds.includes(item.id)) return
@@ -101,21 +130,21 @@ export function LibraryRefPagePicker({
               if (e.key === "Enter") void load({ q })
             }}
             aria-label="检索参考页"
-            placeholder="按标题、章节或版式检索"
+            placeholder="按标题或场景文件检索"
             className="h-7 w-full rounded border border-border bg-background pl-6 pr-2 text-[11px]"
           />
         </div>
         <select
-          aria-label="按章节筛选"
-          value={chapter}
+          aria-label="按场景文件筛选"
+          value={scene}
           onChange={(e) => {
-            setChapter(e.target.value)
-            void load({ chapter: e.target.value })
+            setScene(e.target.value)
+            void load({ scene: e.target.value })
           }}
           className="h-7 rounded border border-border bg-background px-1 text-[11px]"
         >
-          <option value="">全部章节</option>
-          {chapterOptions.map((c) => (
+          <option value="">全部场景文件</option>
+          {sceneOptions.map((c) => (
             <option key={String(c.value)} value={String(c.value)}>
               {c.label ?? c.value}（{c.n}）
             </option>
@@ -159,7 +188,7 @@ export function LibraryRefPagePicker({
       </div>
       <p className="text-[10px] leading-relaxed text-muted-foreground">
         {loading ? "正在加载索引…" : hint}
-        选中的页只作为大纲参考页，不会写入素材库，也不会按该页搜图或生图。
+        按场景文件分组列出。选中的页只作为大纲参考页，不会写入素材库，也不会按该页搜图或生图。
       </p>
       {!ready && !loading ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-2 text-[11px] text-muted-foreground">
@@ -186,43 +215,52 @@ export function LibraryRefPagePicker({
           加载中
         </p>
       ) : (
-        <ul className="grid max-h-72 grid-cols-2 gap-2 overflow-auto sm:grid-cols-3">
-          {pages.map((item) => {
-            const taken = disabledIds.includes(item.id)
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  disabled={taken}
-                  onClick={() => pick(item)}
-                  className="flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-background text-left hover:border-primary/50 disabled:opacity-40"
-                  data-testid="library-ref-card"
-                >
-                  <div className="aspect-video bg-muted">
-                    {item.hasThumb ? (
-                      <img src={libraryThumbUrl(item.id)} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">无缩略图</div>
-                    )}
-                  </div>
-                  <div className="space-y-0.5 p-1.5">
-                    <p className="line-clamp-2 text-[11px] font-medium text-foreground">{item.title}</p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {item.chapterLabel} · 第 {item.pageNo} 页 · {item.layoutTag}
-                      {item.year ? ` · ${item.year}` : ""}
-                    </p>
-                    {item.warnings.map((w) => (
-                      <p key={w} className="text-[10px] leading-relaxed text-warning">
-                        {w}
-                      </p>
-                    ))}
-                    {taken ? <p className="text-[10px] text-muted-foreground">已挂到本页</p> : null}
-                  </div>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="max-h-80 space-y-3 overflow-auto">
+          {groups.map((group) => (
+            <section key={group.key}>
+              <p className="mb-1 text-[10px] font-medium text-foreground" data-testid="library-scene-group">
+                {group.label}
+              </p>
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {group.pages.map((item) => {
+                  const taken = disabledIds.includes(item.id)
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        disabled={taken}
+                        onClick={() => pick(item)}
+                        className="flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-background text-left hover:border-primary/50 disabled:opacity-40"
+                        data-testid="library-ref-card"
+                      >
+                        <div className="aspect-video bg-muted">
+                          {item.hasThumb ? (
+                            <img src={libraryThumbUrl(item.id)} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="flex h-full items-center justify-center text-[10px] text-muted-foreground">无缩略图</div>
+                          )}
+                        </div>
+                        <div className="space-y-0.5 p-1.5">
+                          <p className="line-clamp-2 text-[11px] font-medium text-foreground">{item.title}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            第 {item.pageNo} 页 · {item.layoutTag}
+                            {item.year ? ` · ${item.year}` : ""}
+                          </p>
+                          {item.warnings.map((w) => (
+                            <p key={w} className="text-[10px] leading-relaxed text-warning">
+                              {w}
+                            </p>
+                          ))}
+                          {taken ? <p className="text-[10px] text-muted-foreground">已挂到本页</p> : null}
+                        </div>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
       {!loading && ready && pages.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">没有符合条件的参考页。</p>
